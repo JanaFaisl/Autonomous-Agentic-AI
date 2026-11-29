@@ -350,8 +350,26 @@ class UnifiedCrewPipeline:
             # by the wiring rather than by the framework. It also means a
             # MODEL_<AGENT> override reaches the crew path at last.
             agent_llm = get_llm(spec["key"]) or llm
-            if agent_llm:
-                kwargs["llm"] = agent_llm
+            if agent_llm is None:
+                # Refuse rather than let CrewAI choose. An Agent built without
+                # `llm` does not fall back to whichever provider you have a key
+                # for -- `utilities/llm_utils.py:103` reads MODEL / MODEL_NAME /
+                # OPENAI_MODEL_NAME and otherwise hardcodes
+                # `DEFAULT_LLM_MODEL = "gpt-4.1-mini"`. Verified: with
+                # ANTHROPIC_API_KEY set and OPENAI_API_KEY removed,
+                # `Agent(role=..., goal=..., backstory=...)` still resolves to
+                # OpenAICompletion/gpt-4.1-mini. A study that holds the model
+                # fixed would then be measuring a different vendor, and nothing
+                # would say so: metrics.json records our own constant, and the
+                # usage probe accepts `prompt_tokens`, so OpenAI replies would
+                # be counted as if they were Anthropic's. get_llm() returns
+                # None on a missing key or a construction error, so this is
+                # reachable. Returning here leaves self.agents empty, which the
+                # callers already treat as "crew unavailable" and answer on the
+                # direct Anthropic path.
+                self.agents = {}
+                return
+            kwargs["llm"] = agent_llm
             try:
                 with suppress_stderr():
                     self.agents[spec["key"]] = Agent(**kwargs)

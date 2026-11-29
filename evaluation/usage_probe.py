@@ -41,6 +41,14 @@ _FIELDS = (
 )
 
 _TOTALS: Dict[str, int] = {f: 0 for f in _FIELDS}
+# Calls per host. The study holds the model fixed, but nothing in a stored run
+# used to prove which vendor served it: metrics.json records our own constant,
+# and the token fields below accept `prompt_tokens`, so an OpenAI reply would
+# have been counted as if it were Anthropic's. That is not hypothetical --
+# CrewAI builds an Agent with no `llm` as gpt-4.1-mini, and its planner
+# defaults to gpt-5.4-mini, both regardless of which API key is present. This
+# makes the claim checkable instead of assumed.
+_HOSTS: Dict[str, int] = {}
 _INSTALLED = False
 
 
@@ -48,6 +56,7 @@ def reset() -> None:
     """Zero the counters. Call immediately before the run being measured."""
     for f in _FIELDS:
         _TOTALS[f] = 0
+    _HOSTS.clear()
 
 
 def snapshot() -> Dict[str, int]:
@@ -67,10 +76,14 @@ def snapshot() -> Dict[str, int]:
     write bills at 1.25x the base input rate and a cache read at 0.1x, so a
     run that reuses a cache is cheaper in money than this total suggests.
     """
-    out = dict(_TOTALS)
+    out: Dict[str, Any] = dict(_TOTALS)
     out["total_tokens"] = (out["input_tokens"] + out["output_tokens"]
                            + out["cache_creation_input_tokens"]
                            + out["cache_read_input_tokens"])
+    # Which hosts actually served this run. Anything other than
+    # api.anthropic.com means the model was not held fixed, whatever the
+    # configuration said.
+    out["hosts"] = dict(sorted(_HOSTS.items()))
     return out
 
 
@@ -95,9 +108,26 @@ def _record(payload: Any) -> None:
             _TOTALS[key] += value
 
 
+def _host_of(response: Any) -> str:
+    """The host that served a reply, for either transport. Never raises."""
+    try:
+        url = getattr(response, "url", None)
+        host = getattr(url, "host", None)       # httpx.URL
+        if host:
+            return str(host)
+        from urllib.parse import urlparse        # requests gives a plain str
+        return urlparse(str(url)).hostname or "unknown"
+    except Exception:
+        return "unknown"
+
+
 def _inspect(response: Any) -> None:
     try:
-        _record(response.json())
+        payload = response.json()
+        if isinstance(payload, dict) and isinstance(payload.get("usage"), dict):
+            host = _host_of(response)
+            _HOSTS[host] = _HOSTS.get(host, 0) + 1
+        _record(payload)
     except Exception:
         # Streamed, empty, or non-JSON reply: nothing to count, and nothing
         # read, so the caller sees the response exactly as the library made it.

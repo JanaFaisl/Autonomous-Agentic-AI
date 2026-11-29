@@ -43,8 +43,22 @@ sys.path.insert(0, str(ROOT))
 # per-agent overrides in place would silently mix model families across agents.
 _EVAL_MODEL = os.environ.get("EVAL_MODEL", "claude-sonnet-4-5")
 os.environ["DEFAULT_MODEL"] = _EVAL_MODEL
-for _agent in ("DESIGN", "DATABASE", "QUALITY", "REQUIREMENTS", "PLANNING", "SUPPORT"):
-    os.environ[f"MODEL_{_agent}"] = ""  # falsy -> model_for() falls back to DEFAULT_MODEL
+
+# Blank EVERY MODEL_* override, not an enumerated list of six.
+#
+# `model_for(agent)` reads `MODEL_<AGENT>`, so the set of names that can
+# divert an agent is whatever the callers happen to pass. An enumerated list
+# has to be kept in step with them by hand, and it was not: the direct path
+# also asks for `MODEL_CHAT`, and once the crew path started resolving its LLM
+# per agent it began asking for the task keys -- MODEL_DATABASE_SCHEMA,
+# MODEL_CYCLE_PLAN, MODEL_QUALITY_REPORT, MODEL_SUPPORT_PACKAGE -- none of
+# which the list covered. Nothing diverged, because none of those are set in
+# the environment today, so the arms were in fact run on one model. But the
+# guarantee rested on an absence rather than on this loop, and a single
+# `export MODEL_QUALITY_REPORT=...` would have put one agent of one arm on a
+# different model with nothing in the output to show it.
+for _name in [k for k in os.environ if k.startswith("MODEL_")]:
+    os.environ[_name] = ""  # falsy -> model_for() falls back to DEFAULT_MODEL
 
 from evaluation.pipeline_runner import (  # noqa: E402
     _AUTH_MARKERS,
