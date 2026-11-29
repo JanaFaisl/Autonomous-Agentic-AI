@@ -76,6 +76,7 @@ from evaluation.pipeline_runner import (  # noqa: E402
     run_pipeline,
 )
 from evaluation.projects import PROJECTS  # noqa: E402
+from evaluation import run_trace  # noqa: E402
 from evaluation.usage_probe import install as install_probe, reset as reset_usage, snapshot  # noqa: E402
 
 import os  # noqa: E402
@@ -233,6 +234,14 @@ def main() -> int:
         print("error: could not patch a transport; token counts would be empty.", flush=True)
         return 1
 
+    if run_trace.enabled():
+        # Loud, because a trace changes what a run leaves behind and the
+        # operator should see that it is on rather than discover it later.
+        print(f"trace      ON ({run_trace.ENV_FLAG} set) -> trace.jsonl per run"
+              if run_trace.install() else
+              "trace      requested but crewai's event bus is unavailable",
+              flush=True)
+
     selected = [p for p in PROJECTS if not args.projects or p["id"] in args.projects]
     args.out.mkdir(parents=True, exist_ok=True)
     order_log = args.out / "order.jsonl"
@@ -288,6 +297,9 @@ def main() -> int:
                     return 1
 
                 reset_usage()
+                # Optional, off unless CREW_TRACE is set. Started here so the
+                # trace covers exactly the run the metrics beside it describe.
+                run_trace.start(args.out)
                 started_at = _now()
                 t0 = time.perf_counter()
                 if condition == B0:
@@ -302,6 +314,15 @@ def main() -> int:
                 result.condition = f"{condition}/run_{repeat}"
                 out = result.save(args.out)
                 (out / "usage.json").write_text(json.dumps(usage, indent=2), encoding="utf-8")
+                # The trace lands beside the two files it explains. metrics.json
+                # says what a run cost and whether it finished; this says what
+                # happened inside it, which is where every finding so far came
+                # from -- self-delegation, a 167-call tool loop, whether the
+                # specialists reached their tools at all.
+                traced = run_trace.finish(out / "trace.jsonl")
+                if traced:
+                    (out / "trace_counts.json").write_text(
+                        json.dumps(run_trace.counts(), indent=2), encoding="utf-8")
 
                 ok = result.completed
                 completed += int(ok)
