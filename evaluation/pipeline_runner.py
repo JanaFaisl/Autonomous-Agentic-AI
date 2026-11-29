@@ -43,7 +43,8 @@ import requests as _requests
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from core.constants import DEFAULT_MODEL, DEFAULT_TEMPERATURE  # noqa: E402
+from core.constants import (DEFAULT_MODEL, DEFAULT_TEMPERATURE,  # noqa: E402
+                            BASELINE_TIMEOUT_S)
 
 RUNS_DIR = Path(__file__).resolve().parent / "runs"
 #: Fresh sweeps go here by default so they can never overwrite the saved
@@ -399,7 +400,7 @@ def run_baseline(
     project: Dict[str, Any],
     api_key: str,
     max_tokens: int = 16000,
-    timeout: int = 600,
+    timeout: int = BASELINE_TIMEOUT_S,
 ) -> PipelineResult:
     """Condition B0: one LLM call asked to produce every artifact at once.
 

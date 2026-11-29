@@ -82,6 +82,19 @@ def call_timeout_s(agent: str = "") -> int:
 # The name the direct call sites already import. Same value, same meaning.
 DIRECT_TIMEOUT_S = CALL_TIMEOUT_S
 
+# The B0 baseline's own read timeout, and deliberately the largest of the
+# three. B0 is ONE call asked to produce all six artifacts, so it is not
+# comparable to a per-agent call: the slowest stored B0 run took 243.4 s
+# against a non-design per-agent maximum of 109.0 s. Giving it CALL_TIMEOUT_S
+# would cut off a generation that is long because the condition is defined
+# that way, not because anything stalled.
+#
+# It is named here because `run_baseline` hard-coded 600 while
+# crew_vs_direct's header claimed the read timeout "now come[s] from
+# core.constants on both paths" -- true of the agents, not of the baseline.
+# Same number as before, so no stored run is affected; the claim is now true.
+BASELINE_TIMEOUT_S = 600
+
 # Attempts the Anthropic SDK makes per call inside the orchestrated path.
 # CrewAI leaves the SDK default of 2 retries, i.e. 3 attempts, which
 # multiplied the only binding deadline by three -- 600 s x 3 = 30 minutes of
