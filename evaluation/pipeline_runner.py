@@ -19,8 +19,14 @@ Instrumentation note
 Only the Requirements and Design agents record ``model_used`` internally, so the
 execution path of the other four cannot be recovered from their output. We
 therefore wrap each agent's fallback method before invoking it and count calls.
-This is why ``fallbacks`` below is trustworthy for all six agents while
-``model_used`` is not.
+
+The two mechanisms are complementary, and neither covers all six agents on its
+own. ``fallbacks`` covers the five agents that expose their fallback as a
+method (database, design, planning, quality, support). The Requirements
+Analyst's fallback is inline in ``analyze_requirements`` and so cannot be
+wrapped: its count is always 0 and must not be read as "did not fall back".
+Read that agent's path from ``requirements.json``'s ``model_used`` instead,
+which is the literal ``"CrewAI"`` only on the orchestrated path.
 """
 from __future__ import annotations
 
@@ -70,6 +76,17 @@ class PipelineResult:
     artifacts: Dict[str, Any] = field(default_factory=dict)
     latency_s: Dict[str, float] = field(default_factory=dict)
     fallbacks: Dict[str, int] = field(default_factory=dict)
+    # Token counts a condition reports about itself, kept apart from
+    # ``fallbacks`` on purpose. They used to be written into that dict, which
+    # mixed two unrelated quantities under a name that means neither: a crew
+    # run's entry was CrewAI's own counter, which reports each call once per
+    # agent and so read 1,909,278 tokens where the HTTP probe counted 272,754
+    # -- exactly 7.0x, one count per specialist plus the manager. A reader that
+    # summed ``fallbacks`` was therefore adding a million tokens to a count of
+    # fallback activations. ``usage.json`` (evaluation/usage_probe.py) is the
+    # authoritative figure for every arm; this field is provenance, not truth,
+    # and nothing in the paper should be computed from it.
+    token_counters: Dict[str, int] = field(default_factory=dict)
     errors: Dict[str, str] = field(default_factory=dict)
     total_latency_s: float = 0.0
     language: str = "en"
@@ -95,6 +112,24 @@ class PipelineResult:
         meta.pop("artifacts", None)
         meta["completed"] = self.completed
         meta["default_model"] = DEFAULT_MODEL
+        # Provenance, so a stored run can be read years later without
+        # reconstructing the environment it came from. `default_model` alone
+        # was not enough on two counts: temperature is conditional (Claude 5
+        # models reject it, so the harness omits it and the run is not at
+        # T=0.2 whatever the constant says), and the crewai version is the
+        # single biggest determinant of what the orchestrated arms could even
+        # do -- 1.6.1 cannot run a tool-using agent at all, so CREW data from
+        # it and CREW_FULL data from 1.15.22 are not one dataset.
+        try:
+            from core.constants import direct_call_kwargs
+            meta["temperature_sent"] = direct_call_kwargs().get("temperature")
+        except Exception:
+            meta["temperature_sent"] = None
+        try:
+            import crewai
+            meta["crewai_version"] = str(crewai.__version__)
+        except Exception:
+            meta["crewai_version"] = None
         (out / "metrics.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         return out
 
@@ -105,6 +140,9 @@ def _instrument_fallback(agent: Any, label: str, counters: Dict[str, int]) -> No
     Wrapping the bound method is deliberate: it works without modifying agent
     source, and it captures fallbacks triggered deep inside retry loops that
     never surface in the returned artifact.
+
+    It is also why this is a no-op for the Requirements Analyst, whose fallback
+    is inline rather than a method (see the module's instrumentation note).
     """
     for attr in ("_direct_api_call", "_direct_design_fallback"):
         original: Optional[Callable] = getattr(agent, attr, None)
@@ -237,7 +275,9 @@ def run_pipeline(
 # ---------------------------------------------------------------------------
 
 def run_crew_pipeline(project: Dict[str, Any], api_key: str,
-                      allow_delegation: bool = False) -> PipelineResult:
+                      allow_delegation: bool = False,
+                      full: bool = False,
+                      condition: Optional[str] = None) -> PipelineResult:
     """Condition B3: one crew, six agents, context-chained tasks, one kickoff.
 
     Same agents and same role framing as B2; the only difference is who owns
@@ -250,14 +290,15 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
     from agents.crew_pipeline import UnifiedCrewPipeline
 
     res = PipelineResult(
-        condition="B3",
+        condition=condition or ("CREW_FULL" if full else "B3"),
         project_id=project["id"],
         domain=project["domain"],
         complexity=project["complexity"],
         user_input=project["input"],
     )
 
-    pipeline = UnifiedCrewPipeline(api_key, allow_delegation=allow_delegation)
+    pipeline = UnifiedCrewPipeline(api_key, allow_delegation=allow_delegation,
+                                   full=full)
     if not pipeline.crew:
         res.errors["crew"] = "crew failed to initialize"
         return res
@@ -265,7 +306,9 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
     outcome = pipeline.run(project["input"])
     res.latency_s = outcome.get("latency_s", {})
     res.total_latency_s = outcome.get("total_latency_s", 0.0)
-    res.fallbacks.update(outcome.get("tokens", {}))
+    # CrewAI's own counter, 7x inflated. Recorded for provenance only; see the
+    # field's definition. Never read it for a cost figure -- use usage.json.
+    res.token_counters.update(outcome.get("tokens", {}))
 
     if outcome.get("error"):
         res.errors["crew"] = outcome["error"]
@@ -371,13 +414,21 @@ def run_baseline(
         res.total_latency_s = elapsed
 
         if resp.status_code != 200:
-            res.errors["baseline"] = f"API error {resp.status_code}"
+            # Keep the body: the status alone cannot distinguish an exhausted
+            # credit balance from a malformed request, and the sweep driver
+            # decides whether to abort by reading this string.
+            detail = (resp.text or "")[:400].replace("\n", " ")
+            res.errors["baseline"] = f"API error {resp.status_code}: {detail}"
             return res
 
         data = resp.json()
         usage = data.get("usage") or {}
-        res.fallbacks["input_tokens"] = usage.get("input_tokens", 0)
-        res.fallbacks["output_tokens"] = usage.get("output_tokens", 0)
+        # The baseline's single reply, as the API reported it. Accurate but
+        # partial: it predates prompt caching, so it omits the cache fields
+        # that usage.json now counts. Same rule as above -- provenance, not
+        # the cost figure.
+        res.token_counters["input_tokens"] = usage.get("input_tokens", 0)
+        res.token_counters["output_tokens"] = usage.get("output_tokens", 0)
 
         text = "\n".join(
             b.get("text", "") for b in (data.get("content") or [])

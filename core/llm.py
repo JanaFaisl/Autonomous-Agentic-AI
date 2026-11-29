@@ -45,6 +45,16 @@ except Exception:
     Agent = LLM = Task = Crew = Process = None
 
 
+# Experiment switch (never set in normal operation): force every agent onto its
+# direct-API fallback. The six pipeline agents each test CREWAI_AVAILABLE before
+# building their crew, so clearing it here removes the framework, the
+# role/goal/backstory framing and the schema-enforced output, while leaving
+# every prompt and the call order untouched -- the "same code without a crew"
+# condition.
+if os.environ.get("FORCE_DIRECT_API") == "1":
+    CREWAI_AVAILABLE = False
+
+
 def get_llm(agent: str = ""):
     """Return a CrewAI LLM instance backed by Anthropic, or None if unavailable. `agent` picks MODEL_<AGENT> if set."""
     if not CREWAI_AVAILABLE or LLM is None:
@@ -54,17 +64,25 @@ def get_llm(agent: str = ""):
     if not api_key:
         return None
 
-    from core.constants import DEFAULT_MODEL, DEFAULT_TEMPERATURE, DEFAULT_MAX_TOKENS, DESIGN_MAX_TOKENS, model_for
+    from core.constants import (DEFAULT_MODEL, DEFAULT_TEMPERATURE, DEFAULT_MAX_TOKENS,
+                                DESIGN_MAX_TOKENS, CREW_LLM_MAX_RETRIES, call_timeout_s,
+                                model_for)
     chosen = model_for(agent) if agent else DEFAULT_MODEL
 
     model_str = chosen if chosen.startswith("anthropic/") else f"anthropic/{chosen}"
     kwargs = dict(
         model=model_str,
         api_key=api_key,
-        # Design generation alone commonly takes ~400s at 8192 output tokens (see README);
-        # DEFAULT_MAX_TOKENS is now ~2x that, so a shorter timeout here would abort the call
-        # mid-generation and look like a network error.
-        timeout=600,
+        # This is the only deadline crewai actually honours -- its own
+        # max_execution_time raises on time and then blocks waiting for the
+        # worker it abandoned. core.constants documents why, and why both
+        # paths read the same per-agent value. Passing `agent` therefore
+        # matters twice: it sets the timeout AND the token budget, so an
+        # agent-less call gives the design agent the lighter budget of the
+        # five others.
+        timeout=call_timeout_s(agent),
+        # Keep the SDK from multiplying that deadline by three.
+        max_retries=CREW_LLM_MAX_RETRIES,
         max_tokens=DESIGN_MAX_TOKENS if agent == "design" else DEFAULT_MAX_TOKENS,
     )
     # Claude 5 models reject `temperature` (400 "deprecated for this model"), which made every

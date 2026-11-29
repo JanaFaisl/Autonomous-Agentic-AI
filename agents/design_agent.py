@@ -10,10 +10,12 @@ from core.language import with_language
 from core.traceability import uncovered_features
 from core.constants import (
     DEFAULT_MODEL, model_for, MAX_RETRIES, MAX_ITERATIONS, DESIGN_MAX_EXECUTION_TIME, DESIGN_MAX_TOKENS,
+    direct_call_kwargs, DESIGN_CALL_TIMEOUT_S,
     EXPONENTIAL_BACKOFF_BASE, ERROR_NO_API_KEY, SOLUTION_ADD_API_KEY,
     MSG_CONNECTION_ISSUE, MSG_RETRYING,
 )
 from core.models import PYDANTIC_AVAILABLE, DesignOutputModel
+from core.direct_mode import extract as _tool_reply, payload_extras
 from core.llm import CREWAI_AVAILABLE, Agent, Task, Crew, Process, get_llm
 from core.utils import parse_json_from_text, extract_crewai_output, create_error_response
 from utils.io_suppression import suppress_stderr, suppress_io
@@ -240,13 +242,10 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
             "Content-Type": "application/json",
         } if self.api_key else {}
 
-        if not CREWAI_AVAILABLE:
-            return
-    
-        llm = get_llm("design")
-
-        # Create CrewAI agent (uses get_llm() from ui.main_ui, typically Anthropic)
-        agent_kwargs = {
+        # Role framing is built above the CrewAI guard so the direct path can
+        # send the same text in the API's `system` field (condition NOCREW). One
+        # source for both paths, so they cannot drift apart.
+        self.role_spec = {
             "role": "UI/UX Design Specialist",
             "goal": "OUTPUT a complete JSON object with UI/UX design specifications including components, icons, images, and realistic app previews. You must produce the actual JSON output, not just think about it.",
             "backstory": """You are a senior product designer and UI/UX architect with extensive experience 
@@ -255,6 +254,16 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
             into detailed design specifications that resemble real iOS/Android apps, not wireframes. 
             Your designs are intentional, well-structured, and suitable for interactive prototypes. 
             You always produce complete, valid JSON outputs without unnecessary explanations.""",
+        }
+
+        if not CREWAI_AVAILABLE:
+            return
+    
+        llm = get_llm("design")
+
+        # Create CrewAI agent (uses get_llm() from ui.main_ui, typically Anthropic)
+        agent_kwargs = {
+            **self.role_spec,
             "verbose": False,
             "allow_delegation": False,
             "max_iter": MAX_ITERATIONS,
@@ -315,17 +324,14 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
                 "error": "Anthropic API key not found",
                 "solution": "Add ANTHROPIC_API_KEY to your .env file",
             }
-        prompt = (
-            "Create UI/UX design specs as strict JSON only.\n"
-            "Return ONLY one JSON object with keys: design_overview, color_scheme, typography, "
-            "navigation, screens, ui_components, responsive_design, accessibility, animations, icons.\n\n"
-            "Keep response compact to avoid truncation:\n"
-            "- screens: exactly 4 items\n"
-            "- key_components per screen: 4-6 items\n"
-            "- ui_components: 8-12 items\n"
-            "- design_overview/animations/icons/accessibility/responsive_design: short strings\n"
-            "- no prose outside JSON\n\n"
-            f"Requirements:\n{requirements_summary}"
+        # The same task text the orchestrated path puts in Task.description, so
+        # the two paths differ by the framework and not by their instructions.
+        # This fallback used to send a hand-written compact prompt that capped
+        # the design at "exactly 4 items" and never named the JSON field names,
+        # written when the direct call ran at a quarter of the token budget. It
+        # made every crew / no-crew contrast measure the prompt instead.
+        prompt = self._build_task_prompt(requirements_summary) + (
+            "\n\nOutput ONLY the JSON object. Start with { and end with }."
         )
         try:
             resp = requests.post(
@@ -333,15 +339,23 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
                 headers=self.headers,
                 json={
                     "model": model_for("design"),
-                    "max_tokens": DESIGN_MAX_TOKENS // 2,
+                    **direct_call_kwargs("design"),
+                    # NOCREW: role framing and/or a forced schema tool.
+                    **payload_extras(self.role_spec, DesignOutputModel,
+                                     "emit_design"),
                     "messages": [{"role": "user", "content": prompt}],
                 },
-                timeout=300,
+                # Design's own budget, not the shared one: a 32000-token
+                # generation runs ~400 s, past the shared cut-off. get_llm()
+                # gives the orchestrated path the same number.
+                timeout=DESIGN_CALL_TIMEOUT_S,
             )
             if resp.status_code == 200:
                 data = resp.json()
-                content = data["content"][0]["text"]
-                parsed = parse_json_from_text(content)
+                # NOCREW forces a tool call, so there is no text block to index.
+                parsed = _tool_reply(data)
+                if parsed is None:
+                    parsed = parse_json_from_text(data["content"][0]["text"])
                 if isinstance(parsed, dict) and "error" not in parsed:
                     parsed["model_used"] = f'{model_for("design")} (direct)'
                     parsed["timestamp"] = time.strftime("%Y-%m-%d %H:%M:%S")

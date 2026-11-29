@@ -1,0 +1,353 @@
+"""Crew vs. no crew: the same six agents, with and without CrewAI.
+
+What this measures
+------------------
+The paper's B2/B3 contrast compares two ways of wiring the same crew together,
+which is why it could not show what the crew itself contributes. This driver
+runs the comparison that can: the identical six agents, the identical prompts,
+the identical call order and the identical renderer, with the framework either
+present or absent.
+
+Two things that were *not* the crew had to be equalised first, or the contrast
+would have measured them instead:
+
+* ``max_tokens``, ``temperature`` and the HTTP read timeout now come from
+  ``core.constants`` on both paths. The direct call sites ran at a quarter of
+  the budget and timed out after 90 s against the crew's 600 s.
+* the Design agent's direct fallback sent its own compact prompt -- "screens:
+  exactly 4 items", no JSON field names -- while the crew got the full 5218
+  character design brief. It now sends that same brief. Every other agent
+  already shared one prompt across both paths (``task.description = prompt``).
+
+What remains, and it must be reported as a bundle because the agents bundle it:
+
+1. CrewAI itself (``Agent``, ``Task``, ``Crew``, the reasoning loop);
+2. the role framing -- ``role``, ``goal`` and ``backstory`` reach the model only
+   on the orchestrated path;
+3. schema-enforced output -- ``output_json`` Pydantic validation with retries.
+
+Everything else is held equal, including the two things that silently were not
+before this driver existed: the direct path now takes its ``max_tokens`` and
+``temperature`` from ``core.constants.direct_call_kwargs()``, so it no longer
+runs at a quarter of the token budget and at the API's default temperature.
+
+How the switch works
+--------------------
+Each agent module binds ``CREWAI_AVAILABLE`` at import. Flipping that attribute
+on the six modules therefore turns the crew on and off *within one process*,
+which is what lets both conditions run back to back in the same session against
+the same project -- a paired design, not two blocks measured hours apart.
+
+Usage
+-----
+    python3 evaluation/crew_vs_direct.py --repeats 2
+    python3 evaluation/crew_vs_direct.py --projects 1 --repeats 1   # pilot
+
+Writes to ``evaluation/runs_crew_vs_direct`` (never the paper's
+``evaluation/runs``), one directory per condition, plus ``order.jsonl``
+recording the position, timing and token usage of every run.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+# Imported first and for its side effects: it pins the evaluation model before
+# core.constants is read and restores the paper's 16000-token design budget.
+from evaluation.interleaved_runner import (  # noqa: E402
+    _AUTH_MARKERS,
+    _BILLING_MARKERS,
+    _EVAL_MODEL,
+    _HTTP_FATAL_MARKERS,
+    _NETWORK_MARKERS,
+)
+from evaluation.pipeline_runner import (  # noqa: E402
+    _key_problem,
+    _load_dotenv,
+    run_baseline,
+    run_crew_pipeline,
+    run_pipeline,
+)
+from evaluation.projects import PROJECTS  # noqa: E402
+from evaluation.usage_probe import install as install_probe, reset as reset_usage, snapshot  # noqa: E402
+
+import os  # noqa: E402
+
+OUT_DIR = ROOT / "evaluation" / "runs_crew_vs_direct"
+
+CREW, NOCREW, ANTHROPIC, B0 = "CREW", "NOCREW", "ANTHROPIC", "B0"
+CREW_FULL = "CREW_FULL"
+
+# B0 (one prompt for all six artifacts) joins the pair so the baseline is
+# measured in the same session, against the same projects, as the two arms it
+# is compared with. run_baseline already takes the same 16000-token budget and
+# 600 s timeout, so nothing has to be equalised for it.
+# The four arms, from most machinery to least:
+#   CREW_FULL  CrewAI used to the hilt: hierarchical process with a manager,
+#              planning, delegation, per-agent reasoning, and a tool set per
+#              agent. Answers the objection that a null result for CREW only
+#              shows the framework was under-used. NOT a single-variable
+#              contrast with CREW: it adds coordination AND capability, and
+#              three of its tools compute measures the evaluator scores
+#              (fk integrity, traceability, WCAG contrast). See the header of
+#              agents/crew_tools.py before reporting anything from this arm.
+#   CREW       CrewAI + role framing + output_json schema enforcement
+#   NOCREW     role framing + forced schema tool, no framework
+#   ANTHROPIC  the Messages API alone -- no framework, no role, no schema
+#   B0         one prompt for all six artifacts
+#
+# CREW vs ANTHROPIC differs in three ways at once, so a tie between them cannot
+# say which mattered. NOCREW keeps the role framing and the schema and drops
+# only the framework, which is what makes CREW vs NOCREW isolate CrewAI itself.
+ALL_CONDITIONS = (CREW_FULL, CREW, NOCREW, ANTHROPIC, B0)
+CONDITIONS = ALL_CONDITIONS
+
+
+def _agent_modules():
+    """The six pipeline agent modules, each holding its own CREWAI_AVAILABLE."""
+    from agents import (  # noqa: F401
+        database_agent,
+        design_agent,
+        planning_agent,
+        quality_agent,
+        requirements_agent,
+        support_agent,
+    )
+    return (requirements_agent, database_agent, design_agent,
+            planning_agent, quality_agent, support_agent)
+
+
+def set_crew(enabled: bool) -> bool:
+    """Turn the crew on or off for every pipeline agent. Returns the state set.
+
+    When CrewAI is not installed at all, ``enabled=True`` cannot be honoured;
+    the caller is told so rather than silently measuring two identical arms.
+    """
+    import core.llm as llm
+
+    if enabled and not llm.CREWAI_AVAILABLE:
+        return False
+    for module in _agent_modules():
+        module.CREWAI_AVAILABLE = enabled
+    return enabled
+
+
+def set_arm(condition: str) -> bool:
+    """Configure the process for one arm. Returns False if it cannot be honoured.
+
+    Three independent switches, set together so no arm inherits another's state:
+    the framework (per agent module), role framing and schema enforcement (both
+    in core.direct_mode). B0 bypasses the agents entirely, so only the direct
+    mode flags are cleared for it.
+    """
+    import core.direct_mode as dm
+
+    dm.ROLE_FRAMING = condition == NOCREW
+    dm.SCHEMA_TOOL = condition == NOCREW
+
+    if condition == B0:
+        return True
+    # CREW_FULL builds its own crew inside UnifiedCrewPipeline, which checks
+    # core.llm directly, so the per-module flags only have to be right for the
+    # two single-agent arms.
+    wanted = condition in (CREW, CREW_FULL)
+    if wanted:
+        # Backport of upstream PR #7450: CrewAI 1.6.1 asks for the forced final
+        # answer as an assistant prefill, which current Claude models reject
+        # outright. Unreachable in CREW (no tools, answers on the first pass);
+        # it killed the first CREW_FULL pilot, where the manager delegates.
+        # See evaluation/crewai_prefill_patch.py for why we patch rather than
+        # upgrade.
+        from evaluation.crewai_prefill_patch import apply as _fix_prefill
+        _fix_prefill()
+    return set_crew(wanted) == wanted
+
+
+def _now() -> str:
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+
+
+def _order_for(repeat: int, project_id: int) -> tuple:
+    """Rotate which condition goes first, so position never favours one arm."""
+    shift = (repeat + project_id) % len(CONDITIONS)
+    return CONDITIONS[shift:] + CONDITIONS[:shift]
+
+
+def _took_expected_path(out: Path, condition: str) -> str:
+    """Read back which path the run actually took, from its own artifact.
+
+    The Requirements Analyst stamps ``model_used``: the orchestrated path writes
+    the literal "CrewAI", the direct path writes the model id. This is the only
+    end-to-end confirmation that the switch did what it claims.
+    """
+    try:
+        used = json.loads((out / "requirements.json").read_text()).get("model_used", "")
+    except (OSError, ValueError):
+        return "unknown"
+    if condition == CREW_FULL:
+        # The unified crew stamps nothing per artifact; its own kickoff either
+        # produced the chain or failed, which `completed` already records.
+        return "n/a (unified crew)"
+    if condition == CREW:
+        return "ok" if used == "CrewAI" else f"UNEXPECTED ({used})"
+    if condition == B0:
+        # The baseline never goes through an agent, so it stamps nothing.
+        return "n/a (baseline)"
+    return "ok" if used and used != "CrewAI" else f"UNEXPECTED ({used})"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--arms", nargs="*", choices=list(ALL_CONDITIONS),
+                        help="Which conditions to run (default: all four). "
+                             "Order on the command line is ignored; the "
+                             "starting arm rotates per project either way.")
+    parser.add_argument("--repeats", type=int, default=2)
+    parser.add_argument("--start-repeat", type=int, default=1)
+    parser.add_argument("--projects", type=int, nargs="*")
+    parser.add_argument("--redo-complete", action="store_true")
+    parser.add_argument("--out", type=Path, default=OUT_DIR)
+    args = parser.parse_args()
+
+    global CONDITIONS
+    if args.arms:
+        # Keep ALL_CONDITIONS' order so the rotation is reproducible whatever
+        # order the arms were typed in.
+        CONDITIONS = tuple(c for c in ALL_CONDITIONS if c in set(args.arms))
+
+    _load_dotenv()
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    problem = _key_problem(api_key)
+    if problem:
+        print(f"error: {problem}", flush=True)
+        return 1
+
+    if not install_probe():
+        print("error: could not patch a transport; token counts would be empty.", flush=True)
+        return 1
+
+    selected = [p for p in PROJECTS if not args.projects or p["id"] in args.projects]
+    args.out.mkdir(parents=True, exist_ok=True)
+    order_log = args.out / "order.jsonl"
+    repeats = range(args.start_repeat, args.start_repeat + args.repeats)
+    total_runs = args.repeats * len(selected) * len(CONDITIONS)
+
+    def already_done(condition: str, repeat: int, project_id: int) -> bool:
+        if args.redo_complete:
+            return False
+        metrics = (args.out / condition / f"run_{repeat}" /
+                   f"project_{project_id}" / "metrics.json")
+        if not metrics.exists():
+            return False
+        try:
+            return bool(json.loads(metrics.read_text()).get("completed"))
+        except (OSError, ValueError):
+            return False
+
+    # Claude 5 models reject `temperature`, so both get_llm() and
+    # direct_call_kwargs() omit it for them -- equally on both paths. Printing a
+    # fixed "T=0.2" would have mislabelled every Claude 5 sweep.
+    _temp = "T=API default (model rejects temperature)" if "-5-" in _EVAL_MODEL else "T=0.2"
+    print(f"model      {_EVAL_MODEL}  ({_temp}, max_tokens 16000 on BOTH paths)",
+          flush=True)
+    print(f"out        {args.out}", flush=True)
+    print(f"triples    repeats {repeats.start}-{repeats.stop - 1} x {len(selected)} "
+          f"projects x {len(CONDITIONS)} conditions "
+          f"({', '.join(CONDITIONS)}) = {total_runs} runs", flush=True)
+    print(f"started    {_now()}\n", flush=True)
+
+    completed = total = position = 0
+    sweep_start = time.perf_counter()
+
+    for repeat in repeats:
+        for project in selected:
+            pair = _order_for(repeat, project["id"])
+            print(f"--- repeat {repeat}  project_{project['id']}  "
+                  f"({project['domain']})  order: {' then '.join(pair)}", flush=True)
+
+            for slot, condition in enumerate(pair, start=1):
+                total += 1
+                position += 1
+                if already_done(condition, repeat, project["id"]):
+                    completed += 1
+                    print(f"    [{position:>2}/{total_runs}] {condition:<7} "
+                          f"SKIP (already complete)", flush=True)
+                    continue
+
+                if not set_arm(condition):
+                    print("\nerror: CrewAI is not installed, so the CREW arm "
+                          "cannot run. Aborting rather than comparing two "
+                          "identical arms.", flush=True)
+                    return 1
+
+                reset_usage()
+                started_at = _now()
+                t0 = time.perf_counter()
+                if condition == B0:
+                    result = run_baseline(project, api_key)
+                elif condition == CREW_FULL:
+                    result = run_crew_pipeline(project, api_key, full=True,
+                                               condition=condition)
+                else:
+                    result = run_pipeline(project, api_key, skip_quality=False,
+                                          condition=condition)
+                usage = snapshot()
+                result.condition = f"{condition}/run_{repeat}"
+                out = result.save(args.out)
+                (out / "usage.json").write_text(json.dumps(usage, indent=2), encoding="utf-8")
+
+                ok = result.completed
+                completed += int(ok)
+                path_check = _took_expected_path(out, condition)
+                with order_log.open("a", encoding="utf-8") as fh:
+                    fh.write(json.dumps({
+                        "position": position,
+                        "repeat": repeat,
+                        "project_id": project["id"],
+                        "condition": condition,
+                        "slot_in_pair": slot,
+                        "started_at": started_at,
+                        "wall_s": round(time.perf_counter() - t0, 2),
+                        "total_latency_s": result.total_latency_s,
+                        "completed": ok,
+                        "path_check": path_check,
+                        "usage": usage,
+                        "errors": result.errors,
+                        "model": _EVAL_MODEL,
+                    }) + "\n")
+
+                print(f"    [{position:>2}/{total_runs}] {condition:<7} "
+                      f"{'COMPLETE' if ok else 'INCOMPLETE'}  "
+                      f"{result.total_latency_s:>6.1f}s  "
+                      f"{usage['total_tokens']:>7} tok  path={path_check}", flush=True)
+                for agent, err in result.errors.items():
+                    print(f"        FAILED {agent}: {err}", flush=True)
+
+                lowered = [err.lower() for err in result.errors.values()]
+                for markers, message in (
+                    (_AUTH_MARKERS, "the API rejected the credentials"),
+                    (_BILLING_MARKERS, "the API account is out of credit"),
+                    (_HTTP_FATAL_MARKERS, "the API rejected the request (4xx)"),
+                    (_NETWORK_MARKERS, "the API host is unreachable"),
+                ):
+                    if any(m in err for err in lowered for m in markers):
+                        print(f"\nerror: {message}. Aborting; completed runs are kept, "
+                              "so re-running the same command resumes.", flush=True)
+                        return 1
+
+    print(f"\nfinished   {_now()}", flush=True)
+    print(f"completed  {completed}/{total} runs in "
+          f"{(time.perf_counter() - sweep_start) / 60:.1f} min", flush=True)
+    print(f"order log  {order_log}", flush=True)
+    return 0 if completed == total else 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

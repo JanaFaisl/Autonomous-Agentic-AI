@@ -1,0 +1,205 @@
+"""Condition NOCREW: role framing and schema enforcement on the direct path.
+
+Why this exists
+---------------
+Removing CrewAI removes three things at once, because the agents bundle them:
+the framework, the role framing (``role``/``goal``/``backstory``, which reach
+the model only on the orchestrated path), and schema-enforced output
+(``output_json`` Pydantic validation). A CREW/ANTHROPIC contrast therefore cannot
+say which of the three mattered.
+
+NOCREW restores the last two *without* the framework, using the fields the Messages
+API already has for them. What then remains between CREW and NOCREW is the
+framework itself: its reasoning loop, its own prompt additions, its retries and
+``expected_output``.
+
+* **Role framing** goes in the ``system`` field, carrying the agent's role text
+  verbatim. The text is read from the agent's ``role_spec`` -- the same dict
+  that builds ``Agent(**kwargs)`` on the orchestrated path -- so the two paths
+  cannot drift apart. Writing fresh role text here would have introduced a
+  third variable and voided the comparison.
+* **Schema enforcement** becomes a forced tool call whose ``input_schema`` is
+  generated from the very Pydantic model ``output_json`` uses. The reply arrives
+  as a ``tool_use`` block whose ``input`` is already structured, so nothing is
+  parsed out of prose.
+
+  The API's own ``output_config.format`` was tried first and is the tidier
+  field, but it could not carry this pipeline's largest schema: the Design
+  model is refused with *"too many optional parameters (36)"*, and marking
+  every property required trades that for *"too many parameters with union
+  types (29)"*. A forced tool accepts all six schemas unmodified on
+  ``claude-sonnet-4-6``, so one mechanism serves every agent.
+
+  Note for a later model change: ``claude-sonnet-5-5`` refuses forced tool
+  choice (*"type 'tool' and 'any' are not supported for this model"*) while it
+  does accept ``output_config``. Neither mechanism covers both models, so the
+  choice follows the model.
+
+A caveat the paper owes the reader: NOCREW reaches schema conformance by a
+*different mechanism* than CrewAI's. It answers "can conformance be had without
+the framework?", not "is CrewAI's mechanism equivalent to the API's own
+structured output?".
+
+Both switches are off by default, so importing this module changes nothing.
+They are module attributes rather than environment variables so one process can
+flip arms between runs -- which is what keeps the comparison paired.
+"""
+from __future__ import annotations
+
+import re
+from typing import Any, Dict, Optional
+
+# Flipped by evaluation/crew_vs_direct.py per arm; never by the application.
+ROLE_FRAMING = False
+SCHEMA_TOOL = False
+
+_TOOL_NAME = re.compile(r"[^A-Za-z0-9_-]")
+
+def role_system(role_spec: Optional[Dict[str, str]]) -> Optional[str]:
+    """The agent's own role, goal and backstory as a system prompt.
+
+    Ordered backstory-first because that is the narrative frame; the role and
+    goal then state the assignment. Returns None when there is nothing to send,
+    so callers can merge the result unconditionally.
+    """
+    if not role_spec:
+        return None
+    parts = []
+    backstory = (role_spec.get("backstory") or "").strip()
+    if backstory:
+        # The agent files wrap these in triple-quoted strings, so inner lines
+        # carry source indentation that would otherwise reach the model.
+        parts.append("\n".join(line.strip() for line in backstory.splitlines()))
+    if role_spec.get("role"):
+        parts.append(f"Role: {role_spec['role'].strip()}")
+    if role_spec.get("goal"):
+        parts.append(f"Goal: {role_spec['goal'].strip()}")
+    return "\n\n".join(parts) or None
+
+
+def system_field(role_spec: Optional[Dict[str, str]],
+                 base: Optional[str] = None) -> Optional[str]:
+    """The `system` value for an agent that already sends task instructions there.
+
+    The Requirements Analyst puts its task prompt in `system` on both paths, so
+    role framing has to be prepended rather than replace it. Outside NOCREW the base
+    is returned untouched.
+    """
+    if not ROLE_FRAMING:
+        return base
+    role = role_system(role_spec)
+    if not role:
+        return base
+    return f"{role}\n\n{base}" if base else role
+
+
+def _inline_refs(schema: Any, defs: Dict[str, Any],
+                 _chain: tuple = ()) -> Any:
+    """Resolve local ``$ref``s against ``$defs`` so the schema is self-contained.
+
+    Pydantic emits nested models as ``$ref`` plus a ``$defs`` table. Rather than
+    rely on the API accepting that form, every reference is inlined.
+
+    Recursion is bounded by the chain of reference *names* already being
+    expanded, not by nesting depth. An earlier version capped raw depth, which
+    silently replaced legitimate deep subschemas with a bare ``{"type":
+    "object"}`` -- it even turned the string ``"string"`` into an object -- and
+    the API rejected the result as invalid. A self-referential model is the only
+    thing that needs cutting off, and only its repeat is cut.
+    """
+    if isinstance(schema, dict):
+        ref = schema.get("$ref")
+        if isinstance(ref, str) and ref.startswith("#/$defs/"):
+            name = ref.rsplit("/", 1)[-1]
+            target = defs.get(name)
+            if target is None or name in _chain:
+                return {"type": "object"}
+            merged = _inline_refs(target, defs, _chain + (name,))
+            # Keep any sibling keywords (description, default) that sat next to
+            # the $ref.
+            extra = {k: v for k, v in schema.items() if k != "$ref"}
+            if isinstance(merged, dict) and extra:
+                merged = {**merged, **_inline_refs(extra, defs, _chain)}
+            return merged
+        return {k: _inline_refs(v, defs, _chain)
+                for k, v in schema.items() if k != "$defs"}
+    if isinstance(schema, list):
+        return [_inline_refs(v, defs, _chain) for v in schema]
+    return schema
+
+
+def _strict(node: Any) -> Any:
+    """Add ``additionalProperties: false`` to every object in a schema.
+
+    The structured-output field refuses a schema without it, which is how it
+    guarantees no field outside the model appears in the reply.
+    """
+    if isinstance(node, dict):
+        out = {k: _strict(v) for k, v in node.items()}
+        if out.get("type") == "object" or "properties" in out:
+            out["additionalProperties"] = False
+        return out
+    if isinstance(node, list):
+        return [_strict(v) for v in node]
+    return node
+
+
+def schema_of(model: Any) -> Optional[Dict[str, Any]]:
+    """A self-contained JSON Schema for a Pydantic model, or None."""
+    if model is None or not hasattr(model, "model_json_schema"):
+        return None
+    try:
+        raw = model.model_json_schema()
+    except Exception:  # noqa: BLE001 -- a broken model must not break a run
+        return None
+    if not isinstance(raw, dict):
+        return None
+    schema = _inline_refs(raw, raw.get("$defs") or {})
+    if not isinstance(schema, dict):
+        return None
+    schema.setdefault("type", "object")
+    return _strict(schema)
+
+
+def payload_extras(role_spec: Optional[Dict[str, str]] = None,
+                   schema_model: Any = None,
+                   tool_name: str = "emit_artifact") -> Dict[str, Any]:
+    """The fields to merge into a direct Messages API request for this arm.
+
+    Returns ``{}`` when both switches are off, so the call site reads the same
+    in every condition and the default path is untouched.
+    """
+    extras: Dict[str, Any] = {}
+
+    if ROLE_FRAMING:
+        system = role_system(role_spec)
+        if system:
+            extras["system"] = system
+
+    if SCHEMA_TOOL:
+        schema = schema_of(schema_model)
+        if schema:
+            name = _TOOL_NAME.sub("_", tool_name)[:64] or "emit_artifact"
+            extras["tools"] = [{
+                "name": name,
+                "description": "Return the requested artifact as structured data.",
+                "input_schema": schema,
+            }]
+            extras["tool_choice"] = {"type": "tool", "name": name}
+
+    return extras
+
+
+def extract(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    """The artifact from a direct reply when it arrived as a forced tool call.
+
+    Returns None when there is no tool block, so the caller falls back to its
+    existing text parsing -- which still matters, because a refusal or a stop
+    before the tool call has to be handled.
+    """
+    for block in data.get("content") or []:
+        if isinstance(block, dict) and block.get("type") == "tool_use":
+            got = block.get("input")
+            if isinstance(got, dict):
+                return got
+    return None

@@ -23,6 +23,106 @@ MAX_EXECUTION_TIME = 180
 DESIGN_MAX_EXECUTION_TIME = 650
 MAX_ITERATIONS = 1
 
+# Read timeout for ONE Messages API call, in seconds, on either path.
+#
+# History: the direct call sites once hard-coded 90 s, which was survivable
+# only while they also ran at a quarter of the token budget; once both paths
+# were equalised at 16000 max_tokens, a long generation hit the 90 s ceiling
+# and the agent "failed" for a reason that had nothing to do with the crew.
+# Both paths have waited the same ever since, and still do -- that
+# equalisation is what the comparison needs and it is preserved below.
+#
+# What changed: the shared value was a flat 600 s, longer than
+# MAX_EXECUTION_TIME (180 s). That is the wrong way round, because crewai's
+# agent ceiling does not abort an in-flight call. In crewai 1.15.22,
+# ``agent/core.py:946`` raises TimeoutError at the ceiling and then blocks in
+# ``ThreadPoolExecutor.__exit__`` -> ``shutdown(wait=True)``, waiting for the
+# very worker it just abandoned: ``future.cancel()`` is a no-op once a thread
+# is RUNNING, and Python cannot kill a running thread. Upstream PRs #9324 and
+# #9329 replace the context manager with ``shutdown(wait=False,
+# cancel_futures=True)``; neither is in 1.15.22, and the open issue #9534
+# reports the same gap on the kickoff path. So this HTTP timeout is the only
+# deadline that actually binds, and one CREW_FULL pilot spent 113 minutes
+# blocked on a single stalled read and produced nothing.
+CALL_TIMEOUT_S = 240
+# Design routinely runs ~400 s at a 32000-token budget, so the shared cut-off
+# would abort legitimate work rather than a stall. Applied on both paths.
+DESIGN_CALL_TIMEOUT_S = 650
+
+
+def call_timeout_s(agent: str = "") -> int:
+    """Read timeout for one call by ``agent``; identical on both paths."""
+    return DESIGN_CALL_TIMEOUT_S if agent == "design" else CALL_TIMEOUT_S
+
+
+# The name the direct call sites already import. Same value, same meaning.
+DIRECT_TIMEOUT_S = CALL_TIMEOUT_S
+
+# Attempts the Anthropic SDK makes per call inside the orchestrated path.
+# CrewAI leaves the SDK default of 2 retries, i.e. 3 attempts, which
+# multiplied the only binding deadline by three -- 600 s x 3 = 30 minutes of
+# silence per stalled call, which is how the pilot above reached 113 minutes
+# across seven agents. Zero also stops the crew arm from quietly getting three
+# HTTP attempts where each direct call site gets one, so it removes an
+# advantage as well as a hang. Genuine errors are still retried one level up,
+# by crewai's own ``max_retry_limit`` (default 2).
+CREW_LLM_MAX_RETRIES = 0
+
+# Hard wall-clock cap on a single crew kickoff, in seconds. Belt to the
+# braces above: every per-call deadline is finite now, but the ceilings
+# compose across seven agents, and a library whose own guard provably does not
+# bind has not earned the benefit of the doubt. The completed CREW_FULL
+# reference run took 1115 s, so this leaves better than 2x headroom.
+CREW_RUN_WALL_CLOCK_S = 2400
+
+# ---------------------------------------------------------------------------
+# Hierarchical manager
+# ---------------------------------------------------------------------------
+# These exist because of what `crewai/crew.py:1727` does:
+#
+#     def _get_agent_to_use(self, task):
+#         if self.process == Process.hierarchical:
+#             return self.manager_agent      # task.agent is ignored
+#         return task.agent
+#
+# Under Process.hierarchical the manager executes EVERY task; the six
+# specialists only run when it delegates to them. So MAX_EXECUTION_TIME and
+# max_iter above govern agents that never execute a task in that arm, and the
+# agent that does execute was the one CrewAI creates for us from `manager_llm`
+# -- measured at max_iter=25 and max_execution_time=None, i.e. no ceiling at
+# all. That, not the timeout defect alone, is why a CREW_FULL pilot ran 113
+# minutes and why the next one spent 826k tokens on two of six artifacts.
+# Supplying our own `manager_agent` is the only way to put a limit where the
+# work actually happens.
+MANAGER_MAX_ITER = 12
+# The manager delegates, waits for a specialist (ceiling 180 s, or 650 s for
+# design) and then composes the answer, so its own ceiling has to exceed the
+# longest specialist it waits on, with room for one retry.
+MANAGER_MAX_EXECUTION_TIME = 900
+# Deliberately NOT set: `max_rpm` throttles by sleeping, and the sleep lands
+# inside the latency this study reports. A rate cap would buy cost safety by
+# corrupting the latency comparison between arms. The call budget above and
+# CREW_RUN_WALL_CLOCK_S bound the runaway without touching the clock.
+MANAGER_MAX_RPM = None
+
+
+def direct_call_kwargs(agent: str = "") -> dict:
+    """Generation parameters for a direct Messages API call.
+
+    The orchestrated path takes these from ``get_llm()``. The direct fallback
+    used to hard-code smaller budgets (4096 or 8192 against 16000) and sent no
+    temperature at all, so an agent that degraded silently changed its own
+    generation settings as well as losing its role. Serving both paths from
+    here keeps them identical, which is also what makes a crew / no-crew
+    comparison measure the crew rather than the token budget.
+    """
+    model = model_for(agent) if agent else DEFAULT_MODEL
+    kwargs = {"max_tokens": DESIGN_MAX_TOKENS if agent == "design" else DEFAULT_MAX_TOKENS}
+    # Claude 5 models reject `temperature`; mirror get_llm()'s rule.
+    if "-5-" not in model:
+        kwargs["temperature"] = DEFAULT_TEMPERATURE
+    return kwargs
+
 # Retry configuration
 EXPONENTIAL_BACKOFF_BASE = 1.5
 

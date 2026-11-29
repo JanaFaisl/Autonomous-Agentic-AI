@@ -78,11 +78,21 @@ def collect(condition: str, runs_dir: Path) -> Optional[Dict[str, Any]]:
 
     complete: List[Dict[str, Any]] = []
     incomplete: List[Dict[str, Any]] = []
+    probed: List[Dict[str, Any]] = []
     for path in _find_runs(condition_dir):
         metrics = _load(path)
         if metrics is None:
             continue
-        (complete if metrics.get("completed") else incomplete).append(metrics)
+        if metrics.get("completed"):
+            complete.append(metrics)
+            # The HTTP probe beside this run, when the run has one. It counts
+            # one request per reply at the transport layer, so it is the only
+            # figure that is right for both execution paths.
+            usage = _load(path.parent / "usage.json")
+            if isinstance(usage, dict):
+                probed.append(usage)
+        else:
+            incomplete.append(metrics)
 
     if not complete and not incomplete:
         return None
@@ -97,11 +107,40 @@ def collect(condition: str, runs_dir: Path) -> Optional[Dict[str, Any]]:
         v for m in complete for k, v in (m.get("fallbacks") or {}).items()
         if "token" not in k and k != "successful_requests"
     )
+    # Tokens come from the probe (usage.json) whenever it is there, and only
+    # from the stored metrics when it is not.
+    #
+    # This used to read the metrics alone. Checked against the stored runs,
+    # that had three different consequences, not one:
+    #
+    #   CREW_FULL   1,909,278 against the probe's 272,754 on the same run --
+    #               exactly 7.0x, because CrewAI's counter reports each call
+    #               once per agent (six specialists plus the manager).
+    #   CREW/NOCREW no token figure at all: nothing was stored under a token
+    #               key, so the report simply printed none.
+    #   B0          its own usage, but input+output only, which omits the
+    #               cache fields crewai 1.15.22's prompt caching moved the
+    #               input into.
+    #
+    # So the fix corrects one arm, fills in two, and completes a third. Old
+    # run directories with no usage.json still fall back to the stored
+    # numbers, leaving their figures as they were, and `token_source` says
+    # which of the two any row came from.
     tokens: Dict[str, int] = {}
-    for metrics in complete:
-        for key, value in (metrics.get("fallbacks") or {}).items():
-            if "token" in key:
-                tokens[key] = tokens.get(key, 0) + int(value)
+    token_source = "none"
+    if probed:
+        token_source = "usage_probe"
+        for usage in probed:
+            for key, value in usage.items():
+                if isinstance(value, int) and ("token" in key or key == "calls"):
+                    tokens[key] = tokens.get(key, 0) + value
+    else:
+        for metrics in complete:
+            for key, value in (metrics.get("token_counters")
+                               or metrics.get("fallbacks") or {}).items():
+                if "token" in key:
+                    token_source = "stored_counter_unreliable_for_crew"
+                    tokens[key] = tokens.get(key, 0) + int(value)
 
     return {
         "condition": condition,
@@ -112,6 +151,7 @@ def collect(condition: str, runs_dir: Path) -> Optional[Dict[str, Any]]:
         "totals": totals,
         "fallbacks": fallbacks,
         "tokens": tokens,
+        "token_source": token_source,
     }
 
 
@@ -140,6 +180,9 @@ def print_condition(data: Dict[str, Any]) -> None:
         per_run = {k: v // n for k, v in data["tokens"].items()}
         print("Tokens (total)      " + ", ".join(f"{k}={v:,}" for k, v in data["tokens"].items()))
         print("Tokens (per run)    " + ", ".join(f"{k}={v:,}" for k, v in per_run.items()))
+        # Printed, not buried: a crew row sourced from the stored counter is
+        # 7x too high, and the reader has to be able to see which it is.
+        print(f"Token source        {data.get('token_source', 'unknown')}")
 
     totals = data["totals"]
     grand = sum(stats.mean(v) for v in data["per_agent"].values()) or 1.0
@@ -238,14 +281,20 @@ def print_latex(all_data: List[Dict[str, Any]]) -> None:
         print(r"\end{tabular}")
 
 
-def summary_dict(all_data: List[Dict[str, Any]]) -> Dict[str, Any]:
+def summary_dict(all_data: List[Dict[str, Any]],
+                 runs_dir: Path = RUNS_DIR) -> Dict[str, Any]:
     """Machine-readable aggregate: every figure the paper quotes, in one place.
 
     Written alongside the human-readable tables so the reported numbers exist as
     a durable artifact rather than only as terminal output that must be
     regenerated to be checked.
+
+    ``runs_dir`` has to be passed in. It used to stamp the module-level
+    default, so a report built with ``--runs evaluation/runs_three_way``
+    claimed it came from ``evaluation/runs`` -- a durable artifact asserting
+    the wrong provenance, which is worse than asserting none.
     """
-    out: Dict[str, Any] = {"generated_from": str(RUNS_DIR), "conditions": {}}
+    out: Dict[str, Any] = {"generated_from": str(runs_dir), "conditions": {}}
     for d in all_data:
         if not d["n_complete"]:
             continue
@@ -260,6 +309,7 @@ def summary_dict(all_data: List[Dict[str, Any]]) -> Dict[str, Any]:
                                          (d["n_complete"] + d["n_incomplete"]), 1),
             "fallback_activations": d["fallbacks"],
             "tokens_total": d["tokens"] or None,
+            "token_source": d.get("token_source", "unknown"),
             "latency_s": {
                 "mean": round(stats.mean(totals), 1),
                 "sd": round(_sd(totals), 1),
@@ -326,13 +376,27 @@ def main() -> int:
         return 0
 
     out_dir = args.runs_dir.parent
+    # One summary per sweep. Every runs directory used to write to the same
+    # `results_summary.*`, so reporting on a second sweep silently replaced
+    # the first one's saved figures with a different dataset's -- which is how
+    # a verification run on runs_three_way came to overwrite the committed
+    # summary of evaluation/runs, n=10 numbers under an n=5 file. The default
+    # directory keeps the original name so nothing that cites it has to
+    # change; any other sweep gets its own.
+    stem = "results_summary"
+    try:
+        if args.runs_dir.resolve() != RUNS_DIR.resolve():
+            stem = f"results_summary_{args.runs_dir.name}"
+    except OSError:
+        pass
     suffix = "_latex" if args.latex else ""
-    txt = out_dir / f"results_summary{suffix}.txt"
+    txt = out_dir / f"{stem}{suffix}.txt"
     txt.write_text(text, encoding="utf-8")
     written = [txt]
     if not args.latex:
-        js = out_dir / "results_summary.json"
-        js.write_text(json.dumps(summary_dict(all_data), indent=2), encoding="utf-8")
+        js = out_dir / f"{stem}.json"
+        js.write_text(json.dumps(summary_dict(all_data, args.runs_dir),
+                                 indent=2), encoding="utf-8")
         written.append(js)
     print("saved: " + ", ".join(str(p) for p in written))
     return 0

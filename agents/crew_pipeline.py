@@ -26,10 +26,15 @@ strategies can be run and compared on identical inputs.
 """
 from __future__ import annotations
 
+import signal
+import threading
 import time
-from typing import Any, Callable, Dict, List, Optional
+from contextlib import contextmanager
+from typing import Any, Callable, Dict, Iterator, List, Optional
 
-from core.constants import DEFAULT_MODEL, MAX_EXECUTION_TIME, DESIGN_MAX_EXECUTION_TIME
+from core.constants import (DEFAULT_MODEL, MAX_EXECUTION_TIME, DESIGN_MAX_EXECUTION_TIME,
+                            CREW_RUN_WALL_CLOCK_S, MANAGER_MAX_ITER,
+                            MANAGER_MAX_EXECUTION_TIME, MANAGER_MAX_RPM)
 from core.llm import CREWAI_AVAILABLE, Agent, Task, Crew, Process, get_llm
 from core.models import (
     PYDANTIC_AVAILABLE,
@@ -48,6 +53,9 @@ from core.prompts import (
     build_quality_prompt,
     build_support_prompt,
 )
+from agents.crew_tools import publish as publish_artifact
+from agents.crew_tools import reset as reset_artifacts
+from agents.crew_tools import tools_for
 from core.utils import parse_json_from_text
 from utils.io_suppression import suppress_stderr, suppress_io
 
@@ -185,8 +193,57 @@ def _task_specs() -> Dict[str, Dict[str, Any]]:
     }
 
 
+@contextmanager
+def _wall_clock_cap(seconds: int) -> Iterator[None]:
+    """Raise ``TimeoutError`` in this thread after ``seconds``, then restore.
+
+    A guard of our own, because crewai's does not bind. Its
+    ``max_execution_time`` raises on time and then blocks in
+    ``ThreadPoolExecutor.__exit__`` waiting for the worker it just abandoned
+    (``crewai/agent/core.py:946``; ``core.constants`` records the upstream
+    PRs). Every per-call deadline is finite now, but seven agents' ceilings
+    still compose, so a single run keeps a stated budget of its own.
+
+    A signal rather than a watchdog thread: only a signal interrupts the main
+    thread while it sits in a blocking C call, which is precisely where the
+    113-minute hang lived -- a watchdog thread could set a flag that nobody
+    would ever look at. Off the main thread, or on a platform without
+    ``SIGALRM``, this is deliberately a no-op and the per-call timeouts stay
+    the only guard; the UI calls from a worker thread, and a crash there would
+    be worse than a long wait.
+    """
+    if seconds <= 0 or threading.current_thread() is not threading.main_thread():
+        yield
+        return
+
+    def _fire(signum: int, frame: Any) -> None:
+        raise TimeoutError(f"crew kickoff exceeded its {seconds}s wall-clock cap")
+
+    try:
+        previous = signal.signal(signal.SIGALRM, _fire)
+    except (ValueError, AttributeError, OSError):
+        yield
+        return
+
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, previous)
+
+
 class UnifiedCrewPipeline:
     """One crew, six agents, six context-chained tasks, a single kickoff.
+
+    Naming, because the measurements turn on it: the default configuration
+    (``full=False``) is the FLOOR, not "the organization". It runs
+    ``max_iter=1`` against CrewAI's default of 25, with no tools, no
+    delegation and no memory -- the least agentic arrangement the framework
+    permits, chosen as a clean control. Any null result reported from it is a
+    result about role-framed prompt chaining, and calling it a result about
+    agentic coordination invites the one objection it cannot answer. The arm
+    that carries that claim is ``full=True``.
 
     Args:
         api_key: Anthropic key. Only used to fail fast when absent; the LLM
@@ -199,6 +256,39 @@ class UnifiedCrewPipeline:
         max_iter: Reasoning iterations per agent. Delegation is implemented as
             a tool call and therefore needs more than one iteration to happen at
             all, so raising this is a precondition for delegation being real.
+        full: Turn on the coordination features the sequential crew leaves
+            unused, so that "the framework was not used properly" stops being a
+            defensible objection to a null result. It implies
+            ``allow_delegation`` and raises ``max_iter``, and additionally sets:
+
+            * ``Process.hierarchical`` with a ``manager_agent`` we build
+              ourselves (see ``_build_manager``) -- a manager that assigns and
+              reviews work instead of a fixed order. The tasks deliberately
+              carry no ``agent`` in this mode, which is what CrewAI's docs
+              require and what gives the manager all six specialists as
+              delegation candidates rather than one;
+            * ``planning`` left OFF on purpose -- the manager already plans,
+              and CrewAI's standalone planner reads ``task.agent``, which the
+              hierarchical contract forbids us to set (see the crew kwargs);
+            * ``reasoning=True`` per agent -- an explicit think-first step;
+            * ``cache=True`` and ``respect_context_window=True``;
+            * a tool set per agent (``agents/crew_tools.py``) -- schema
+              validation, foreign-key and traceability checks, WCAG contrast
+              and reading an earlier agent's artifact. Coordination features
+              exist for agents that act; without tools most of the framework
+              stays idle whatever else is switched on. Read that module's
+              header before reporting results from this arm: the tools can
+              compute three of the measures the evaluator scores, so CREW_FULL
+              differs from CREW by coordination *and* capability.
+
+            Both manager and planner use ``get_llm()``, the same model every
+            other arm uses, so the contrast stays about coordination.
+
+            **Memory is deliberately left off.** ``Crew(memory=True)`` needs an
+            embedder, and the default provider is OpenAI; with an OPENAI_API_KEY
+            present in the environment it would quietly add a second vendor to a
+            comparison that is supposed to hold the model fixed. Enabling it
+            would measure two things at once.
     """
 
     def __init__(
@@ -206,16 +296,25 @@ class UnifiedCrewPipeline:
         api_key: str,
         allow_delegation: bool = False,
         max_iter: int = 1,
+        full: bool = False,
     ) -> None:
         self.api_key = api_key
+        self.full = full
+        if full:
+            allow_delegation = True
+            max_iter = max(max_iter, 5)   # delegation is a tool call; one pass cannot reach it
         self.crew: Optional[Any] = None
         self.tasks: Dict[str, Any] = {}
         self.agents: Dict[str, Any] = {}
         self._task_order: List[str] = []
+        # True only if we had to let CrewAI build the unbounded manager.
+        self.manager_degraded = False
 
         if not CREWAI_AVAILABLE:
             return
 
+        # The manager and the planner are not one of the six, so they take the
+        # default configuration. Each specialist gets its own LLM below.
         llm = get_llm()
         specs = _agent_specs()
         task_specs = _task_specs()
@@ -232,8 +331,27 @@ class UnifiedCrewPipeline:
                 "max_iter": max_iter,
                 "max_execution_time": spec.get("max_execution_time", MAX_EXECUTION_TIME),
             }
-            if llm:
-                kwargs["llm"] = llm
+            if full:
+                kwargs["reasoning"] = True
+                kwargs["respect_context_window"] = True
+                # Tools are what make the role a capability rather than a
+                # label; see agents/crew_tools.py, including the confound it
+                # introduces. CREW_FULL only -- the lean arms stay text-only.
+                agent_tools = tools_for(spec["key"])
+                if agent_tools:
+                    kwargs["tools"] = agent_tools
+            # Per-agent, not one shared LLM. ``get_llm()`` with no argument
+            # hands back the default token budget and the default timeout, so
+            # a single shared instance gave the design agent the lighter
+            # budget of the other five: 16000 max_tokens where the direct path
+            # grants it 32000 via direct_call_kwargs("design"). The constants
+            # file records that 16000 truncated design JSON mid-list, so the
+            # orchestrated arm was being handicapped on the longest artifact
+            # by the wiring rather than by the framework. It also means a
+            # MODEL_<AGENT> override reaches the crew path at last.
+            agent_llm = get_llm(spec["key"]) or llm
+            if agent_llm:
+                kwargs["llm"] = agent_llm
             try:
                 with suppress_stderr():
                     self.agents[spec["key"]] = Agent(**kwargs)
@@ -249,9 +367,30 @@ class UnifiedCrewPipeline:
                 "name": key,
                 "description": tspec["description"],
                 "expected_output": tspec["expected_output"],
-                "agent": self.agents[key],
                 "context": [self.tasks[dep] for dep in tspec["context"]],
             }
+            if not full:
+                # Sequential only, and required there: Crew.validate_tasks
+                # raises "Agent is missing in the task" when the process is
+                # sequential and a task has no agent.
+                #
+                # Omitted under hierarchical, and that is the whole point.
+                # CrewAI's docs say "Tasks are not pre-assigned; the manager
+                # allocates tasks to agents based on their capabilities", and
+                # `crew.py:1866` enforces it in a way that is easy to miss:
+                #
+                #     if task.agent:
+                #         _inject_delegation_tools(tools, task.agent, [task.agent])
+                #     else:
+                #         _inject_delegation_tools(tools, self.manager_agent, self.agents)
+                #
+                # With an agent pinned to the task, the delegation tool is
+                # built for that agent with a coworker list of exactly
+                # itself -- it can only delegate to itself. Leaving it off
+                # gives the tool to the manager with all six specialists as
+                # candidates, which is the intended shape and the reason the
+                # old configuration burned 136 calls on two artifacts.
+                kwargs["agent"] = self.agents[key]
             if PYDANTIC_AVAILABLE and tspec.get("output_json") is not None:
                 kwargs["output_json"] = tspec["output_json"]
             try:
@@ -264,14 +403,102 @@ class UnifiedCrewPipeline:
         # 3. One crew holding every agent and every task.
         try:
             with suppress_stderr():
-                self.crew = Crew(
-                    agents=[self.agents[s["key"]] for s in specs],
-                    tasks=[self.tasks[s["key"]] for s in specs],
-                    process=Process.sequential,
-                    verbose=False,
-                )
+                crew_kwargs = {
+                    "agents": [self.agents[s["key"]] for s in specs],
+                    "tasks": [self.tasks[s["key"]] for s in specs],
+                    "process": Process.sequential,
+                    "verbose": False,
+                }
+                if full:
+                    crew_kwargs.update({
+                        "process": Process.hierarchical,
+                        # planning is deliberately OFF here, and it used to be
+                        # on. CrewAI's standalone planner builds its prompt
+                        # from `task.agent`: `planning_handler.py:155-160`
+                        # emits "agent", "agent_goal" and "agent_tools" per
+                        # task. Dropping the pinned agent -- which the
+                        # hierarchical contract requires -- leaves the planner
+                        # reading None for all three, so it would plan six
+                        # tasks without knowing a single role, goal or tool.
+                        # It is guarded against crashing, not against being
+                        # blind. And it is redundant anyway: the docs give the
+                        # manager "planning, delegation, and validation", so
+                        # this was a second, now worse, planner. Removing it
+                        # also takes the arm from four overlapping
+                        # coordination mechanisms to three, which is what
+                        # makes a cost figure attributable at all.
+                        "planning": False,
+                        "cache": True,
+                    })
+                    manager = self._build_manager()
+                    if manager is not None:
+                        crew_kwargs["manager_agent"] = manager
+                    else:
+                        # Falling back to the framework's own manager keeps
+                        # the arm runnable, but that manager has no ceilings,
+                        # so the run is not the configuration we claim to
+                        # measure. Flag it: run() reports it, the harness
+                        # writes it to metrics.json, and no figure is built
+                        # from a run that carries it.
+                        crew_kwargs["manager_llm"] = llm
+                        self.manager_degraded = True
+                self.crew = Crew(**crew_kwargs)
         except Exception:
             self.crew = None
+
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _build_manager() -> Optional[Any]:
+        """The hierarchical manager, built here rather than by CrewAI.
+
+        Passing ``manager_llm`` lets CrewAI build the manager itself, and the
+        one it builds carries ``max_iter=25`` and ``max_execution_time=None``
+        -- measured, not assumed. Since ``_get_agent_to_use`` hands every task
+        to the manager under Process.hierarchical, that agent is the only one
+        whose limits matter, and it had none. Supplying ``manager_agent``
+        instead is the documented way to set them.
+
+        The prompt is left exactly as CrewAI writes it: role, goal and
+        backstory come from the framework's own i18n entry, the same strings
+        the auto-created manager gets. Only the ceilings differ, so this stays
+        a change to limits and not to behaviour.
+
+        Two constraints from ``_create_manager_agent``: a manager with tools
+        raises, and a manager listed in ``agents`` fails validation. Neither
+        is violated here -- the delegation tools are injected by the crew at
+        task time, and this agent is never added to the roster.
+        """
+        llm = get_llm("design")
+        if llm is None:
+            return None
+        try:
+            from crewai.utilities.i18n import get_i18n
+            i18n = get_i18n()
+            role = i18n.retrieve("hierarchical_manager_agent", "role")
+            goal = i18n.retrieve("hierarchical_manager_agent", "goal")
+            backstory = i18n.retrieve("hierarchical_manager_agent", "backstory")
+        except Exception:
+            # Never silently substitute a prompt of our own: a manager framed
+            # in our words would be a second difference between the arms.
+            return None
+
+        kwargs: Dict[str, Any] = {
+            "role": role,
+            "goal": goal,
+            "backstory": backstory,
+            "llm": llm,
+            "allow_delegation": True,
+            "verbose": False,
+            "max_iter": MANAGER_MAX_ITER,
+            "max_execution_time": MANAGER_MAX_EXECUTION_TIME,
+        }
+        if MANAGER_MAX_RPM:
+            kwargs["max_rpm"] = MANAGER_MAX_RPM
+        try:
+            with suppress_stderr():
+                return Agent(**kwargs)
+        except Exception:
+            return None
 
     # ------------------------------------------------------------------
     @staticmethod
@@ -310,14 +537,25 @@ class UnifiedCrewPipeline:
             # per-agent latency when a single kickoff runs the whole chain.
             now = time.perf_counter()
             name = getattr(output, "name", None) or f"task_{len(latency) + 1}"
+            index = len(latency)
             latency[name] = round(now - last["t"], 2)
             marks[name] = now
             last["t"] = now
 
+            # Publish the finished artifact so a later agent's read_artifact
+            # tool can fetch it. Keyed by position, because a task's own name
+            # is set by CrewAI and need not match our pipeline key.
+            if self.full and index < len(self._task_order):
+                got = self._artifact_from(output)
+                if isinstance(got, dict) and "error" not in got:
+                    publish_artifact(self._task_order[index], got)
+
+        # One run must not read another's artifacts.
+        reset_artifacts()
         self.crew.task_callback = _on_task_done
 
         try:
-            with suppress_io():
+            with _wall_clock_cap(CREW_RUN_WALL_CLOCK_S), suppress_io():
                 result = self.crew.kickoff(inputs={"user_input": user_input})
         except Exception as exc:
             return {
@@ -346,4 +584,8 @@ class UnifiedCrewPipeline:
             "latency_s": latency,
             "total_latency_s": round(time.perf_counter() - start, 2),
             "tokens": tokens,
+            # Present and true only when the manager fell back to CrewAI's
+            # unbounded one; absent on a normal run so existing readers and
+            # stored metrics are unaffected.
+            **({"manager_degraded": True} if self.manager_degraded else {}),
         }

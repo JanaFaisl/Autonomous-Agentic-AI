@@ -1,0 +1,343 @@
+# Candidate measures, and what the data actually supports
+
+One entry per proposed measure: what it would mean, how it is (or could be)
+computed in this repository, what the 30-run three-arm sweep found, and whether
+it can be used as a claim.
+
+Numbers come from `runs_three_way/` (B0, CREW, NOCREW; 10 paired runs each) and,
+where stated, from pooling it with `runs_crew_vs_direct/` for 20 CREW/NOCREW
+pairs. CREW is the shipped CrewAI pipeline; NOCREW is the same six agents and
+prompts with the framework removed; B0 is a single prompt for all six artifacts.
+
+Legend: **USABLE** -- supported, cite it. **USABLE AGAINST B0 ONLY** -- the
+organization beats the single prompt, the two framework arms tie. **AGAINST THE
+FRAMEWORK** -- measurable, but the result does not favour CrewAI. **NOT USABLE**
+-- saturated or an artifact. **NOT YET MEASURED** -- needs work first.
+
+---
+
+## 1. Higher Architectural Coherence and Traceability
+
+**Status: USABLE AGAINST B0 ONLY.**
+
+*What it would mean.* That the artifacts agree with each other: every
+requirement reaches a screen, a table and a task, and nothing dangles.
+
+*How it is measured.* `core/traceability.build_trace_matrix` links features to
+screens, tables and tasks and reports coverage plus orphans;
+`evaluation/quality_eval.py` folds that into a composite with eight other
+deterministic sub-scores.
+
+*Result.* Consistency composite: B0 **0.691**, CREW 0.979, NOCREW 0.989
+(CREW vs B0 p<0.0001; CREW vs NOCREW p=0.248). Coverage: B0 0.962, CREW 0.995,
+NOCREW 1.000.
+
+*Verdict.* A decisive result against the single prompt and no result between
+the framework arms. Do not use the phrase on its own: it is an umbrella, and a
+reviewer will ask which number is behind it. Name the composite and its
+sub-scores.
+
+---
+
+## 2. Reduced Structural Hallucination
+
+**Status: PARTLY MEASURED -- the most promising item on the list.**
+
+*What it would mean.* The specification refers only to things it actually
+defines: no foreign key to a missing table, no screen citing a feature id that
+does not exist, no task pointing at an absent requirement.
+
+*How it is measured today.* `quality_eval.py` has two of these:
+`fk_checkable` (what share of declared relationships are machine-resolvable at
+all) and `fk_integrity` (do the resolvable ones point at tables and columns
+that exist).
+
+*Result.* `fk_checkable`: B0 **0.000**, CREW 1.000, NOCREW 1.000.
+`fk_integrity`: 1.000 for both framework arms, undefined for B0 because it has
+nothing checkable. B0 states relationships as prose -- "each user has one cart"
+-- which is true, readable, and unusable by code.
+
+*Verdict.* Already a strong result against B0 and a clean null between the
+arms. Worth extending to dangling references (screen -> feature id, task ->
+requirement id), which is cheap, deterministic, needs no human reference, and
+is not yet saturated. This is the measure to build next.
+
+---
+
+## 3. Lower Code Bloat
+
+**Status: AGAINST THE FRAMEWORK. Rename it before using it.**
+
+*How it is measured.* Three separate things, and they must not be mixed:
+application code attributable to each path, the dependency footprint shipped,
+and dead code.
+
+*Result.*
+
+| | with CrewAI | direct |
+|---|---|---|
+| application code, Planning agent | ~61 lines | ~32 lines |
+| transitive packages | 121 | 1 |
+| library lines shipped | 60,386 | — |
+| `import` time | 1165 ms | 263 ms |
+
+Adapter overhead -- code whose only job is to discover what the framework
+returned (`tasks_output`, `json_dict`, `json`, then a 99-line
+`extract_crewai_output`) -- is about **141 lines** across the six agents and
+`core/utils.py`. The direct path reads one documented JSON path.
+
+A `vulture` scan found **no dead code difference between the paths** and almost
+none anywhere: four items at >=90% confidence, since removed. So dead code is
+not a comparison factor; implementation cost is.
+
+*Verdict.* Usable, but it argues against the framework, so report it honestly
+or leave it out. Call it **implementation cost** or **integration overhead**;
+"bloat" carries a judgement that invites a fight. And place it in discussion,
+not in the results table: it is a static engineering figure with no p-value,
+and mixing it with tested measures blurs two kinds of evidence.
+
+*Caveat you owe the reader.* The direct path implements no schema validation or
+retry, which the framework provides. A feature-equivalent direct implementation
+would need an estimated 20-40 more lines per agent, narrowing the code gap
+while leaving the dependency footprint untouched.
+
+---
+
+## 4. Reducing Maintenance Overhead
+
+**Status: NOT YET MEASURED. Measurable by experiment, not by argument.**
+
+*How to measure it.* Pick a realistic change and count what it costs in each
+arm: add a field to one artifact's schema, or add a seventh agent, and record
+the files and lines that had to change, plus whether the tests still pass.
+Repeat for two or three changes. That is a reproducible protocol; an opinion
+about maintainability is not.
+
+*What exists now as a proxy.* The 141 lines of adapter overhead above, and the
+121-package dependency tree, both of which a maintainer carries.
+
+*Verdict.* Do not claim it from the current data. Either run the change
+experiment or present the proxies as proxies and say so.
+
+---
+
+## 5. Improving end-to-end requirement alignment
+
+**Status: USABLE AGAINST B0 ONLY -- saturated between the arms.**
+
+*How it is measured.* `gold_recall` in `quality_eval.py` against
+`evaluation/gold/gold_reference.json`, at two tiers: items the input sentence
+states, and items a competent specification would imply.
+
+*Result.* Required-tier recall: B0 **0.917**, CREW 1.000, NOCREW 1.000. B0
+failed to produce the `store` and `user` entities in two runs.
+
+*Verdict.* Saturated at 1.000 for both framework arms, so it cannot separate
+them. Note also that the gold file is the only human judgement in this
+measurement and **has not been reviewed by the author** -- that review is
+required before the numbers are cited.
+
+---
+
+## 6. Number of Unlinked Tables and Screens
+
+**Status: USABLE AGAINST B0, for plan tasks. NOT USABLE as a framework
+advantage.** Which normalisation you choose decides the answer, so all three are
+reported.
+
+### Against the single-prompt baseline (10 paired runs)
+
+| | built / run | unlinked / run | / requirement | **/ built (strict)** |
+|---|---|---|---|---|
+| **tasks** B0 | 33.1 | 17.3 | 2.102 | **0.551** |
+| **tasks** CREW | 15.4 | 0.5 | 0.125 | **0.042** |
+| | p=0.0004 | p<0.0001 | p<0.0001 | **p<0.0001, W=0.002** |
+| **tables** B0 | 9.1 | 2.6 | 0.286 | 0.233 |
+| **tables** CREW | 5.5 | 0.3 | 0.070 | 0.114 |
+| | p=0.006 | p=0.005 | p=0.030 | **p=0.287 (ns)** |
+| **screens** B0 | 14.0 | 0.2 | 0.022 | 0.008 |
+| **screens** CREW | 6.8 | 0.1 | 0.025 | 0.017 |
+| | p=0.005 | p=0.68 (ns) | p=0.94 (ns) | p=0.65 (ns) |
+
+**Plan tasks are the sound use of this measure.** 55.1% of B0's tasks trace to
+no requirement against 4.2% of the pipeline's, significant on both the paired
+t-test and Wilcoxon, and the effect survives the strict normalisation -- so it
+is not an artifact of B0 writing more.
+
+**Tables hold on the first two normalisations and fail on the strict one**
+(23.3% vs 11.4%, p=0.287). B0 builds *more* tables (9.1 vs 5.5), so its larger
+unlinked count is partly volume. Report the per-requirement figure with that
+limitation stated, or drop tables and keep tasks.
+
+**Screens do not differ under any normalisation.** Report as a null result.
+
+### Between the framework arms: not usable
+
+*Result, pooled over 20 CREW/NOCREW pairs:*
+
+| measure | CREW | NOCREW | t-test | Wilcoxon |
+|---|---|---|---|---|
+| tables produced / run | 5.70 | **11.50** | p<0.0001 | p=0.0003 |
+| tables unlinked / run | **0.40** | 1.15 | p=0.028 | p=0.027 |
+| tables unlinked / requirement | **0.090** | 0.233 | p=0.042 | p=0.071 |
+| **tables unlinked / tables built** | 0.128 | **0.089** | p=0.446 | **p=0.981** |
+| screens unlinked / requirement | 0.013 | **0.000** | p=0.330 | p=0.317 |
+
+*Why the first three rows are not a result.* Both arms produce the same number
+of requirements (4.8), so "per requirement" divides by an identical constant
+and inherits the raw count's bias: an arm that builds half as many tables has
+half as many chances to leave one unlinked. The only normalisation that
+controls for output volume -- unlinked as a share of tables actually built --
+shows no difference whatever, and if anything favours the no-crew arm.
+
+**The framework does not link its tables better. It builds fewer tables.**
+
+Screens are saturated on every normalisation: ~0 unlinked everywhere, because
+each screen carries explicit `feature_ids`, so the link is declared rather than
+inferred and no condition can get it wrong.
+
+*What it can still be used for.* Against B0, where unlinked plan tasks per
+requirement are **2.102** against 0.125 for CREW (p<0.0001) -- that one is real
+and large. And as a reported null result for screens, which shows rigour.
+
+*Note for the paper's existing coverage table.* It reports unlinked counts per
+run, which rewards a condition for producing less. Report a rate.
+
+---
+
+## 7. Speed
+
+**Status: USABLE AGAINST B0 ONLY.**
+
+*Result.* B0 **159.7 s**, CREW 267.2 s, NOCREW 293.3 s. CREW vs B0 p=0.0002;
+CREW vs NOCREW p=0.242 (no difference). Per-stage latencies are recorded, so
+the bottleneck agent can be named.
+
+*Verdict.* The single prompt is decisively faster and the two framework arms
+are indistinguishable. Report it as a cost of organization, which is the honest
+framing: the organization is slower and better.
+
+---
+
+## 8. Cost (in tokens)
+
+**Status: USABLE, and the strongest measured argument *against* the framework.**
+
+*How it is measured.* `evaluation/usage_probe.py` patches `requests.post` and
+`httpx.Client.send`, so both the direct and orchestrated paths are counted by
+one counter at the transport layer. This closed a real gap: before it, only the
+unified-crew condition reported tokens at all, which made measurability look
+like a framework benefit when it was an instrumentation shortfall.
+
+*Result.* B0 **11,460** tokens (1 call), CREW 86,417 (6.1 calls), NOCREW 76,013
+(6.0 calls). CREW vs NOCREW +14% total, p=0.021, driven by input tokens -- the
+role, goal and backstory are resent on every call. CREW vs B0 7.5x, p<0.0001.
+Separately, the unified-crew condition B3 spent 36 calls and ~470k tokens for
+output no better than the sequential pipeline's: automatic delegation was a net
+loss.
+
+*Verdict.* Cite it. It is clean, instrumented at the transport layer, and
+consistent in direction across every project.
+
+---
+
+## 9. Schema and scaffold validity
+
+**Status: schema validity USABLE; scaffold validity FULLY SATURATED -- a clean
+null result, worth reporting as one.**
+
+*How it is measured.* `evaluation/sbr_harness.py` renders each specification
+into a Node project via `utils/code_scaffold.py` and checks, in increasing
+strictness: files rendered, `npm install` resolves, `schema.sql` executes
+against a real SQLite database, the Express server boots and answers
+`/api/health`, and the Vite frontend build succeeds. The renderer makes no LLM
+calls, so a failure is attributable to the specification and never to
+generation variance. That makes it an oracle-free functional measure -- no gold
+file, no judge, no opinion.
+
+*Result -- the full harness, all five stages, 30 runs.*
+
+| stage | pass | fail |
+|---|---|---|
+| render | 30 | 0 |
+| `npm_install` | 29 | 1 (ETIMEDOUT -- network, excluded as environmental) |
+| `schema_exec` | 30 | 0 |
+| `server_start` | 29 | 0 |
+| `frontend_build` | 29 | 0 |
+
+**Scaffold Build Rate = 29/29 scorable = 100% in all three conditions.** The
+measure is fully saturated: every specification, B0's included, renders into a
+Node project whose dependencies resolve, whose schema executes, whose Express
+server boots and answers `/api/health`, and whose Vite frontend builds. The one
+failure was a registry timeout, which the harness itself classified as
+environmental and excluded from the denominator rather than charging it to the
+specification.
+
+*The finding inside the null, and it matters.* B0 passes every stage while
+writing its relationships as prose and leaving 55% of its plan tasks unlinked.
+It passes because the scaffold builder extracts tables and columns and silently
+drops what it cannot parse, producing valid DDL with **no foreign keys at all**.
+So SBR measures *renderability*, not specification correctness, and a 100% pass
+rate is compatible with a specification that has lost its referential
+structure. The harness should report dropped constructs alongside the pass
+before SBR is quoted as a quality figure.
+
+*Verdict.* Keep it; it is the most defensible measure in the study because it
+needs no human reference. But report which stages saturate rather than quoting
+a single pass rate.
+
+---
+
+## 10. Schema conformance
+
+**Status: USABLE. The only measured advantage the framework has.**
+
+*How it is measured.* Validate every saved artifact against the Pydantic models
+in `core/models.py` -- the same models the framework enforces through
+`output_json`.
+
+*Result.* CREW **40/40** valid. NOCREW **30/40**: all ten design artifacts fail,
+every one on the same field, `ui_components[].type`. B0 **0/40**, each artifact
+failing on a different missing field (`technical_requirements`,
+`tables[].purpose`, `color_scheme.accent`, `plan_name`).
+
+*Why it is deterministic rather than noisy.* Every orchestrated component
+carries all nine model fields, including explicit nulls for the optional ones;
+every unorchestrated component carries exactly two, `name` and `description`.
+No run mixes the two shapes. The cause is a gap in the design prompt, which
+spells out field names for a screen's components but writes only
+`"ui_components": [...]` for the component library. The framework closes that
+gap by carrying the schema to the model.
+
+*The honest wording.* The framework **enforces conformance where the prompt
+leaves it unspecified** -- not "produces better design". A reviewer can check
+this, and the weaker claim is the one that survives.
+
+*The test that would settle its value.* Name the `ui_components` fields in the
+prompt, as they are already named two lines above for screen components, and
+re-run. If the direct path then validates 10/10, the framework's last measured
+advantage is replaceable by two lines of prompt. Either outcome is publishable;
+it costs about twenty minutes.
+
+---
+
+## Summary
+
+| measure | verdict |
+|---|---|
+| Schema conformance | **USABLE** -- the framework's one win |
+| Cost (tokens) | **USABLE** -- against the framework (+14%) |
+| Speed | against B0 only; arms tie |
+| Architectural coherence / traceability | against B0 only; name the metric |
+| End-to-end requirement alignment | against B0 only; saturated between arms |
+| Reduced structural hallucination | partly measured; **best thing to build next** |
+| Schema and scaffold validity | schema conformance usable; **SBR saturates at 100% in all three arms** -- report as a null, and note it measures renderability, not correctness |
+| Lower code bloat | measurable but **against the framework**; rename, move to discussion |
+| Reducing maintenance overhead | **not measured**; needs a change experiment |
+| Number of unlinked tables and screens | **USABLE against B0 for plan tasks** (55.1% vs 4.2%, survives strict normalisation); tables weaker, screens null; not usable between the arms |
+
+**The pattern across all ten.** On one-sentence inputs most binary pass/fail
+measures saturate (completion, unlinked screens, end-to-end alignment, render,
+schema execution). Only graded measures and strict ones separate the
+conditions. That is a methodological finding, and it explains the original
+study's null results better than sample size alone does.
