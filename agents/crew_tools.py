@@ -87,64 +87,49 @@ _STORE: Dict[str, Any] = {}
 
 
 # ---------------------------------------------------------------------------
-# Call budget
+# Call limits
 # ---------------------------------------------------------------------------
-# Measured, not anticipated. One instrumented CREW_FULL run on project 2 was
-# cut off by the wall-clock cap after 463 model calls and 1,921,743 tokens,
-# having finished one artifact of six. The event log said why: the Database
-# Agent called check_foreign_keys 167 times -- and only 30 of those inputs
-# were distinct, one of them repeated 36 times verbatim. It asked the same
-# question, got the same answer, and asked again, at a steady ~40 tool calls
-# per 200 s until the cap stopped it.
+# Two guards, and only one of them is ours. CrewAI already carries a per-tool
+# call cap: `BaseTool.max_usage_count` (base_tool.py:184, off by default),
+# checked at experimental/agent_executor.py:2006 BEFORE the tool runs, with
+# the refusal "Tool 'X' has reached its usage limit of N times and cannot be
+# used anymore." `parse_tools` resets `current_usage_count` to 0 for every
+# execute_task (agent_utils.py:189), so it is a per-task budget.
 #
-# `max_iter=5` did not bound this: three delegations times five iterations is
-# fifteen, and 302 tool calls landed on one task. Whatever the four
-# `has_reached_max_iterations` checks in crew_agent_executor do, they were not
-# the effective limit, so the guard has to live here, where we control it --
-# the same reasoning as the wall-clock cap in agents/crew_pipeline.py.
+# That is strictly better than the per-run budget this module used to keep:
+# it fires before the call instead of inside it, it reports through
+# ToolFailure rather than as ordinary text, and resetting per task bounds each
+# task without letting an early agent spend the run and starve a late one --
+# which was the real flaw in the version I wrote. So the budgets are declared
+# here as `max_usage_count` on the tools and enforced by the framework.
 #
-# These tools invite the loop by their nature: three of them return a verdict
-# the agent wants to make pass, so it retries. A budget is the cost of giving
-# an agent a checker.
-# Budgets are per tool, because the tools are not alike. Measured on the
-# second instrumented run, with a uniform 25:
+# What CrewAI 1.15.22 does NOT have is a stop for the same call repeated with
+# the same input. Upstream added one later -- 1.15.39 stops the agent on the
+# fifth identical call, with a fixed limit -- which is the same guard arrived
+# at independently, and the reason it is needed here is measured: one run saw
+# check_foreign_keys called 167 times with 30 distinct inputs, one of them
+# repeated 36 times verbatim, at ~40 tool calls per 200 s until the wall clock
+# stopped it. Until this project moves to a version that ships that stop, the
+# identical-input guard below stays.
 #
-#   check_foreign_keys  167 -> 4     the guard worked; this tool takes a whole
-#                                    schema, so a handful of calls is plenty
-#   contrast_ratio       45          NOT a loop: a design has many colour
-#                                    pairs, and each is a distinct, legitimate
-#                                    question. A flat 25 was starving it
-#   read_artifact        25          one read per upstream artifact, plus
-#                                    re-reads while composing
+# Numbers come from the clean run (78 model calls, 34 tool calls), set at
+# roughly 1.5x the busiest task's observed use so a working tool is never
+# starved:
 #
-# So a flat number both over-serves the schema checkers and under-serves the
-# per-pair one. The uniform value stays as the fallback for anything unlisted.
-TOOL_CALL_BUDGET = 25
-TOOL_CALL_BUDGETS: Dict[str, int] = {
-    # Whole-artifact verdicts: a few passes, then act on the answer.
-    "check_foreign_keys": 10,
+#   validate_artifact   7 in its busiest task      -> 12
+#   check_foreign_keys 12                          -> 15
+#   read_artifact       8                          -> 12
+#   contrast_ratio      8 clean, 45 while looping  -> 30  (one colour pair per
+#                                                          call is legitimate)
+#   check_traceability  never observed             -> 10
+TOOL_MAX_USAGE: Dict[str, int] = {
+    "validate_artifact": 12,
+    "check_foreign_keys": 15,
     "check_traceability": 10,
-    "validate_artifact": 20,
-    # One question per colour pair; volume here is the tool working as meant.
-    "contrast_ratio": 60,
-    # Six artifacts upstream, with re-reads while composing.
-    "read_artifact": 25,
+    "contrast_ratio": 30,
+    "read_artifact": 12,
 }
 IDENTICAL_INPUT_LIMIT = 3      # a third identical call already teaches nothing
-
-# A ceiling on the whole run, because the per-tool numbers above do not bound
-# a single agent. Measured: the design agent alone made 90 tool calls
-# (contrast_ratio 45, read_artifact 25, validate_artifact 20), and the per-tool
-# budgets would still allow it 105. Per-tool limits stop one tool from being
-# hammered; only an aggregate stops one agent from spending the run.
-#
-# Per-run rather than per-agent, and that is a compromise: a crewai tool is a
-# free function with no handle on its caller, so these counters cannot tell
-# which agent is asking. Attributing them would mean coupling this module to
-# the event bus for a guard that works without it. The cost is that an agent
-# late in the chain can find the budget spent -- it still completes, just
-# unverified, and `counters()` records that it happened.
-TOTAL_TOOL_CALL_BUDGET = 150
 
 _CALLS: Dict[str, int] = {}
 _SEEN: Dict[Tuple[str, str], int] = {}
@@ -158,9 +143,6 @@ def _guard(tool_name: str, *args: Any) -> Optional[str]:
     is merely refused tends to retry the refusal.
     """
     _CALLS[tool_name] = _CALLS.get(tool_name, 0) + 1
-    total = _CALLS[tool_name]
-    budget = TOOL_CALL_BUDGETS.get(tool_name, TOOL_CALL_BUDGET)
-    grand_total = sum(_CALLS.values())
 
     fingerprint = hashlib.sha1(
         "\x00".join(str(a) for a in args).encode("utf-8", "replace")
@@ -174,28 +156,21 @@ def _guard(tool_name: str, *args: Any) -> Optional[str]:
                 f"{repeats} times and the answer has not changed, because it "
                 f"cannot: this tool is deterministic. Either change the input "
                 f"or accept the last answer and finish the task.")
-    if grand_total > TOTAL_TOOL_CALL_BUDGET:
-        return (f"STOP. This run has made {grand_total} tool calls, past its "
-                f"budget of {TOTAL_TOOL_CALL_BUDGET} across all tools. No "
-                f"further checks will run for any agent. Finish the task with "
-                f"what you have.")
-    if total > budget:
-        return (f"STOP. {tool_name} has been called {total} times in this "
-                f"run, past its budget of {budget}. No further "
-                f"checks will run. Finish the task with what you have.")
     return None
 
 
 def counters() -> Dict[str, Any]:
     """Call counts for this run, so a budgeted run is visible in the metrics."""
+    # Per task, so a per-run count above the cap is expected across tasks;
+    # this only flags a tool that passed its cap within one run at all.
     over = sorted(name for name, n in _CALLS.items()
-                  if n > TOOL_CALL_BUDGETS.get(name, TOOL_CALL_BUDGET))
+                  if name in TOOL_MAX_USAGE and n > TOOL_MAX_USAGE[name])
     looped = sorted({name for (name, _), n in _SEEN.items()
                      if n > IDENTICAL_INPUT_LIMIT})
     return {
         "total_calls": sum(_CALLS.values()),
-        "total_over_budget": sum(_CALLS.values()) > TOTAL_TOOL_CALL_BUDGET,
         "tool_calls": dict(sorted(_CALLS.items())),
+        "max_usage": dict(sorted(TOOL_MAX_USAGE.items())),
         "over_budget": over,
         "repeated_identical_input": looped,
     }
@@ -466,6 +441,34 @@ TOOLS_BY_AGENT: Dict[str, List[Any]] = {
                        check_traceability, contrast_ratio],
     "support_package": [read_artifact, validate_artifact],
 }
+
+
+def _apply_max_usage() -> None:
+    """Declare each tool's per-task call cap on the tool itself.
+
+    ``max_usage_count`` is CrewAI's own field, so the executor enforces it
+    before the tool runs and reports the refusal as a tool failure rather
+    than as ordinary output. Setting it here keeps the numbers next to the
+    measurements they came from.
+
+    Set once at import, on the module-level tool objects, which is where
+    CrewAI reads it; the counter is reset per ``execute_task`` by
+    ``parse_tools``, so these are per-task budgets. Guarded because the
+    attribute exists only on a real crewai tool, and this module is also
+    importable with crewai absent.
+    """
+    if not TOOLS_AVAILABLE:
+        return
+    for tool_obj in {id(t): t for ts in TOOLS_BY_AGENT.values() for t in ts}.values():
+        cap = TOOL_MAX_USAGE.get(getattr(tool_obj, "name", ""))
+        if cap is not None and hasattr(tool_obj, "max_usage_count"):
+            try:
+                tool_obj.max_usage_count = cap
+            except Exception:  # noqa: BLE001 -- a frozen model must not break import
+                pass
+
+
+_apply_max_usage()
 
 
 def tools_for(agent_key: str) -> List[Any]:
