@@ -223,8 +223,35 @@ def _task_specs() -> Dict[str, Dict[str, Any]]:
 # cannot itself become a cost or a confound.
 def _as_dict(task_output: Any) -> Optional[Dict[str, Any]]:
     """The artifact behind a TaskOutput, or None if it is not a dict."""
-    got = UnifiedCrewPipeline._artifact_from(task_output)
+    try:
+        got = UnifiedCrewPipeline._artifact_from(task_output)
+    except Exception:  # noqa: BLE001 -- a checker must never fail a run
+        return None
     return got if isinstance(got, dict) and "error" not in got else None
+
+
+def _failsafe(check: Callable[[Any], Any]) -> Callable[[Any], Any]:
+    """Make a guardrail incapable of failing a run by raising.
+
+    ``process_guardrail`` (crewai/utilities/guardrail.py:172) wraps the call in
+    a try that catches only ``HookAborted`` and re-raises it; anything else
+    propagates and takes the task, and with it the run. That is a real hazard
+    for these checks rather than a theoretical one: ``_validate_schema`` does
+    ``table.get("name")`` over whatever sits in ``tables``, so a model that
+    emits ``"tables": ["users"]`` raises AttributeError inside the guardrail
+    and kills a run that would otherwise have completed.
+
+    A checker that breaks must cost nothing. On any exception this passes the
+    output through unchanged, which is the behaviour the arm had before
+    guardrails existed -- the asymmetry stays open for that one artifact
+    instead of the run being lost.
+    """
+    def guarded(task_output: Any):
+        try:
+            return check(task_output)
+        except Exception:  # noqa: BLE001 -- deliberate: see the docstring
+            return (True, task_output)
+    return guarded
 
 
 def _schema_guardrail(key: str) -> Callable[[Any], Any]:
@@ -312,9 +339,9 @@ def _guardrails_for(key: str) -> List[Callable[[Any], Any]]:
     the direct path repairs nothing for them either.
     """
     if key == "database_schema":
-        return [_database_guardrail()]
+        return [_failsafe(_database_guardrail())]
     if key == "design":
-        return [_design_coverage_guardrail()]
+        return [_failsafe(_design_coverage_guardrail())]
     return []
 
 

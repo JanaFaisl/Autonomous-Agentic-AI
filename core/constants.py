@@ -114,7 +114,13 @@ CREW_LLM_MAX_RETRIES = 0
 # inside it ended at 1638 s with design failing early; giving design its real
 # budget pushes the chain past 2400, and a backstop that fires during ordinary
 # work hides the cost figure this arm exists to produce.
-CREW_RUN_WALL_CLOCK_S = 3600
+# Overridable from the environment, because a measuring run and a sweep want
+# different things from it. With design at 1400 s and the other five at 600 s,
+# six tasks can legitimately exceed 3600 -- and a backstop that fires during
+# ordinary work reports a cap instead of a cost. Set CREW_WALL_CLOCK_S higher
+# for a run whose purpose is to learn the uncapped figure, then leave the
+# default for sweeps.
+CREW_RUN_WALL_CLOCK_S = int(os.getenv("CREW_WALL_CLOCK_S") or 3600)
 
 # ---------------------------------------------------------------------------
 # Hierarchical manager
