@@ -100,6 +100,20 @@ def apply() -> bool:
 
     Returns True if the hook is in place, False if the installed crewai already
     carries upstream's fix and nothing was changed.
+
+    Correction, 29 Nov 2026 -- the mechanism cited in this module's docstring
+    is misattributed, while the fix location happens to be right. Probed on a
+    built pipeline, `agent.agent_executor` is
+    `crewai.experimental.agent_executor.AgentExecutor`, not the
+    `crewai/agents/crew_agent_executor.py` whose line numbers the docstring
+    quotes. The experimental executor appends assistant messages of its own
+    (its lines 1776, 3050, and `_append_message` defaulting to role
+    "assistant" at 3093), so a trailing assistant turn can arise there too.
+    Hooking the provider funnel rather than one caller is what keeps this
+    patch valid despite the wrong diagnosis: every path into Anthropic goes
+    through `_format_messages_for_anthropic`. The two observed 400s remain
+    evidence that some caller produced a prefill on 1.6.1; which caller is no
+    longer established. Re-derive before citing the mechanism in the paper.
     """
     if not _needs_patch():
         return False

@@ -41,6 +41,7 @@ a single variable. Both arms' definitions have to say so.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Any, Dict, List, Optional, Tuple
@@ -85,9 +86,126 @@ _MODELS = {
 _STORE: Dict[str, Any] = {}
 
 
+# ---------------------------------------------------------------------------
+# Call budget
+# ---------------------------------------------------------------------------
+# Measured, not anticipated. One instrumented CREW_FULL run on project 2 was
+# cut off by the wall-clock cap after 463 model calls and 1,921,743 tokens,
+# having finished one artifact of six. The event log said why: the Database
+# Agent called check_foreign_keys 167 times -- and only 30 of those inputs
+# were distinct, one of them repeated 36 times verbatim. It asked the same
+# question, got the same answer, and asked again, at a steady ~40 tool calls
+# per 200 s until the cap stopped it.
+#
+# `max_iter=5` did not bound this: three delegations times five iterations is
+# fifteen, and 302 tool calls landed on one task. Whatever the four
+# `has_reached_max_iterations` checks in crew_agent_executor do, they were not
+# the effective limit, so the guard has to live here, where we control it --
+# the same reasoning as the wall-clock cap in agents/crew_pipeline.py.
+#
+# These tools invite the loop by their nature: three of them return a verdict
+# the agent wants to make pass, so it retries. A budget is the cost of giving
+# an agent a checker.
+# Budgets are per tool, because the tools are not alike. Measured on the
+# second instrumented run, with a uniform 25:
+#
+#   check_foreign_keys  167 -> 4     the guard worked; this tool takes a whole
+#                                    schema, so a handful of calls is plenty
+#   contrast_ratio       45          NOT a loop: a design has many colour
+#                                    pairs, and each is a distinct, legitimate
+#                                    question. A flat 25 was starving it
+#   read_artifact        25          one read per upstream artifact, plus
+#                                    re-reads while composing
+#
+# So a flat number both over-serves the schema checkers and under-serves the
+# per-pair one. The uniform value stays as the fallback for anything unlisted.
+TOOL_CALL_BUDGET = 25
+TOOL_CALL_BUDGETS: Dict[str, int] = {
+    # Whole-artifact verdicts: a few passes, then act on the answer.
+    "check_foreign_keys": 10,
+    "check_traceability": 10,
+    "validate_artifact": 20,
+    # One question per colour pair; volume here is the tool working as meant.
+    "contrast_ratio": 60,
+    # Six artifacts upstream, with re-reads while composing.
+    "read_artifact": 25,
+}
+IDENTICAL_INPUT_LIMIT = 3      # a third identical call already teaches nothing
+
+# A ceiling on the whole run, because the per-tool numbers above do not bound
+# a single agent. Measured: the design agent alone made 90 tool calls
+# (contrast_ratio 45, read_artifact 25, validate_artifact 20), and the per-tool
+# budgets would still allow it 105. Per-tool limits stop one tool from being
+# hammered; only an aggregate stops one agent from spending the run.
+#
+# Per-run rather than per-agent, and that is a compromise: a crewai tool is a
+# free function with no handle on its caller, so these counters cannot tell
+# which agent is asking. Attributing them would mean coupling this module to
+# the event bus for a guard that works without it. The cost is that an agent
+# late in the chain can find the budget spent -- it still completes, just
+# unverified, and `counters()` records that it happened.
+TOTAL_TOOL_CALL_BUDGET = 150
+
+_CALLS: Dict[str, int] = {}
+_SEEN: Dict[Tuple[str, str], int] = {}
+
+
+def _guard(tool_name: str, *args: Any) -> Optional[str]:
+    """Count this call and return a terminal message once it is pointless.
+
+    Returns ``None`` while the call is worth serving. The refusal text is
+    addressed to the agent and says what to do instead, because an agent that
+    is merely refused tends to retry the refusal.
+    """
+    _CALLS[tool_name] = _CALLS.get(tool_name, 0) + 1
+    total = _CALLS[tool_name]
+    budget = TOOL_CALL_BUDGETS.get(tool_name, TOOL_CALL_BUDGET)
+    grand_total = sum(_CALLS.values())
+
+    fingerprint = hashlib.sha1(
+        "\x00".join(str(a) for a in args).encode("utf-8", "replace")
+    ).hexdigest()[:16]
+    key = (tool_name, fingerprint)
+    _SEEN[key] = _SEEN.get(key, 0) + 1
+    repeats = _SEEN[key]
+
+    if repeats > IDENTICAL_INPUT_LIMIT:
+        return (f"STOP. You have called {tool_name} with this exact input "
+                f"{repeats} times and the answer has not changed, because it "
+                f"cannot: this tool is deterministic. Either change the input "
+                f"or accept the last answer and finish the task.")
+    if grand_total > TOTAL_TOOL_CALL_BUDGET:
+        return (f"STOP. This run has made {grand_total} tool calls, past its "
+                f"budget of {TOTAL_TOOL_CALL_BUDGET} across all tools. No "
+                f"further checks will run for any agent. Finish the task with "
+                f"what you have.")
+    if total > budget:
+        return (f"STOP. {tool_name} has been called {total} times in this "
+                f"run, past its budget of {budget}. No further "
+                f"checks will run. Finish the task with what you have.")
+    return None
+
+
+def counters() -> Dict[str, Any]:
+    """Call counts for this run, so a budgeted run is visible in the metrics."""
+    over = sorted(name for name, n in _CALLS.items()
+                  if n > TOOL_CALL_BUDGETS.get(name, TOOL_CALL_BUDGET))
+    looped = sorted({name for (name, _), n in _SEEN.items()
+                     if n > IDENTICAL_INPUT_LIMIT})
+    return {
+        "total_calls": sum(_CALLS.values()),
+        "total_over_budget": sum(_CALLS.values()) > TOTAL_TOOL_CALL_BUDGET,
+        "tool_calls": dict(sorted(_CALLS.items())),
+        "over_budget": over,
+        "repeated_identical_input": looped,
+    }
+
+
 def reset() -> None:
-    """Clear the artifact store. Called once per run, before kickoff."""
+    """Clear the artifact store and the call budget, once per run."""
     _STORE.clear()
+    _CALLS.clear()
+    _SEEN.clear()
 
 
 def publish(name: str, artifact: Any) -> None:
@@ -134,6 +252,9 @@ def validate_artifact(artifact_name: str, artifact_json: str) -> str:
     string. Returns VALID, or the list of fields that are missing or of the
     wrong type, so the draft can be corrected before it is submitted.
     """
+    _stop = _guard("validate_artifact", artifact_name, artifact_json)
+    if _stop:
+        return _stop
     model = _MODELS.get((artifact_name or "").strip())
     if model is None:
         return (f"Unknown artifact '{artifact_name}'. Expected one of: "
@@ -163,6 +284,9 @@ def check_foreign_keys(schema_json: str) -> str:
     the referenced column exists on the target table. Both `column` and
     `table.column` spellings are accepted. Returns the unresolved ones.
     """
+    _stop = _guard("check_foreign_keys", schema_json)
+    if _stop:
+        return _stop
     data, err = _loads(schema_json)
     if err:
         return err
@@ -219,6 +343,9 @@ def check_traceability(requirements_json: str, design_json: str = "",
     screen or task that no feature declares. Leave design or plan empty to
     skip that half.
     """
+    _stop = _guard("check_traceability", requirements_json, design_json, plan_json)
+    if _stop:
+        return _stop
     reqs, err = _loads(requirements_json)
     if err:
         return err
@@ -284,6 +411,9 @@ def contrast_ratio(foreground_hex: str, background_hex: str) -> str:
     whether it meets WCAG AA for normal text (4.5:1), AA for large text
     (3:1) and AAA (7:1), so an unreadable pair can be corrected.
     """
+    _stop = _guard("contrast_ratio", foreground_hex, background_hex)
+    if _stop:
+        return _stop
     fg, bg = _luminance(foreground_hex), _luminance(background_hex)
     if fg is None or bg is None:
         return ("Both colours must be hex, e.g. #1A1A1A. "
@@ -307,6 +437,9 @@ def read_artifact(artifact_name: str) -> str:
     cycle_plan, quality_report, support_package. Returns the artifact as JSON,
     or says so when that agent has not finished yet.
     """
+    _stop = _guard("read_artifact", artifact_name)
+    if _stop:
+        return _stop
     key = (artifact_name or "").strip()
     if key not in _MODELS:
         return (f"Unknown artifact '{artifact_name}'. Expected one of: "

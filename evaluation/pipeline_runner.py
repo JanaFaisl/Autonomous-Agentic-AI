@@ -87,6 +87,13 @@ class PipelineResult:
     # authoritative figure for every arm; this field is provenance, not truth,
     # and nothing in the paper should be computed from it.
     token_counters: Dict[str, int] = field(default_factory=dict)
+    # Tool call counts and budget flags for the orchestrated full arm, and
+    # whether its manager was the bounded one we build or CrewAI's unbounded
+    # fallback. Both reach metrics.json, so a run that a budget or a degraded
+    # manager shaped says so in its own record instead of looking like a
+    # straight measurement of the crew.
+    tool_usage: Dict[str, Any] = field(default_factory=dict)
+    manager_degraded: bool = False
     errors: Dict[str, str] = field(default_factory=dict)
     total_latency_s: float = 0.0
     language: str = "en"
@@ -309,6 +316,16 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
     # CrewAI's own counter, 7x inflated. Recorded for provenance only; see the
     # field's definition. Never read it for a cost figure -- use usage.json.
     res.token_counters.update(outcome.get("tokens", {}))
+    # Read BEFORE the error check, not after. These two say how the run was
+    # shaped, and a run that failed is the one that most needs them: the tool
+    # counters show whether a budget cut it short, and manager_degraded says
+    # whether it ran under CrewAI's unbounded manager instead of ours. The
+    # first version of this took them only on the success path, so the capped
+    # run they were built for came back with neither.
+    if outcome.get("tools") is not None:
+        res.tool_usage = outcome["tools"]
+    if outcome.get("manager_degraded"):
+        res.manager_degraded = True
 
     if outcome.get("error"):
         res.errors["crew"] = outcome["error"]

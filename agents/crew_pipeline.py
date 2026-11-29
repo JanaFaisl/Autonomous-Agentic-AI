@@ -53,6 +53,7 @@ from core.prompts import (
     build_quality_prompt,
     build_support_prompt,
 )
+from agents.crew_tools import counters as tool_counters
 from agents.crew_tools import publish as publish_artifact
 from agents.crew_tools import reset as reset_artifacts
 from agents.crew_tools import tools_for
@@ -302,7 +303,15 @@ class UnifiedCrewPipeline:
         self.full = full
         if full:
             allow_delegation = True
-            max_iter = max(max_iter, 5)   # delegation is a tool call; one pass cannot reach it
+            # Delegation is a tool call, so one pass cannot reach it; but this
+            # number is a multiplier, not a count. The executor these agents
+            # actually run -- `crewai.experimental.agent_executor.AgentExecutor`,
+            # not the `crew_agent_executor` the docs and most reading point at
+            # -- sets `max_method_calls = max_iter * 10` at its line 242. So 5
+            # meant a budget of 50 and 3 means 30. Two instrumented runs were
+            # cut off by the wall clock with 463 and then 149 model calls, so
+            # the multiplier is where the cost lives.
+            max_iter = max(max_iter, 3)
         self.crew: Optional[Any] = None
         self.tasks: Dict[str, Any] = {}
         self.agents: Dict[str, Any] = {}
@@ -581,6 +590,12 @@ class UnifiedCrewPipeline:
                 "artifacts": {},
                 "latency_s": latency,
                 "total_latency_s": round(time.perf_counter() - start, 2),
+                # The tool counters belong here most of all. A run that the
+                # wall clock cut off is exactly the one whose tool use needs
+                # explaining, and the first version of this reported them only
+                # on the success path -- so the capped run that motivated the
+                # budget came back with "tools": null.
+                **({"tools": tool_counters()} if self.full else {}),
             }
 
         artifacts: Dict[str, Any] = {}
@@ -606,4 +621,9 @@ class UnifiedCrewPipeline:
             # unbounded one; absent on a normal run so existing readers and
             # stored metrics are unaffected.
             **({"manager_degraded": True} if self.manager_degraded else {}),
+            # How hard the agents leaned on their tools, and whether any hit
+            # the budget. A run that reports over_budget or
+            # repeated_identical_input was shaped by the guard, not only by
+            # the crew, and its cost figure has to be read that way.
+            **({"tools": tool_counters()} if self.full else {}),
         }
