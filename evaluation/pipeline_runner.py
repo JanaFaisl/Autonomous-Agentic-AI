@@ -329,6 +329,15 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
 
     if outcome.get("error"):
         res.errors["crew"] = outcome["error"]
+        # Keep whatever finished before the failure. The pipeline now returns
+        # the artifacts its task_callback captured, and dropping them here
+        # would throw away work that was paid for -- the measuring run
+        # completed requirements and database_schema and then failed on
+        # design. `completed` still reads False, because `errors` is set, so
+        # the run is excluded from statistics exactly as before.
+        for key, artifact in (outcome.get("artifacts") or {}).items():
+            if not _is_error(artifact):
+                res.artifacts[key] = artifact
         return res
 
     for key, artifact in outcome.get("artifacts", {}).items():

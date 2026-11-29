@@ -33,6 +33,7 @@ from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from core.constants import (DEFAULT_MODEL, MAX_EXECUTION_TIME, DESIGN_MAX_EXECUTION_TIME,
+                            FULL_MAX_EXECUTION_TIME, FULL_DESIGN_MAX_EXECUTION_TIME,
                             CREW_RUN_WALL_CLOCK_S, MANAGER_MAX_ITER,
                             MANAGER_MAX_EXECUTION_TIME, MANAGER_MAX_RPM)
 from core.llm import CREWAI_AVAILABLE, Agent, Task, Crew, Process, get_llm
@@ -341,6 +342,15 @@ class UnifiedCrewPipeline:
                 "max_execution_time": spec.get("max_execution_time", MAX_EXECUTION_TIME),
             }
             if full:
+                # The full arm's ceilings, which are larger because its agents
+                # do more inside one task: delegation, reasoning and tool
+                # calls on top of the generation. The lean arm keeps the
+                # originals, so CREW is unaffected. See core.constants for the
+                # ordering these have to satisfy.
+                kwargs["max_execution_time"] = (
+                    FULL_DESIGN_MAX_EXECUTION_TIME if spec["key"] == "design"
+                    else FULL_MAX_EXECUTION_TIME)
+            if full:
                 kwargs["reasoning"] = True
                 kwargs["respect_context_window"] = True
                 # Tools are what make the role a capability rather than a
@@ -555,6 +565,9 @@ class UnifiedCrewPipeline:
 
         latency: Dict[str, float] = {}
         marks: Dict[str, float] = {}
+        # Artifacts captured as each task finishes, so an aborted run can
+        # still return them.
+        done: Dict[str, Any] = {}
         start = time.perf_counter()
         last = {"t": start}
 
@@ -569,13 +582,19 @@ class UnifiedCrewPipeline:
             marks[name] = now
             last["t"] = now
 
-            # Publish the finished artifact so a later agent's read_artifact
-            # tool can fetch it. Keyed by position, because a task's own name
-            # is set by CrewAI and need not match our pipeline key.
-            if self.full and index < len(self._task_order):
+            # Keep every finished artifact as it lands, so a run that dies
+            # mid-chain still hands back what it produced. The measuring run
+            # finished requirements and database_schema and then failed on
+            # design, and the error path returned artifacts: {} -- two
+            # artifacts paid for and thrown away. Keyed by position, because a
+            # task's own name is set by CrewAI and need not match our key.
+            if index < len(self._task_order):
                 got = self._artifact_from(output)
                 if isinstance(got, dict) and "error" not in got:
-                    publish_artifact(self._task_order[index], got)
+                    done[self._task_order[index]] = got
+                    # The tool store is the full arm's read_artifact source.
+                    if self.full:
+                        publish_artifact(self._task_order[index], got)
 
         # One run must not read another's artifacts.
         reset_artifacts()
@@ -587,7 +606,7 @@ class UnifiedCrewPipeline:
         except Exception as exc:
             return {
                 "error": f"{type(exc).__name__}: {exc}"[:300],
-                "artifacts": {},
+                "artifacts": dict(done),
                 "latency_s": latency,
                 "total_latency_s": round(time.perf_counter() - start, 2),
                 # The tool counters belong here most of all. A run that the

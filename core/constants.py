@@ -23,6 +23,30 @@ MAX_EXECUTION_TIME = 180
 DESIGN_MAX_EXECUTION_TIME = 650
 MAX_ITERATIONS = 1
 
+# Ceilings for the orchestrated FULL arm only. The lean arms keep the two
+# above, so nothing about CREW or the direct path changes.
+#
+# They exist because the chain was inverted. An agent's ceiling has to be
+# larger than one call's timeout, or the ceiling fires before a single call
+# can finish; the full arm ran with MAX_EXECUTION_TIME=180 against
+# CALL_TIMEOUT_S=240, so the specialists could not complete one call inside
+# their own limit. The instrumented run shows exactly that: the Requirements
+# Analyst and the Database Agent each raised "execution timed out" (at 197.9 s
+# and 558.0 s) and the manager had to recover from both. Design did not
+# recover -- it spent 1060.8 s against a 650 s ceiling and failed the task,
+# which is what ended the run.
+#
+# The order that has to hold, per agent:
+#     call timeout  <  agent ceiling  <  manager ceiling  <  wall clock
+#       240              600              2000              3600
+#       650 (design)     1400
+#
+# Design is given room for two full generations rather than one, because under
+# the manager it also reads upstream artifacts, checks contrast and validates
+# -- work the direct path's 650 s never had to cover.
+FULL_MAX_EXECUTION_TIME = 600
+FULL_DESIGN_MAX_EXECUTION_TIME = 1400
+
 # Read timeout for ONE Messages API call, in seconds, on either path.
 #
 # History: the direct call sites once hard-coded 90 s, which was survivable
@@ -73,7 +97,11 @@ CREW_LLM_MAX_RETRIES = 0
 # compose across seven agents, and a library whose own guard provably does not
 # bind has not earned the benefit of the doubt. The completed CREW_FULL
 # reference run took 1115 s, so this leaves better than 2x headroom.
-CREW_RUN_WALL_CLOCK_S = 2400
+# Raised from 2400 on measurement, not preference. The run that finally stayed
+# inside it ended at 1638 s with design failing early; giving design its real
+# budget pushes the chain past 2400, and a backstop that fires during ordinary
+# work hides the cost figure this arm exists to produce.
+CREW_RUN_WALL_CLOCK_S = 3600
 
 # ---------------------------------------------------------------------------
 # Hierarchical manager
@@ -98,7 +126,10 @@ MANAGER_MAX_ITER = 12
 # The manager delegates, waits for a specialist (ceiling 180 s, or 650 s for
 # design) and then composes the answer, so its own ceiling has to exceed the
 # longest specialist it waits on, with room for one retry.
-MANAGER_MAX_EXECUTION_TIME = 900
+# Above design's ceiling, because the manager waits on the specialist it
+# delegated to: a manager that times out first turns a slow specialist into a
+# failed task. 900 was below design's new 1400.
+MANAGER_MAX_EXECUTION_TIME = 2000
 # Deliberately NOT set: `max_rpm` throttles by sleeping, and the sleep lands
 # inside the latency this study reports. A rate cap would buy cost safety by
 # corrupting the latency comparison between arms. The call budget above and
