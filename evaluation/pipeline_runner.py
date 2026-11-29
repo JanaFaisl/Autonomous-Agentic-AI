@@ -94,6 +94,12 @@ class PipelineResult:
     # manager shaped says so in its own record instead of looking like a
     # straight measurement of the crew.
     tool_usage: Dict[str, Any] = field(default_factory=dict)
+    # Token cost per task, differenced from the probe at each task callback.
+    # usage.json is a whole-run total, which cannot be attributed when a run
+    # ends mid-chain: one run spent 47% of its calls on a task that failed,
+    # and dividing the total by the artifacts that finished charged them with
+    # that failure. This is what makes a partial run measurable.
+    usage_per_task: Dict[str, Any] = field(default_factory=dict)
     manager_degraded: bool = False
     errors: Dict[str, str] = field(default_factory=dict)
     total_latency_s: float = 0.0
@@ -305,8 +311,12 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
         user_input=project["input"],
     )
 
+    # The probe is this module's, so it is handed in rather than imported by
+    # agents/. Without it a run that dies mid-chain cannot say what each
+    # finished artifact cost.
+    from evaluation.usage_probe import snapshot as usage_snapshot
     pipeline = UnifiedCrewPipeline(api_key, allow_delegation=allow_delegation,
-                                   full=full)
+                                   full=full, usage_at=usage_snapshot)
     if not pipeline.crew:
         res.errors["crew"] = "crew failed to initialize"
         return res
@@ -325,6 +335,8 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
     # run they were built for came back with neither.
     if outcome.get("tools") is not None:
         res.tool_usage = outcome["tools"]
+    if outcome.get("usage_per_task"):
+        res.usage_per_task = outcome["usage_per_task"]
     if outcome.get("manager_degraded"):
         res.manager_degraded = True
 

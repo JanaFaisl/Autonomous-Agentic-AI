@@ -452,9 +452,23 @@ class UnifiedCrewPipeline:
         allow_delegation: bool = False,
         max_iter: int = 1,
         full: bool = False,
+        usage_at: Optional[Callable[[], Dict[str, Any]]] = None,
     ) -> None:
         self.api_key = api_key
         self.full = full
+        # Returns the cumulative token usage so far, if the caller has a
+        # counter. Injected rather than imported because the counter lives in
+        # evaluation/ and this module must not depend on it.
+        #
+        # It buys the figure the study actually needs. usage.json is a whole-run
+        # total, so when a run ends mid-chain its cost cannot be attributed:
+        # one measured run spent 47% of its calls on a design task that failed,
+        # and dividing the run total by the two artifacts that did finish
+        # charged them with that failure -- it reported 229,723 tokens per
+        # artifact where the real figure was at most 121,126. Per-task deltas
+        # make an incomplete run yield a cost per finished artifact directly,
+        # which also means the arm no longer has to reach 6/6 to be measurable.
+        self.usage_at = usage_at
         if full:
             allow_delegation = True
             # Delegation is a tool call, so one pass cannot reach it; but this
@@ -730,6 +744,9 @@ class UnifiedCrewPipeline:
         # Artifacts captured as each task finishes, so an aborted run can
         # still return them.
         done: Dict[str, Any] = {}
+        # Token cost per task, and the running totals it is differenced from.
+        per_task_usage: Dict[str, Dict[str, int]] = {}
+        seen: Dict[str, int] = {}
         start = time.perf_counter()
         last = {"t": start}
 
@@ -742,6 +759,20 @@ class UnifiedCrewPipeline:
             index = len(latency)
             latency[name] = round(now - last["t"], 2)
             marks[name] = now
+
+            # This task's own token cost: the counter's movement since the
+            # previous callback, the same differencing the latency above uses.
+            if self.usage_at is not None:
+                try:
+                    cur = self.usage_at() or {}
+                    per_task_usage[name] = {
+                        k: int(v) - int(seen.get(k, 0))
+                        for k, v in cur.items() if isinstance(v, int)
+                    }
+                    seen.update({k: v for k, v in cur.items()
+                                 if isinstance(v, int)})
+                except Exception:  # noqa: BLE001 -- accounting must not fail a run
+                    pass
             last["t"] = now
 
             # Keep every finished artifact as it lands, so a run that dies
@@ -773,6 +804,10 @@ class UnifiedCrewPipeline:
                 "artifacts": dict(done),
                 "latency_s": latency,
                 "total_latency_s": round(time.perf_counter() - start, 2),
+                # Per-task cost matters most on the path where the run died:
+                # it is what lets a half-finished run still report the cost of
+                # each artifact that did finish.
+                **({"usage_per_task": per_task_usage} if per_task_usage else {}),
                 # The tool counters belong here most of all. A run that the
                 # wall clock cut off is exactly the one whose tool use needs
                 # explaining, and the first version of this reported them only
@@ -800,6 +835,7 @@ class UnifiedCrewPipeline:
             "latency_s": latency,
             "total_latency_s": round(time.perf_counter() - start, 2),
             "tokens": tokens,
+            **({"usage_per_task": per_task_usage} if per_task_usage else {}),
             # Present and true only when the manager fell back to CrewAI's
             # unbounded one; absent on a normal run so existing readers and
             # stored metrics are unaffected.
