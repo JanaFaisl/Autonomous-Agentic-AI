@@ -153,6 +153,34 @@ if PYDANTIC_AVAILABLE:
         baseline_artifacts: List[str] = []
         glossary: Optional[Dict[str, str]] = None
 
+    class SourceFileModel(BaseModel):
+        """One file of a generated application.
+
+        `path` is relative and is validated again before anything is written,
+        because a model-produced path is untrusted input: see
+        `agents/implementation_agent.py`.
+        """
+
+        path: str
+        content: str
+        purpose: Optional[str] = None
+
+    class ImplementationOutputModel(BaseModel):
+        """A runnable application, as files rather than as prose.
+
+        This is the first artifact in the pipeline that can be checked instead
+        of judged. The other six are specifications, and the only ways to
+        assess them are a schema, a traceability count or a blind judge's
+        preference. Code either parses or it does not, starts or it does not,
+        and passes its tests or does not -- which gives the study an objective
+        quality measure it has never had.
+        """
+
+        stack: str
+        files: List[SourceFileModel] = []
+        run_instructions: List[str] = []
+        entry_point: Optional[str] = None
+
     class PipelinePlanOutputModel(BaseModel):
         steps: List[str] = []
         reason: Optional[str] = None
