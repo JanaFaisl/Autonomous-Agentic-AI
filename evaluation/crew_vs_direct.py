@@ -73,6 +73,7 @@ from evaluation.pipeline_runner import (  # noqa: E402
     _load_dotenv,
     run_baseline,
     run_flow_pipeline,
+    run_flow_cycles_pipeline,
     run_crew_pipeline,
     run_pipeline,
 )
@@ -86,7 +87,7 @@ OUT_DIR = ROOT / "evaluation" / "runs_crew_vs_direct"
 
 CREW, NOCREW, ANTHROPIC, B0 = "CREW", "NOCREW", "ANTHROPIC", "B0"
 CREW_FULL = "CREW_FULL"
-FLOW = "FLOW"
+FLOW, FLOW_CYCLES = "FLOW", "FLOW_CYCLES"
 
 # B0 (one prompt for all six artifacts) joins the pair so the baseline is
 # measured in the same session, against the same projects, as the two arms it
@@ -109,7 +110,7 @@ FLOW = "FLOW"
 # CREW vs ANTHROPIC differs in three ways at once, so a tie between them cannot
 # say which mattered. NOCREW keeps the role framing and the schema and drops
 # only the framework, which is what makes CREW vs NOCREW isolate CrewAI itself.
-ALL_CONDITIONS = (CREW_FULL, CREW, FLOW, NOCREW, ANTHROPIC, B0)
+ALL_CONDITIONS = (CREW_FULL, CREW, FLOW_CYCLES, FLOW, NOCREW, ANTHROPIC, B0)
 CONDITIONS = ALL_CONDITIONS
 
 
@@ -157,7 +158,7 @@ def set_arm(condition: str) -> bool:
 
     if condition == B0:
         return True
-    if condition == FLOW:
+    if condition in (FLOW, FLOW_CYCLES):
         # FLOW touches none of the six agent modules: FlowPipeline builds its
         # own LLM and sends its own prompts, and its role framing comes from
         # role_system() directly rather than from the ROLE_FRAMING switch. So
@@ -316,6 +317,9 @@ def main() -> int:
                 elif condition == FLOW:
                     result = run_flow_pipeline(project, api_key,
                                                condition=condition)
+                elif condition == FLOW_CYCLES:
+                    result = run_flow_cycles_pipeline(project, api_key,
+                                                      condition=condition)
                 elif condition == CREW_FULL:
                     result = run_crew_pipeline(project, api_key, full=True,
                                                condition=condition)

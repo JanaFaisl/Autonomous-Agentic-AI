@@ -100,6 +100,11 @@ class PipelineResult:
     # and dividing the total by the artifacts that finished charged them with
     # that failure. This is what makes a partial run measurable.
     usage_per_task: Dict[str, Any] = field(default_factory=dict)
+    # What a repair cycle actually did -- passes, final verdict, which
+    # artifacts were rewritten, and the step-by-step history. Recorded so a
+    # run that repaired nothing is not read as evidence that repair does not
+    # help. Empty for every arm that has no cycle.
+    cycles: Dict[str, Any] = field(default_factory=dict)
     manager_degraded: bool = False
     errors: Dict[str, str] = field(default_factory=dict)
     total_latency_s: float = 0.0
@@ -318,6 +323,44 @@ def run_flow_pipeline(project: Dict[str, Any], api_key: str,
             res.artifacts[key] = artifact
     if outcome.get("error"):
         res.errors["flow"] = outcome["error"]
+    return res
+
+
+def run_flow_cycles_pipeline(project: Dict[str, Any], api_key: str,
+                             condition: Optional[str] = None,
+                             state_id: Optional[str] = None) -> PipelineResult:
+    """Condition FLOW_CYCLES: FLOW plus a bounded repair cycle and @persist.
+
+    NOT a single-variable contrast with FLOW -- it adds routing AND
+    persistence at once, as CREW_FULL adds coordination and capability at
+    once. What it can show is whether a bounded repair cycle changes the
+    artifacts: the quality agent in every other arm writes findings that
+    nothing acts on.
+    """
+    from agents.flow_pipeline import FlowCyclesPipeline
+    from evaluation.usage_probe import snapshot as usage_snapshot
+
+    res = PipelineResult(
+        condition=condition or "FLOW_CYCLES",
+        project_id=project["id"],
+        domain=project["domain"],
+        complexity=project["complexity"],
+        user_input=project["input"],
+    )
+    pipeline = FlowCyclesPipeline(api_key, usage_at=usage_snapshot,
+                                  state_id=state_id)
+    outcome = pipeline.run(project["input"])
+    res.latency_s = outcome.get("latency_s", {})
+    res.total_latency_s = outcome.get("total_latency_s", 0.0)
+    if outcome.get("usage_per_task"):
+        res.usage_per_task = outcome["usage_per_task"]
+    if outcome.get("cycles"):
+        res.cycles = outcome["cycles"]
+    for key, artifact in (outcome.get("artifacts") or {}).items():
+        if not _is_error(artifact):
+            res.artifacts[key] = artifact
+    if outcome.get("error"):
+        res.errors["flow_cycles"] = outcome["error"]
     return res
 
 
