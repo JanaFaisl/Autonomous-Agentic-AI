@@ -502,7 +502,7 @@ class UnifiedCrewPipeline:
         keys: Optional[List[str]] = None,
         seed: Optional[Dict[str, Any]] = None,
         extra_instruction: str = "",
-        instruction_for: Optional[str] = None,
+        instruction_for: Optional[Any] = None,
     ) -> None:
         self.api_key = api_key
         self.full = full
@@ -564,13 +564,18 @@ class UnifiedCrewPipeline:
         self.keys: List[str] = [k for k in STEP_KEYS if k in set(keys)] if keys else list(STEP_KEYS)
         self.seed: Dict[str, Any] = dict(seed or {})
         self.extra_instruction = extra_instruction or ""
-        # Which task the extra instruction is for. A repair crew holds the
-        # artifact being rewritten AND the reviewer that re-checks it, and the
-        # reviewer must not be handed the list of fixes: it would then be
-        # grading against a different prompt than the first review used, and
-        # the gate's two verdicts would not be comparable. None means every
-        # task in the crew gets it, which is what a single-task repair wants.
-        self.instruction_for = instruction_for
+        # Which tasks the extra instruction is for: one key, several keys, or
+        # None for all of them. A repair crew holds the artifacts being
+        # rewritten AND the reviewer that re-checks them, and the reviewer
+        # must not be handed the list of fixes -- it would then be grading
+        # against a different prompt than the first review used, and the
+        # gate's two verdicts would not be comparable.
+        if instruction_for is None:
+            self.instruction_for: Optional[frozenset] = None
+        elif isinstance(instruction_for, str):
+            self.instruction_for = frozenset({instruction_for})
+        else:
+            self.instruction_for = frozenset(str(k) for k in instruction_for)
 
         if not CREWAI_AVAILABLE:
             return
@@ -666,7 +671,8 @@ class UnifiedCrewPipeline:
                     f"treat as given)\n```json\n"
                     f"{json.dumps(self.seed[dep], ensure_ascii=False)[:20000]}\n```"
                 )
-            if self.extra_instruction and (self.instruction_for in (None, key)):
+            if self.extra_instruction and (self.instruction_for is None
+                                           or key in self.instruction_for):
                 description += f"\n\n### Required fixes\n{self.extra_instruction[:4000]}"
             kwargs = {
                 "name": key,

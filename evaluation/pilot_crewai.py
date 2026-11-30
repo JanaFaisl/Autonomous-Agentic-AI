@@ -260,6 +260,15 @@ def main() -> int:
     # 167-call tool loop, whether the specialists reached their tools at all.
     # On a pilot it is worth having unconditionally.
     os.environ.setdefault("CREW_TRACE", "1")
+    # install() before start(): start() only opens the file, install() is what
+    # subscribes to CrewAI's event bus. The first pilot called start() alone
+    # and wrote a trace of zero lines -- so the one question the run raised
+    # (tools attached, zero tool calls: did the model decline them, or did
+    # CrewAI never offer them?) was the one question its trace could not
+    # answer. The sweep driver has always called both.
+    if not run_trace.install():
+        print("warning: the tracer could not subscribe to CrewAI's event bus; "
+              "this run will have no trace.")
     run_trace.start(args.out)
 
     print(f"Running ONE CREWAI run on project {project['id']} "

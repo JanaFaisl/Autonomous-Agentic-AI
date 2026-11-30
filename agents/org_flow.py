@@ -154,6 +154,125 @@ else:  # pragma: no cover -- pydantic is a hard dependency of crewai
     OrgFlowState = None  # type: ignore[assignment]
 
 
+# ---------------------------------------------------------------------------
+# Where a repair should aim
+# ---------------------------------------------------------------------------
+# The first real run made this necessary. The gate returned three required
+# fixes -- make orders.user_id nullable with ON DELETE SET NULL, add a
+# promo_codes table, add driver location columns on deliveries -- every one of
+# them a change to the database schema. The targeting it inherited from
+# FlowCyclesPipeline._target_of counts how often each artifact's NAME appears
+# in the report, read "design" six times against "database" once, and sent the
+# repair to the design. The gate then refused again, and a sweep run that way
+# would have produced ten observations saying "the repair cycle does not help"
+# when what they actually showed was "aiming by word-count does not work".
+#
+# So the aim is taken from what the fixes ASK FOR, against the artifacts
+# themselves: a fix naming a real table or column is a schema fix, one naming
+# a real screen or component is a design fix. Artifact names in the prose are
+# the weakest signal, used only to break a tie.
+
+# Vocabulary signals, as a fallback for a fix that names nothing concrete.
+_SCHEMA_WORDS = ("table", "column", "nullable", "schema", "on delete",
+                 "foreign key", "primary key", "index", "constraint",
+                 "varchar", "uuid", "timestamp", "cascade", "store")
+_DESIGN_WORDS = ("screen", "button", "input", "colour", "color", "contrast",
+                 "navigation", "component", "layout", "icon", "ui", "ux",
+                 "typography", "accessib", "responsive")
+_PLAN_WORDS = ("sprint", "cycle plan", "task", "estimate", "risk",
+               "dependency", "milestone", "backlog")
+
+# `requirements` is deliberately NOT a repair target. The gate does review it,
+# but rewriting the specification mid-run changes what is being built, and
+# only the targeted artifacts are regenerated -- so the design, schema and
+# plan would go on describing the previous project while nothing said so. A
+# report that implicates nothing else is treated as unfixable here, which is
+# honest, rather than repaired into an inconsistency.
+REPAIRABLE = ("database_schema", "design", "cycle_plan")
+
+# At most this many artifacts in one repair crew. Three fixes spanning three
+# artifacts is a full re-run, and the point of a bounded cycle is to be
+# bounded; what gets dropped is recorded in the run's history.
+MAX_REPAIR_TARGETS = 2
+
+
+def _vocabulary(artifacts: Dict[str, Any]) -> Dict[str, set]:
+    """Concrete names each artifact owns: tables, columns, screens, tasks.
+
+    These are what a fix actually mentions when it means business. Short
+    names are dropped because a two-letter table would match any prose.
+    """
+    words: Dict[str, set] = {key: set() for key in REPAIRABLE}
+    schema = artifacts.get("database_schema") or {}
+    for table in (schema.get("tables") or []):
+        if not isinstance(table, dict):
+            continue
+        if table.get("name"):
+            words["database_schema"].add(str(table["name"]).lower())
+        for column in table.get("columns") or []:
+            if isinstance(column, dict) and column.get("name"):
+                words["database_schema"].add(str(column["name"]).lower())
+    design = artifacts.get("design") or {}
+    for screen in (design.get("screens") or []):
+        if isinstance(screen, dict) and screen.get("name"):
+            words["design"].add(str(screen["name"]).lower())
+        for component in (screen.get("key_components") or []) if isinstance(screen, dict) else []:
+            if isinstance(component, dict) and component.get("name"):
+                words["design"].add(str(component["name"]).lower())
+    for component in (design.get("ui_components") or []):
+        if isinstance(component, dict) and component.get("name"):
+            words["design"].add(str(component["name"]).lower())
+    plan = artifacts.get("cycle_plan") or {}
+    for task in (plan.get("tasks") or []):
+        if isinstance(task, dict) and task.get("title"):
+            words["cycle_plan"].add(str(task["title"]).lower())
+    return {key: {w for w in value if len(w) > 3} for key, value in words.items()}
+
+
+def targets_of(report: Any, artifacts: Dict[str, Any]) -> List[str]:
+    """Which artifacts a repair should regenerate, strongest first.
+
+    Empty means the report names nothing this run can act on, and the caller
+    then finishes rather than repairing something at random.
+    """
+    if not isinstance(report, dict):
+        return []
+    fixes = [str(f) for f in (report.get("required_fixes") or [])
+             if isinstance(f, (str, int, float))]
+    if not fixes:
+        # No explicit fixes: fall back to the issue text, which is the only
+        # other place the report says what is wrong.
+        fixes = [json.dumps(i, ensure_ascii=False) for i in (report.get("issues") or [])]
+    if not fixes:
+        return []
+
+    vocabulary = _vocabulary(artifacts)
+    scores: Dict[str, int] = {key: 0 for key in REPAIRABLE}
+    for fix in fixes:
+        text = fix.lower()
+        # A concrete name is worth more than a vocabulary word, and far more
+        # than an artifact's own name appearing in prose.
+        for key, names in vocabulary.items():
+            hits = sum(1 for name in names if name in text)
+            scores[key] += 3 * min(hits, 3)
+        for word in _SCHEMA_WORDS:
+            if word in text:
+                scores["database_schema"] += 1
+        for word in _DESIGN_WORDS:
+            if word in text:
+                scores["design"] += 1
+        for word in _PLAN_WORDS:
+            if word in text:
+                scores["cycle_plan"] += 1
+
+    ranked = [key for key in sorted(scores, key=lambda k: -scores[k])
+              if scores[key] > 0]
+    # STEP_KEYS order inside the crew, so an artifact is regenerated before
+    # anything downstream of it reads the new version.
+    chosen = set(ranked[:MAX_REPAIR_TARGETS])
+    return [key for key in STEP_KEYS if key in chosen]
+
+
 class OrgFlowPipeline:
     """The full CrewAI arm: a Flow orchestrating hierarchical crews."""
 
@@ -303,7 +422,6 @@ class OrgFlowPipeline:
 
         pipeline = self
         gate_of = FlowCyclesPipeline._gate_of
-        target_of = FlowCyclesPipeline._target_of
 
         @persist()
         class OrgFlow(Flow[OrgFlowState]):  # type: ignore[misc,valid-type]
@@ -341,14 +459,17 @@ class OrgFlowPipeline:
                     return "accepted"
                 if self.state.gate in ("PASS", "APPROVED", "OK", "UNKNOWN"):
                     return "accepted"
-                target = target_of(self.state.artifacts.get("quality_report"))
-                if target is None:
+                targets = targets_of(
+                    self.state.artifacts.get("quality_report"),
+                    self.state.artifacts)
+                if not targets:
                     self.state.history.append("gate adverse, no target -> handover")
                     return "accepted"
                 self.state.cycle += 1
-                self.state.repaired[target] = self.state.repaired.get(target, 0) + 1
+                for target in targets:
+                    self.state.repaired[target] = self.state.repaired.get(target, 0) + 1
                 self.state.history.append(
-                    f"repair {target} (cycle {self.state.cycle})")
+                    f"repair {'+'.join(targets)} (cycle {self.state.cycle})")
                 return "needs_repair"
 
             # The emitted label differs from the handler name deliberately:
@@ -365,28 +486,33 @@ class OrgFlowPipeline:
                 the decision to enter this step at all.
                 """
                 while True:
-                    target = target_of(
-                        self.state.artifacts.get("quality_report")) or "design"
+                    targets = targets_of(
+                        self.state.artifacts.get("quality_report"),
+                        self.state.artifacts) or ["design"]
                     # The required fixes travel as an explicit instruction, not
-                    # only as context: a crew re-running one artifact needs to
+                    # only as context: a crew re-running an artifact needs to
                     # be told what was wrong with the version it is replacing.
                     report = self.state.artifacts.get("quality_report") or {}
                     fixes = report.get("required_fixes")
                     instruction = ("\n".join(f"- {f}" for f in fixes)
                                    if isinstance(fixes, list) and fixes
                                    else json.dumps(report, ensure_ascii=False)[:2000])
-                    # ONE kickoff, not two. The rewritten artifact and the
+                    # ONE kickoff, not two. The rewritten artifacts and the
                     # re-review go in the same crew, so a repair pass pays for
-                    # one manager instead of two. That takes the worst case
-                    # from seven kickoffs to five without giving up anything:
-                    # `keys` is ordered by STEP_KEYS, so the target is always
-                    # produced before the reviewer reads it, and the reviewer
-                    # sees it through CrewAI's own `context` rather than
-                    # through a seed. `instruction_for` keeps the list of
-                    # fixes out of the reviewer's prompt, so its second
-                    # verdict is reached the same way its first one was.
-                    pipeline._kickoff(self.state, [target, "quality_report"],
-                                      instruction, instruction_for=target)
+                    # one manager instead of two. `keys` is ordered by
+                    # STEP_KEYS, so each target is produced before the
+                    # reviewer reads it, and the reviewer sees the new
+                    # versions through CrewAI's own `context` rather than
+                    # through a stale seed.
+                    #
+                    # Several targets, because the first real run proved one
+                    # is not enough: all three required fixes needed the
+                    # schema and the repair rewrote only the design.
+                    # `instruction_for` lists exactly the targets, so each
+                    # one is told what to fix and the reviewer is not.
+                    pipeline._kickoff(self.state, targets + ["quality_report"],
+                                      instruction,
+                                      instruction_for=targets)
                     self.state.gate = gate_of(
                         self.state.artifacts.get("quality_report"))
                     self.state.history.append(
@@ -399,13 +525,16 @@ class OrgFlowPipeline:
                     if self.state.cycle >= MAX_REPAIR_CYCLES:
                         self.state.history.append("cycle budget spent -> handover")
                         break
-                    nxt = target_of(self.state.artifacts.get("quality_report"))
-                    if nxt is None:
+                    nxt = targets_of(self.state.artifacts.get("quality_report"),
+                                     self.state.artifacts)
+                    if not nxt:
                         self.state.history.append("no target -> handover")
                         break
                     self.state.cycle += 1
-                    self.state.repaired[nxt] = self.state.repaired.get(nxt, 0) + 1
-                    self.state.history.append(f"repair {nxt} (cycle {self.state.cycle})")
+                    for one in nxt:
+                        self.state.repaired[one] = self.state.repaired.get(one, 0) + 1
+                    self.state.history.append(
+                        f"repair {'+'.join(nxt)} (cycle {self.state.cycle})")
                 return "accepted"
 
             # Fires on either path. Listening to the label alone left the last

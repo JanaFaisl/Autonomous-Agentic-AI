@@ -309,3 +309,135 @@ class TestRepairIsOneKickoff:
         if not crew.crew:
             pytest.skip("CrewAI could not build a crew in this environment")
         assert "Required fixes" in crew.tasks["design"].description
+
+
+class TestRepairTargeting:
+    """Where a repair aims.
+
+    The first real CREWAI run is the reason this exists. The gate returned
+    three required fixes -- all of them schema changes -- and the inherited
+    targeting, which counts how often each artifact's NAME appears in the
+    report, read "design" six times against "database" once and sent the
+    repair to the design. The gate refused again, and a sweep run that way
+    would have produced ten observations reading "the repair cycle does not
+    help" when what they showed was "aiming by word-count does not work".
+    """
+
+    # The real fixes from that run, kept verbatim: a regression here is a
+    # regression against evidence rather than against a guess.
+    PILOT_REPORT = {
+        "artifact_reviewed": ["Requirements", "Design", "Database"],
+        "required_fixes": [
+            "Make orders.user_id nullable with ON DELETE SET NULL (or document "
+            "an equivalent anonymisation approach) so the 30-day purge in the "
+            "design works.",
+            "Either remove the promo code input and favorite hearts from the "
+            "design, or add schema support for them (promo_codes with a "
+            "discount on orders, and a favorites table).",
+            "Add driver location storage (for example latitude, longitude and "
+            "location_updated_at on deliveries) or change the tracking map to "
+            "show only the destination.",
+        ],
+        "issues": [{"severity": "medium", "item": "design", "message": "m"}],
+    }
+    ARTIFACTS = {
+        "database_schema": {"tables": [
+            {"name": "orders", "columns": [{"name": "user_id"}]},
+            {"name": "deliveries", "columns": [{"name": "latitude"},
+                                               {"name": "longitude"}]},
+        ]},
+        "design": {"screens": [{"name": "Tracking map", "key_components": [
+            {"name": "promo code input"}]}]},
+        "cycle_plan": {"tasks": [{"title": "Build checkout"}]},
+    }
+
+    def test_it_aims_at_the_schema_the_fixes_actually_name(self):
+        from agents.org_flow import targets_of
+        assert targets_of(self.PILOT_REPORT, self.ARTIFACTS) == [
+            "database_schema", "design"]
+
+    def test_the_old_word_count_got_this_wrong(self):
+        """Kept as a record of what changed and why."""
+        from agents.flow_pipeline import FlowCyclesPipeline
+        assert FlowCyclesPipeline._target_of(self.PILOT_REPORT) == "design"
+
+    def test_a_concrete_name_outweighs_prose(self):
+        """A fix naming a real table is a schema fix however it is worded."""
+        from agents.org_flow import targets_of
+        report = {"required_fixes": [
+            "The design, the design, the design: add a column to orders"]}
+        assert "database_schema" in targets_of(report, self.ARTIFACTS)
+
+    def test_requirements_is_never_a_repair_target(self):
+        """Rewriting the specification mid-run changes what is being built."""
+        from agents.org_flow import REPAIRABLE, targets_of
+        assert "requirements" not in REPAIRABLE
+        report = {"required_fixes": [
+            "The requirements are incomplete: add acceptance criteria to "
+            "every feature and define the user roles."]}
+        assert "requirements" not in targets_of(report, self.ARTIFACTS)
+
+    def test_a_report_naming_nothing_actionable_is_not_repaired(self):
+        """Better to finish than to regenerate something at random."""
+        from agents.org_flow import targets_of
+        assert targets_of({"required_fixes": []}, self.ARTIFACTS) == []
+        assert targets_of({"required_fixes": ["Looks fine overall."]},
+                          self.ARTIFACTS) == []
+        assert targets_of(None, self.ARTIFACTS) == []
+        assert targets_of("not a dict", self.ARTIFACTS) == []
+
+    def test_it_falls_back_to_the_issue_text(self):
+        """A report with issues but no required_fixes still says what is wrong."""
+        from agents.org_flow import targets_of
+        report = {"issues": [{"severity": "high", "item": "schema",
+                              "message": "orders needs an index"}]}
+        assert "database_schema" in targets_of(report, self.ARTIFACTS)
+
+    def test_the_number_of_targets_is_bounded(self):
+        """A bounded cycle that regenerates everything is not bounded."""
+        from agents.org_flow import MAX_REPAIR_TARGETS, targets_of
+        report = {"required_fixes": [
+            "add a column to orders", "change the Tracking map screen",
+            "re-estimate Build checkout and add a risk"]}
+        got = targets_of(report, self.ARTIFACTS)
+        assert len(got) <= MAX_REPAIR_TARGETS
+
+    def test_targets_come_back_in_pipeline_order(self):
+        """So an artifact is rebuilt before anything downstream reads it."""
+        from agents.org_flow import targets_of
+        from agents.crew_pipeline import STEP_KEYS
+        got = targets_of(self.PILOT_REPORT, self.ARTIFACTS)
+        assert got == [k for k in STEP_KEYS if k in set(got)]
+
+    def test_short_names_do_not_match_prose(self):
+        """A two-letter column would otherwise match almost any sentence."""
+        from agents.org_flow import _vocabulary
+        vocabulary = _vocabulary({"database_schema": {"tables": [
+            {"name": "ab", "columns": [{"name": "id"}, {"name": "status"}]}]}})
+        assert "ab" not in vocabulary["database_schema"]
+        assert "id" not in vocabulary["database_schema"]
+        assert "status" in vocabulary["database_schema"]
+
+    def test_a_missing_artifact_does_not_raise(self):
+        """The gate can fail before the design exists."""
+        from agents.org_flow import targets_of
+        assert targets_of(self.PILOT_REPORT, {}) != []       # words still fire
+        assert targets_of(self.PILOT_REPORT, {"design": None}) != []
+
+
+class TestTheInstructionReachesEveryTarget:
+
+    def test_several_targets_each_get_the_fixes(self, anthropic_env):
+        crew = UnifiedCrewPipeline(
+            anthropic_env, full=True,
+            keys=["database_schema", "design", "quality_report"],
+            seed={"requirements": {"project_name": "p"}},
+            extra_instruction="- add a promo_codes table",
+            instruction_for=["database_schema", "design"])
+        if not crew.crew:
+            pytest.skip("CrewAI could not build a crew in this environment")
+        assert "promo_codes" in crew.tasks["database_schema"].description
+        assert "promo_codes" in crew.tasks["design"].description
+        # and the reviewer is still excluded, or its second verdict would be
+        # reached differently from its first
+        assert "Required fixes" not in crew.tasks["quality_report"].description
