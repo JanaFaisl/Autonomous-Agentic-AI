@@ -1,0 +1,55 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Product Variants / Size Selector",
+      "message": "The Product Detail screen includes a Size/Variant Selector ('Small', 'Medium', 'Large') that updates the displayed price, but the database schema has no product_variants or product_sizes table, and the products table stores only a single base price with no variant-level pricing or SKU differentiation."
+    },
+    {
+      "severity": "Medium",
+      "item": "Promo Code / Discount",
+      "message": "The Cart screen includes a Promo Code Input that applies a discount reflected in the Order Summary, but the database schema has no promo_codes or discounts table and no discount_amount column on the orders table to persist or validate applied promotions."
+    },
+    {
+      "severity": "Medium",
+      "item": "Wishlist / Bookmark",
+      "message": "The Catalog and Product Detail screens include a heart/bookmark icon to save items to a wishlist, but there is no wishlists or saved_items table in the database schema to persist these selections."
+    },
+    {
+      "severity": "Medium",
+      "item": "Guest Checkout",
+      "message": "The payments table notes that payment_method_id is nullable 'if guest checkout' yet the schema assumptions explicitly state guest checkout is not supported and all orders require a user account, creating a direct contradiction within the database artifact."
+    },
+    {
+      "severity": "Medium",
+      "item": "Order Number Display",
+      "message": "The Order Confirmation and Order History screens display a human-readable order number (e.g. '#1042'), but the orders table uses only a UUID primary key with no sequential order_number column, making it impossible to display short, user-friendly identifiers as designed."
+    },
+    {
+      "severity": "Medium",
+      "item": "Driver Location / Real-Time Tracking",
+      "message": "The Order Tracking screen shows a live-updating driver pin on a Google Maps view, but the database schema has no driver_locations or location_events table to store or stream real-time driver coordinates, and the orders table only holds static estimated/actual delivery timestamps."
+    }
+  ],
+  "required_fixes": [
+    "Add a product_variants table (linked to products) with size label, price modifier, and SKU to support the size selector shown on the Product Detail screen.",
+    "Add a promo_codes table and a discount_amount column to the orders table to support promo code validation and persistence shown in the Cart screen.",
+    "Add a saved_items (wishlist) table with user_id and product_id foreign keys to back the bookmark/heart functionality shown in Catalog and Product Detail screens.",
+    "Add an order_number column (e.g. auto-incrementing integer or short alphanumeric) to the orders table to support the human-readable order identifiers displayed in Order Confirmation and Order History."
+  ],
+  "recommendations": [
+    "Add a driver_locations table (driver_id, latitude, longitude, recorded_at) or integrate a real-time channel (e.g. Firebase Realtime Database) to support the live driver-pin animation on the Order Tracking map without polling the PostgreSQL database.",
+    "Resolve the guest checkout contradiction by either removing the nullable payment_method_id note from the payments table comments or explicitly adding guest checkout support (nullable user_id with a guest_email column) so the schema and assumptions are internally consistent."
+  ]
+}

@@ -1,0 +1,740 @@
+{
+  "project_name": "Real-Time Inventory Management System",
+  "features": [
+    {
+      "id": "F1",
+      "name": "Barcode Scanning",
+      "description": "Enable staff to scan product barcodes to quickly update inventory levels and retrieve product information.",
+      "priority": "High",
+      "user_stories": [
+        "As a store clerk, I can scan a product barcode so that I can instantly view its current stock level.",
+        "As a store manager, I can scan items during receiving so that inventory is updated in real-time."
+      ],
+      "acceptance_criteria": [
+        "Given a valid barcode, When the clerk scans it, Then the product details and stock level display within 1 second.",
+        "Given a new shipment, When items are scanned, Then the inventory count increases immediately in the database."
+      ]
+    },
+    {
+      "id": "F2",
+      "name": "Inventory Tracking",
+      "description": "Track stock levels in real-time with automatic alerts for low inventory and out-of-stock items.",
+      "priority": "High",
+      "user_stories": [
+        "As a store manager, I can view current inventory levels so that I know what products need reordering.",
+        "As a store owner, I can receive alerts when stock falls below threshold so that I can reorder before running out."
+      ],
+      "acceptance_criteria": [
+        "Given inventory data, When a product quantity drops below the set threshold, Then an alert is sent to the manager.",
+        "Given the inventory dashboard, When accessed, Then all current stock levels are displayed with color-coded status indicators."
+      ]
+    },
+    {
+      "id": "F3",
+      "name": "Product Management",
+      "description": "Add, edit, and remove products with details like name, SKU, price, category, and supplier information.",
+      "priority": "High",
+      "user_stories": [
+        "As a store manager, I can add new products to the system so that they are available for inventory tracking.",
+        "As a store clerk, I can update product prices so that the system reflects current pricing."
+      ],
+      "acceptance_criteria": [
+        "Given product details, When a manager submits the form, Then the new product appears in the inventory list immediately.",
+        "Given an existing product, When price is updated, Then all future transactions reflect the new price."
+      ]
+    },
+    {
+      "id": "F4",
+      "name": "Sales Recording",
+      "description": "Record sales transactions to automatically deduct sold items from inventory and generate sales reports.",
+      "priority": "Medium",
+      "user_stories": [
+        "As a cashier, I can record a sale by scanning items so that inventory is automatically updated.",
+        "As a store owner, I can view daily sales reports so that I can track revenue and popular products."
+      ],
+      "acceptance_criteria": [
+        "Given a completed sale, When items are scanned and transaction is finalized, Then inventory decreases by sold quantities.",
+        "Given a date range, When a sales report is requested, Then a detailed report with totals and item breakdown is generated."
+      ]
+    },
+    {
+      "id": "F5",
+      "name": "Multi-User Access Control",
+      "description": "Provide role-based access with different permissions for owners, managers, and clerks.",
+      "priority": "Medium",
+      "user_stories": [
+        "As a store owner, I can assign roles to staff so that they have appropriate access levels.",
+        "As a clerk, I can access only inventory viewing and sales recording so that sensitive data remains protected."
+      ],
+      "acceptance_criteria": [
+        "Given user roles, When a clerk logs in, Then they can only access permitted features like scanning and sales.",
+        "Given admin privileges, When an owner logs in, Then they can access all features including user management and reports."
+      ]
+    }
+  ],
+  "technical_requirements": {
+    "platform": [
+      "Web",
+      "Mobile"
+    ],
+    "technologies": [
+      "React",
+      "Node.js",
+      "Express",
+      "PostgreSQL",
+      "Barcode Scanner API",
+      "WebSocket"
+    ],
+    "database": "PostgreSQL"
+  },
+  "non_functional_requirements": [
+    {
+      "category": "Performance",
+      "requirement": "The system must process barcode scans and update inventory within 1 second for up to 50 concurrent users."
+    },
+    {
+      "category": "Availability",
+      "requirement": "The system must maintain 99.5% uptime during business hours (8 AM to 10 PM daily)."
+    },
+    {
+      "category": "Security",
+      "requirement": "All user passwords must be hashed using bcrypt and all API endpoints must use JWT authentication."
+    },
+    {
+      "category": "Usability",
+      "requirement": "New users must be able to complete their first barcode scan and inventory update within 5 minutes of training."
+    },
+    {
+      "category": "Privacy",
+      "requirement": "Customer transaction data must be anonymized in reports and retained for no more than 2 years per compliance requirements."
+    }
+  ],
+  "user_roles": [
+    "Store Owner",
+    "Store Manager",
+    "Store Clerk",
+    "Cashier"
+  ],
+  "database_schema": {
+    "tables": [
+      {
+        "name": "users",
+        "purpose": "Store user accounts with authentication and role information",
+        "columns": [
+          {
+            "name": "id",
+            "type": "SERIAL",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Primary key"
+          },
+          {
+            "name": "username",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Unique username for login"
+          },
+          {
+            "name": "password_hash",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Bcrypt hashed password"
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "User email address"
+          },
+          {
+            "name": "role",
+            "type": "VARCHAR(20)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "'Clerk'",
+            "notes": "User role: Owner, Manager, Clerk, Cashier"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Account creation timestamp"
+          },
+          {
+            "name": "is_active",
+            "type": "BOOLEAN",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "true",
+            "notes": "Account active status"
+          }
+        ],
+        "indexes": [
+          "idx_users_username",
+          "idx_users_email"
+        ],
+        "relationships": []
+      },
+      {
+        "name": "products",
+        "purpose": "Store product catalog with details and pricing",
+        "columns": [
+          {
+            "name": "id",
+            "type": "SERIAL",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Primary key"
+          },
+          {
+            "name": "sku",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Stock keeping unit"
+          },
+          {
+            "name": "barcode",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Product barcode for scanning"
+          },
+          {
+            "name": "name",
+            "type": "VARCHAR(200)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Product name"
+          },
+          {
+            "name": "description",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Product description"
+          },
+          {
+            "name": "category",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Product category"
+          },
+          {
+            "name": "price",
+            "type": "DECIMAL(10,2)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Current selling price"
+          },
+          {
+            "name": "cost",
+            "type": "DECIMAL(10,2)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Cost price from supplier"
+          },
+          {
+            "name": "supplier",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Supplier name"
+          },
+          {
+            "name": "reorder_level",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "10",
+            "notes": "Minimum stock level before alert"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Product creation timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Last update timestamp"
+          }
+        ],
+        "indexes": [
+          "idx_products_barcode",
+          "idx_products_sku",
+          "idx_products_category"
+        ],
+        "relationships": []
+      },
+      {
+        "name": "inventory",
+        "purpose": "Track current stock levels for each product",
+        "columns": [
+          {
+            "name": "id",
+            "type": "SERIAL",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Primary key"
+          },
+          {
+            "name": "product_id",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Foreign key to products"
+          },
+          {
+            "name": "quantity",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "0",
+            "notes": "Current stock quantity"
+          },
+          {
+            "name": "last_updated",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Last inventory update timestamp"
+          },
+          {
+            "name": "updated_by",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "User ID who last updated"
+          }
+        ],
+        "indexes": [
+          "idx_inventory_product_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "products",
+            "fk": "product_id",
+            "ref": "id",
+            "notes": "Each inventory record belongs to one product"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "updated_by",
+            "ref": "id",
+            "notes": "Track which user updated inventory"
+          }
+        ]
+      },
+      {
+        "name": "inventory_transactions",
+        "purpose": "Log all inventory changes for audit trail",
+        "columns": [
+          {
+            "name": "id",
+            "type": "SERIAL",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Primary key"
+          },
+          {
+            "name": "product_id",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to products"
+          },
+          {
+            "name": "transaction_type",
+            "type": "VARCHAR(20)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Type: SALE, RESTOCK, ADJUSTMENT, RETURN"
+          },
+          {
+            "name": "quantity_change",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Positive for additions, negative for reductions"
+          },
+          {
+            "name": "previous_quantity",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Stock level before transaction"
+          },
+          {
+            "name": "new_quantity",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Stock level after transaction"
+          },
+          {
+            "name": "user_id",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "User who performed transaction"
+          },
+          {
+            "name": "notes",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Optional transaction notes"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Transaction timestamp"
+          }
+        ],
+        "indexes": [
+          "idx_inv_trans_product_id",
+          "idx_inv_trans_created_at",
+          "idx_inv_trans_type"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "products",
+            "fk": "product_id",
+            "ref": "id",
+            "notes": "Each transaction relates to one product"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Each transaction performed by one user"
+          }
+        ]
+      },
+      {
+        "name": "sales",
+        "purpose": "Record sales transactions",
+        "columns": [
+          {
+            "name": "id",
+            "type": "SERIAL",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Primary key"
+          },
+          {
+            "name": "sale_number",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Unique sale reference number"
+          },
+          {
+            "name": "user_id",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Cashier who processed sale"
+          },
+          {
+            "name": "total_amount",
+            "type": "DECIMAL(10,2)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Total sale amount"
+          },
+          {
+            "name": "payment_method",
+            "type": "VARCHAR(20)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Payment method: CASH, CARD, OTHER"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Sale timestamp"
+          }
+        ],
+        "indexes": [
+          "idx_sales_created_at",
+          "idx_sales_user_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Each sale processed by one user"
+          }
+        ]
+      },
+      {
+        "name": "sale_items",
+        "purpose": "Store individual items in each sale",
+        "columns": [
+          {
+            "name": "id",
+            "type": "SERIAL",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Primary key"
+          },
+          {
+            "name": "sale_id",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to sales"
+          },
+          {
+            "name": "product_id",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to products"
+          },
+          {
+            "name": "quantity",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Quantity sold"
+          },
+          {
+            "name": "unit_price",
+            "type": "DECIMAL(10,2)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Price per unit at time of sale"
+          },
+          {
+            "name": "subtotal",
+            "type": "DECIMAL(10,2)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Line item total"
+          }
+        ],
+        "indexes": [
+          "idx_sale_items_sale_id",
+          "idx_sale_items_product_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "sales",
+            "fk": "sale_id",
+            "ref": "id",
+            "notes": "Each item belongs to one sale"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "products",
+            "fk": "product_id",
+            "ref": "id",
+            "notes": "Each item references one product"
+          }
+        ]
+      },
+      {
+        "name": "alerts",
+        "purpose": "Store inventory alerts for low stock notifications",
+        "columns": [
+          {
+            "name": "id",
+            "type": "SERIAL",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Primary key"
+          },
+          {
+            "name": "product_id",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to products"
+          },
+          {
+            "name": "alert_type",
+            "type": "VARCHAR(20)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Type: LOW_STOCK, OUT_OF_STOCK"
+          },
+          {
+            "name": "message",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Alert message"
+          },
+          {
+            "name": "is_resolved",
+            "type": "BOOLEAN",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "false",
+            "notes": "Whether alert has been addressed"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Alert creation timestamp"
+          },
+          {
+            "name": "resolved_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "When alert was resolved"
+          }
+        ],
+        "indexes": [
+          "idx_alerts_product_id",
+          "idx_alerts_is_resolved"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "products",
+            "fk": "product_id",
+            "ref": "id",
+            "notes": "Each alert relates to one product"
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "Barcode format is standard UPC/EAN compatible",
+      "Single store location initially, multi-location can be added later",
+      "Sales are final with no complex return workflow in initial version",
+      "Inventory adjustments require manager or owner role",
+      "Real-time updates use WebSocket for live inventory synchronization",
+      "Product costs are optional for stores that only track retail prices",
+      "Alerts are generated automatically by database triggers when inventory falls below reorder level"
+    ]
+  },
+  "model_used": "CrewAI",
+  "timestamp": "2026-11-22 18:39:39"
+}

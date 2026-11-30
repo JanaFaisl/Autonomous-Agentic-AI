@@ -1,0 +1,1211 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores core authentication and identity information for all system users regardless of role",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Used for login and notifications"
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Bcrypt hashed password"
+        },
+        {
+          "name": "role",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Enum: patient, doctor, admin"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "true",
+          "notes": "Soft disable account"
+        },
+        {
+          "name": "email_verified",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "Set true after confirmation email link clicked"
+        },
+        {
+          "name": "email_verification_token",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": true,
+          "unique": true,
+          "default": null,
+          "notes": "Token sent in registration confirmation email"
+        },
+        {
+          "name": "email_verification_expires_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Expiry for verification token"
+        },
+        {
+          "name": "password_reset_token",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": true,
+          "unique": true,
+          "default": null,
+          "notes": "Token for password reset flow"
+        },
+        {
+          "name": "password_reset_expires_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Expiry for password reset token"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "email",
+        "role",
+        "email_verification_token",
+        "password_reset_token"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "patients",
+      "purpose": "Stores patient-specific profile and personal health data linked to a user account",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "FK to users"
+        },
+        {
+          "name": "first_name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "last_name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "date_of_birth",
+          "type": "date",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "gender",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Enum: male, female, other, prefer_not_to_say"
+        },
+        {
+          "name": "phone_number",
+          "type": "varchar(30)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Used for SMS reminders via Twilio"
+        },
+        {
+          "name": "address_line1",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "address_line2",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "city",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "state",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "postal_code",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "country",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "emergency_contact_name",
+          "type": "varchar(200)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "emergency_contact_phone",
+          "type": "varchar(30)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "last_name",
+        "phone_number"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "One user account per patient"
+        }
+      ]
+    },
+    {
+      "name": "specialties",
+      "purpose": "Lookup table of medical specialties used to categorize doctors and enable search",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "name",
+          "type": "varchar(150)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "e.g. Cardiology, Dermatology"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "name"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "doctors",
+      "purpose": "Stores doctor-specific profile information linked to a user account",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "FK to users"
+        },
+        {
+          "name": "specialty_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to specialties; primary specialty"
+        },
+        {
+          "name": "first_name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "last_name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "title",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "e.g. MD, DO, PhD"
+        },
+        {
+          "name": "bio",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Doctor profile description shown to patients"
+        },
+        {
+          "name": "phone_number",
+          "type": "varchar(30)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "license_number",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": true,
+          "unique": true,
+          "default": null,
+          "notes": "Medical license identifier"
+        },
+        {
+          "name": "years_of_experience",
+          "type": "integer",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "consultation_fee",
+          "type": "numeric(10,2)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Fee per appointment in base currency"
+        },
+        {
+          "name": "is_accepting_patients",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "true",
+          "notes": "Allows doctor to pause new bookings"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "specialty_id",
+        "last_name",
+        "is_accepting_patients"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "One user account per doctor"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "specialties",
+          "fk": "specialty_id",
+          "ref": "id",
+          "notes": "Primary specialty for search and display"
+        }
+      ]
+    },
+    {
+      "name": "doctor_specialties",
+      "purpose": "Junction table allowing doctors to be associated with multiple specialties beyond their primary one",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "doctor_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to doctors"
+        },
+        {
+          "name": "specialty_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to specialties"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "doctor_id",
+        "specialty_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "doctors",
+          "fk": "doctor_id",
+          "ref": "id",
+          "notes": null
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "specialties",
+          "fk": "specialty_id",
+          "ref": "id",
+          "notes": null
+        }
+      ]
+    },
+    {
+      "name": "availability_slots",
+      "purpose": "Defines individual time slots that a doctor has marked as available for patient bookings",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "doctor_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to doctors"
+        },
+        {
+          "name": "start_time",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Slot start datetime in UTC"
+        },
+        {
+          "name": "end_time",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Slot end datetime in UTC"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "'available'",
+          "notes": "Enum: available, booked, blocked, cancelled"
+        },
+        {
+          "name": "slot_duration_minutes",
+          "type": "integer",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "30",
+          "notes": "Duration of the slot in minutes"
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Internal notes by doctor e.g. in-person only"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "doctor_id",
+        "start_time",
+        "status",
+        "doctor_id, start_time, status"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "doctors",
+          "fk": "doctor_id",
+          "ref": "id",
+          "notes": "Each slot belongs to one doctor"
+        }
+      ]
+    },
+    {
+      "name": "appointments",
+      "purpose": "Records confirmed, rescheduled, or cancelled appointments between a patient and a doctor for a specific slot",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "patient_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to patients"
+        },
+        {
+          "name": "doctor_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to doctors"
+        },
+        {
+          "name": "availability_slot_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "FK to availability_slots; unique ensures one booking per slot"
+        },
+        {
+          "name": "status",
+          "type": "varchar(30)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "'confirmed'",
+          "notes": "Enum: confirmed, cancelled, rescheduled, completed, no_show"
+        },
+        {
+          "name": "appointment_start_time",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Denormalized from slot for quick querying"
+        },
+        {
+          "name": "appointment_end_time",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Denormalized from slot for quick querying"
+        },
+        {
+          "name": "reason_for_visit",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Patient-provided reason"
+        },
+        {
+          "name": "cancellation_reason",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Populated when status is cancelled"
+        },
+        {
+          "name": "cancelled_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Timestamp of cancellation for 24-hour rule enforcement"
+        },
+        {
+          "name": "cancelled_by_role",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Enum: patient, doctor, admin"
+        },
+        {
+          "name": "rescheduled_from_appointment_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Self-referencing FK to track reschedule chain"
+        },
+        {
+          "name": "booking_reference",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Human-readable unique reference code"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "patient_id",
+        "doctor_id",
+        "availability_slot_id",
+        "status",
+        "appointment_start_time",
+        "booking_reference",
+        "patient_id, status",
+        "doctor_id, appointment_start_time"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "patients",
+          "fk": "patient_id",
+          "ref": "id",
+          "notes": "Patient who booked the appointment"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "doctors",
+          "fk": "doctor_id",
+          "ref": "id",
+          "notes": "Doctor the appointment is with"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "availability_slots",
+          "fk": "availability_slot_id",
+          "ref": "id",
+          "notes": "The specific slot being booked"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "appointments",
+          "fk": "rescheduled_from_appointment_id",
+          "ref": "id",
+          "notes": "Self-reference to track reschedule history"
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "purpose": "Tracks all outbound notifications (email and SMS) sent to patients and doctors for confirmations, reminders, and cancellations",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "appointment_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "FK to appointments; nullable for system-level notifications"
+        },
+        {
+          "name": "recipient_user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users; the recipient of the notification"
+        },
+        {
+          "name": "notification_type",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Enum: booking_confirmation, cancellation, reminder_24h, reschedule, new_booking_doctor, cancellation_doctor"
+        },
+        {
+          "name": "channel",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Enum: email, sms"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "'pending'",
+          "notes": "Enum: pending, sent, failed, delivered"
+        },
+        {
+          "name": "recipient_address",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Email address or phone number used at send time"
+        },
+        {
+          "name": "subject",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Email subject line; null for SMS"
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Full message content"
+        },
+        {
+          "name": "provider_message_id",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Message ID returned by Nodemailer or Twilio for tracking"
+        },
+        {
+          "name": "scheduled_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "When the notification is scheduled to be sent; null means immediate"
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Actual send timestamp"
+        },
+        {
+          "name": "failed_reason",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Error message if status is failed"
+        },
+        {
+          "name": "retry_count",
+          "type": "integer",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "0",
+          "notes": "Number of send attempts"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "appointment_id",
+        "recipient_user_id",
+        "status",
+        "channel",
+        "scheduled_at",
+        "notification_type"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "appointments",
+          "fk": "appointment_id",
+          "ref": "id",
+          "notes": "Notification related to a specific appointment"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "recipient_user_id",
+          "ref": "id",
+          "notes": "User receiving the notification"
+        }
+      ]
+    },
+    {
+      "name": "admins",
+      "purpose": "Stores admin-specific profile data for users with the admin role",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "FK to users"
+        },
+        {
+          "name": "first_name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "last_name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "user_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "One user account per admin"
+        }
+      ]
+    },
+    {
+      "name": "audit_logs",
+      "purpose": "Immutable log of significant system events for HIPAA compliance, security auditing, and debugging",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "actor_user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users; null for system-initiated actions"
+        },
+        {
+          "name": "action",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "e.g. appointment.created, appointment.cancelled, user.login"
+        },
+        {
+          "name": "entity_type",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "e.g. appointment, patient, doctor"
+        },
+        {
+          "name": "entity_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "ID of the affected record"
+        },
+        {
+          "name": "old_value",
+          "type": "jsonb",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Snapshot of record before change"
+        },
+        {
+          "name": "new_value",
+          "type": "jsonb",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Snapshot of record after change"
+        },
+        {
+          "name": "ip_address",
+          "type": "inet",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Client IP address at time of action"
+        },
+        {
+          "name": "user_agent",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Browser/client user agent string"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Immutable timestamp; no updated_at on audit logs"
+        }
+      ],
+      "indexes": [
+        "actor_user_id",
+        "action",
+        "entity_type",
+        "entity_id",
+        "created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "actor_user_id",
+          "ref": "id",
+          "notes": "User who performed the action; nullable for system actions"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "Each user has exactly one role (patient, doctor, or admin); role-specific data is stored in separate profile tables (patients, doctors, admins) linked via user_id.",
+    "A doctor has one primary specialty stored directly on the doctors table; additional specialties are handled via the doctor_specialties junction table.",
+    "Availability slots are discrete pre-defined time blocks created by doctors; the system does not auto-generate recurring slots \u2014 that logic lives in the application layer.",
+    "The unique constraint on appointments.availability_slot_id enforces that a slot can only be booked once; rescheduling creates a new appointment and frees the old slot.",
+    "appointment_start_time and appointment_end_time are denormalized from availability_slots onto appointments to allow efficient calendar queries without joins.",
+    "The 24-hour cancellation rule is enforced at the application layer by comparing cancelled_at against appointment_start_time.",
+    "All timestamps are stored in UTC (timestamptz); timezone conversion is handled by the frontend.",
+    "booking_reference is a short human-readable code (e.g. APT-2026-XXXXX) generated by the application layer before insert.",
+    "Notifications are queued with a scheduled_at timestamp; a background job (e.g. cron or message queue) processes pending notifications and updates status to sent or failed.",
+    "The 24-hour reminder notification is scheduled at appointment booking time by setting scheduled_at = appointment_start_time - 24 hours.",
+    "Doctor notifications for new or cancelled bookings have scheduled_at = null (immediate) and must be processed within 5 minutes per acceptance criteria.",
+    "HIPAA compliance for data at rest (AES-256) is handled at the PostgreSQL/infrastructure level (e.g. encrypted tablespaces or cloud provider encryption), not at the schema level.",
+    "TLS 1.2+ encryption in transit is enforced at the infrastructure/network layer and is not represented in the schema.",
+    "JWT tokens used for authentication are stateless and not stored in the database; password reset and email verification tokens are stored in the users table.",
+    "The audit_logs table is append-only; no updates or deletes should be permitted on it to satisfy HIPAA audit trail requirements.",
+    "consultation_fee on doctors is informational; payment processing tables are out of scope for this schema based on the provided requirements.",
+    "A doctor can have multiple availability slots on the same day as long as they do not overlap; overlap validation is handled at the application layer."
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The note_ratings table lacks a unique constraint on (note_id, user_id) to enforce the acceptance criteria that users can only rate notes once, preventing duplicate ratings."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The group_members table lacks a unique constraint on (group_id, user_id) to prevent duplicate memberships, which is critical for group membership integrity."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements vs Database",
+      "message": "Feature F5 acceptance criteria states users must download a note before rating it, but the database schema has no mechanism (e.g., downloads tracking table or constraint) to enforce this business rule."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Requirements",
+      "message": "The Design includes a 'Group Detail' screen referenced in Browse Groups user flow, but this screen is not defined in the screens list, creating a navigation gap."
+    }
+  ],
+  "required_fixes": [
+    "Add UNIQUE constraint on (note_id, user_id) in note_ratings table to prevent duplicate ratings per user per note",
+    "Add UNIQUE constraint on (group_id, user_id) in group_members table to prevent duplicate group memberships",
+    "Define the missing 'Group Detail' screen in the Design or update Browse Groups flow to navigate directly to Group Discussion",
+    "Consider adding a user_note_downloads junction table or flag in note_ratings to enforce the 'must download before rating' rule from F5 acceptance criteria"
+  ],
+  "recommendations": [
+    "Add database triggers or application-level logic to automatically update the average_rating field in the notes table when new ratings are submitted, ensuring data consistency",
+    "Consider adding indexes on foreign key columns in junction tables (group_members, note_ratings) to optimize query performance for membership and rating lookups",
+    "Document the soft delete implementation strategy in the database schema assumptions, specifying whether a deleted_at timestamp column or is_deleted flag will be used"
+  ]
+}

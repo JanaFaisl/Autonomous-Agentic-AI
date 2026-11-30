@@ -1,0 +1,200 @@
+{
+  "plan_name": "UniStudy Social Platform MVP Plan",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Design and provision PostgreSQL schema (users, notes, study_groups, group_members, messages, ratings tables with indexes and constraints)",
+      "assigned_agent": "DBA",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": []
+    },
+    {
+      "id": "T2",
+      "title": "Implement user registration, university email validation, bcrypt password hashing, JWT issuance, and email verification flow (F3)",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Build Login/Register and User Profile screens with edit mode, avatar, major/courses fields, and verified badge (React PWA)",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T2"
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "Implement Notes upload API: multipart form handling, AWS S3 integration, metadata persistence, and course-tag filtering endpoint",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1",
+        "T2"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Build Notes Library and Note Detail screens: search bar, course filter chips, note cards, download button, and empty state",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T4"
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Implement Study Group CRUD API: create group, list/filter groups by course, join group endpoint, group_members role management",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1",
+        "T2"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Build Group Directory screen with search, course filter chips, group cards, Join/Joined button state, and Create Group bottom-sheet modal",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Implement real-time in-group messaging with Socket.IO: message persistence to messages table, last-50-messages history endpoint, JWT auth on socket connection",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T1",
+        "T2",
+        "T6"
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Build Group Chat screen: message history list, sent/received bubbles, sticky message input bar, member count badge, and Socket.IO real-time updates",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F2",
+        "F4"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T8"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Implement Notes Rating and Comments API: star rating submission with unique constraint per user/note, average rating recomputation, comment posting, and author notification",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1",
+        "T2",
+        "T4"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Build Star Rating Widget and Comments Section on Note Detail screen: interactive 5-star input, live average update, comment list, and sticky add-comment input bar",
+      "assigned_agent": "Designer",
+      "priority": "low",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 2,
+      "depends_on": [
+        "T10",
+        "T5"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Build Home Feed screen: welcome banner, quick actions row, recent notes section, active groups section, and bottom navigation bar with PWA responsive layout",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T5",
+        "T7"
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "Configure Redis caching for notes list and group directory queries, set up AWS S3 bucket policies, enforce JWT middleware on all API routes, and validate FERPA-compliant data handling",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T4",
+        "T6",
+        "T8",
+        "T10"
+      ]
+    }
+  ],
+  "risks": [
+    "Socket.IO real-time messaging under 500 concurrent users may cause latency spikes if Redis pub/sub is not properly configured, risking the 2-second message delivery SLA.",
+    "AWS S3 upload latency or misconfigured CORS policies could prevent notes from appearing in the library within the required 5-second acceptance window.",
+    "University email domain validation logic may be brittle if multiple institution domains must be supported, leading to false rejections during registration.",
+    "FERPA compliance requirements may introduce legal review delays that extend the MVP timeline beyond the planned delivery window.",
+    "PWA offline behavior and service worker caching complexity may increase front-end development effort, particularly for the real-time chat and file download features."
+  ]
+}

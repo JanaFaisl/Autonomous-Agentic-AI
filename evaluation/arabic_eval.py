@@ -17,7 +17,6 @@ The judge is an LLM, not a human; its scores are reported as such.
 """
 import argparse
 import json
-import math
 import os
 import random
 import re

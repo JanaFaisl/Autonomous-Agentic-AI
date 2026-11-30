@@ -67,36 +67,40 @@ def label(ax, x, y, text, *, size=8, weight="normal", color="#111111", style="no
 # ---------------------------------------------------------------------------
 
 def figure_architecture(dpi: int) -> Path:
-    fig, ax = plt.subplots(figsize=(9.0, 10.0))
+    fig, ax = plt.subplots(figsize=(9.0, 11.4))
     ax.set_xlim(0, 100)
-    ax.set_ylim(2, 100)          # tight to the drawn content; avoids a white band on top
+    ax.set_ylim(-3, 100)
     ax.axis("off")
 
-    LX, LW = 8, 68          # main column
-    layers = [
-        (98, 11, C_UI, "User Interaction Layer",
+    LX, LW, GAP = 8, 68, 4.2          # main column; vertical gap between layers
+    spec = [
+        (10, C_UI, "User Interaction Layer",
          "Streamlit",
          "project idea input  ·  multiple-choice elicitation loop\n"
-         "artifact display  ·  session state"),
-        (83, 11, C_ORCH, "Orchestration Layer",
+         "artifact display  ·  clickable live preview  ·  English / Arabic"),
+        (10, C_ORCH, "Orchestration Layer",
          "Project Manager Agent (CrewAI)",
          "determines step order  ·  maintains workflow state\n"
          "persists each artifact as it completes"),
-        (66, 13, C_CORE, "Core Development Layer", None,
+        (12, C_CORE, "Core Development Layer", None,
          "Requirements Analyst  →  Database  →  Design Generation  →  Planning Manager\n\n"
          "each agent consumes its predecessor's schema-validated JSON"),
-        (50, 12, C_GOV, "Governance Layer", None,
+        (11, C_GOV, "Governance Layer", None,
          "Quality/Process Manager    ·    Support Manager\n\n"
-         "quality report is advisory: displayed, not consumed by any agent"),
-        (33, 12, C_REND, "Deterministic Renderer", "no LLM calls",
+         "quality report; repair loop is user-triggered (not in the evaluated runs)"),
+        (11, C_SIDE, "Traceability & Validation", "no LLM calls",
+         "requirement-to-screen/table/task links  ·  coverage  ·  test cases\n"
+         "schema and scaffold validation"),
+        (10, C_REND, "Deterministic Renderer", "no LLM calls",
          "schema DDL + per-table REST routes  ·  one React page per screen\n"
          "CSS derived from the generated colour scheme"),
-        (18, 10, C_APP, "Runnable Application", None,
+        (8, C_APP, "Runnable Application", None,
          "Express + node:sqlite backend    ·    React / Vite frontend"),
     ]
 
     centres = []
-    for top, h, colour, title, sub, body in layers:
+    top = 98.0
+    for h, colour, title, sub, body in spec:
         y = top - h
         box(ax, LX, y, LW, h, colour)
         cx = LX + LW / 2
@@ -109,25 +113,32 @@ def figure_architecture(dpi: int) -> Path:
             body_y = y + h / 2 - 1.6
         label(ax, cx, body_y, body, size=8)
         centres.append((cx, top, y))
+        top = y - GAP
 
-    for i in range(len(centres) - 1):
-        _, _, y_bottom = centres[i]
-        cx, top_next, _ = centres[i + 1]
+    for k in range(len(centres) - 1):
+        _, _, y_bottom = centres[k]
+        cx, top_next, _ = centres[k + 1]
         arrow(ax, (cx, y_bottom), (cx, top_next))
 
-    # Side annotations
-    box(ax, 80, 74, 17, 8, C_SIDE, ls="dashed", lw=1.1, ec=MUTED)
-    label(ax, 88.5, 79.4, "Artifact store", size=8.5, weight="bold")
-    label(ax, 88.5, 76.4, "session-scoped", size=7.5, color="#555555")
-    arrow(ax, (LX + LW, 77.5), (80, 78), ls="dashed", color=MUTED, lw=1.1)
+    # Side annotations, aligned with the orchestration and core layers
+    _, orch_top, orch_bottom = centres[1]
+    mid = (orch_top + orch_bottom) / 2
+    box(ax, 80, mid - 4, 17, 8, C_SIDE, ls="dashed", lw=1.1, ec=MUTED)
+    label(ax, 88.5, mid + 1.4, "Artifact store", size=8.5, weight="bold")
+    label(ax, 88.5, mid - 1.6, "session-scoped", size=7.5, color="#555555")
+    arrow(ax, (LX + LW, mid), (80, mid + 0.5), ls="dashed", color=MUTED, lw=1.1)
 
-    box(ax, 80, 56, 17, 10, C_SIDE, ls="dashed", lw=1.1, ec=MUTED)
-    label(ax, 88.5, 63.4, "Anthropic API", size=8.5, weight="bold")
-    label(ax, 88.5, 60.6, "claude-sonnet-4-5", size=7.5, color="#555555")
-    label(ax, 88.5, 58.2, "T = 0.2", size=7.5, color="#555555")
-    arrow(ax, (LX + LW, 59.5), (80, 61), ls="dashed", color=MUTED, lw=1.1)
+    _, core_top, core_bottom = centres[2]
+    cmid = (core_top + core_bottom) / 2
+    box(ax, 80, cmid - 7, 17, 14, C_SIDE, ls="dashed", lw=1.1, ec=MUTED)
+    label(ax, 88.5, cmid + 4.4, "Anthropic API", size=8.5, weight="bold")
+    label(ax, 88.5, cmid + 1.2, "evaluated runs:", size=7.5, color="#555555")
+    label(ax, 88.5, cmid - 1.2, "claude-sonnet-4-5", size=7.5, color="#555555")
+    label(ax, 88.5, cmid - 3.4, "T = 0.2", size=7.5, color="#555555")
+    label(ax, 88.5, cmid - 5.6, "now: per-agent models", size=7, style="italic", color="#555555")
+    arrow(ax, (LX + LW, cmid), (80, cmid + 0.5), ls="dashed", color=MUTED, lw=1.1)
 
-    label(ax, 50, 7,
+    label(ax, 50, top + GAP - 3.4,
           "Generative non-determinism is confined to the agent layers; all code is emitted deterministically.",
           size=8.5, style="italic", color="#444444")
 
@@ -189,6 +200,14 @@ def figure_interaction(dpi: int) -> Path:
         connectionstyle="arc3,rad=-1.4", zorder=3))
     label(ax, cx, ROW_Y + BH + 9.5, "multiple-choice\nelicitation loop", size=6.8, color="#444444")
 
+    # Design coverage re-run: one extra pass when a requirement reaches no screen.
+    dx = xs[4] + BW / 2
+    ax.add_patch(FancyArrowPatch(
+        (dx - 3.0, ROW_Y + BH), (dx + 3.0, ROW_Y + BH),
+        arrowstyle="-|>", mutation_scale=11, linewidth=1.3, color=EDGE,
+        connectionstyle="arc3,rad=-1.4", zorder=3))
+    label(ax, dx + 2.0, ROW_Y + BH + 6.2, "coverage re-run", size=6.5, color="#444444")
+
     # Project Manager -- invocation, NOT delegation
     pm_y, pm_h = 72, 11
     pm_x = xs[2]
@@ -207,15 +226,17 @@ def figure_interaction(dpi: int) -> Path:
 
     # Advisory quality report -- a terminal node, not a feedback edge
     qx = xs[6] + BW / 2
-    box(ax, qx - 13, 20, 26, 12, C_TERM, ls="dotted", lw=1.4)
-    label(ax, qx, 28.6, "quality report", size=8, weight="bold")
-    label(ax, qx, 25.2, "displayed to user;", size=7, style="italic", color="#555555")
-    label(ax, qx, 22.6, "no agent consumes it", size=7, style="italic", color="#555555")
-    arrow(ax, (qx, ROW_Y), (qx, 32), color=MUTED, lw=1.3)
+    # Left-shifted so the Quality agent's own fallback arrow has a clear lane on the right.
+    box(ax, qx - 15, 20, 21, 12, C_TERM, ls="dotted", lw=1.4)
+    label(ax, qx - 4.5, 28.6, "quality report", size=8, weight="bold")
+    label(ax, qx - 4.5, 25.2, "displayed to user;", size=7, style="italic", color="#555555")
+    label(ax, qx - 4.5, 22.6, "no agent consumes it", size=7, style="italic", color="#555555")
+    arrow(ax, (qx - 4.5, ROW_Y), (qx - 4.5, 32), color=MUTED, lw=1.3)
 
-    # Fallback path -- spans exactly the agents that have one, so every dashed
-    # arrow lands inside the box it points at.
-    fb_agents = (3, 4, 5, 7)
+    # Fallback path. All six pipeline agents have one; the five below expose it as a
+    # separate method, which is what the harness can instrument and therefore count.
+    # The Requirements Analyst's is inline in its generation routine (see the note).
+    fb_agents = (3, 4, 5, 6, 7)
     fb_x = xs[min(fb_agents)] - 2
     fb_w = (xs[max(fb_agents)] + BW + 2) - fb_x
     fb_y, fb_h = 5, 11
@@ -224,10 +245,11 @@ def figure_interaction(dpi: int) -> Path:
           "Direct Anthropic Messages API  —  fallback, no role framing",
           size=9, weight="bold", color="#444444")
     label(ax, fb_x + fb_w / 2, fb_y + 3.2,
-          "measured activations: 0 across 10 complete runs",
+          "measured activations: 0 across 20 federated runs  ·  Requirements Analyst has the same path, inline",
           size=7.8, style="italic", color="#555555")
     for i in fb_agents:
-        x_mid = xs[i] + BW / 2
+        # Quality's lane is offset right so it misses the quality-report box below it.
+        x_mid = xs[i] + BW - 1 if i == 6 else xs[i] + BW / 2
         arrow(ax, (x_mid, ROW_Y), (x_mid, fb_y + fb_h), ls="dashed", color=MUTED, lw=1.0)
 
     # Deterministic traceability / gate / validation layer (core/traceability.py,
@@ -243,12 +265,12 @@ def figure_interaction(dpi: int) -> Path:
     label(ax, tx + tw / 2, ty + 2.6, "reads requirements, schema, design and plan",
           size=6.8, color="#555555")
     arrow(ax, (xs[2] + BW / 2, ROW_Y), (xs[2] + BW / 2, ty + th), color=MUTED, lw=1.2)
-    # The one feedback edge: bounded repair of the database schema.
+    # Feedback edge 1 of 2: bounded repair of the database schema (the other is the design re-run above).
     arrow(ax, (tx + tw, ty + th - 5), (xs[3] + 3.5, ROW_Y), color=EDGE, lw=1.3, rad=-0.25)
     label(ax, xs[3] - 1.5, 27, "schema repair\n(\u2264 2 rounds)", size=6.8, color="#444444")
 
     label(ax, 111, 89,
-          "Solid edges carry schema-validated JSON in fixed order; the only feedback edge is the bounded database-schema repair.",
+          "Solid edges carry schema-validated JSON in fixed order; the two feedback loops are bounded: database-schema repair and one design coverage re-run.",
           size=9, style="italic", color="#444444")
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)

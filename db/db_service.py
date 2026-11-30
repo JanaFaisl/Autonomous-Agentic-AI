@@ -6,6 +6,7 @@ import logging
 import os
 import json
 import threading
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -1002,3 +1003,259 @@ def list_project_tables(session_id: str) -> List[str]:
         return [r[0] for r in rows]
     except Exception:
         return []
+
+
+# ---------------------------------------------------------------------------
+# Portfolio: customers, projects, and which sessions belong to which project
+# ---------------------------------------------------------------------------
+# Resuming a session made work survive a restart, but a session is not a
+# customer. The store knew `session_id`, `kind` and `payload` and nothing about
+# who asked for the work or which piece of work it belonged to -- so there was
+# a history with no owner. These three tables are the smallest thing that turns
+# that history into a portfolio: a customer has projects, a project has
+# sessions, and a session already has artifacts.
+#
+# Sessions are linked through a join table rather than a column on `sessions`,
+# so no existing database needs altering to gain this.
+_CUSTOMERS = "org_customers"
+_PROJECTS = "org_projects"
+_PROJECT_SESSIONS = "org_project_sessions"
+
+PROJECT_STATUSES = ("enquiry", "active", "delivered", "on_hold", "cancelled")
+
+_portfolio_ready = False
+
+
+def _placeholder() -> str:
+    """The parameter marker this backend wants.
+
+    `_run` is shared with older code that hardcodes "?" for both backends,
+    which silently only works because the default URL is SQLite. Rather than
+    inherit that, these functions ask the engine's dialect and fall back to
+    "?" when there is no engine to ask.
+    """
+    if not SQLALCHEMY_AVAILABLE or _ENGINE is None:
+        return "?"
+    try:
+        return "?" if _ENGINE.dialect.paramstyle == "qmark" else "%s"
+    except Exception:  # noqa: BLE001
+        return "?"
+
+
+def _ensure_portfolio() -> None:
+    """Create the portfolio tables once per process. Safe to call repeatedly."""
+    global _portfolio_ready
+    if _portfolio_ready:
+        return
+    try:
+        _run(f"""CREATE TABLE IF NOT EXISTS {_CUSTOMERS} (
+                 id TEXT PRIMARY KEY,
+                 name TEXT NOT NULL,
+                 contact TEXT,
+                 notes TEXT,
+                 created_at TEXT NOT NULL)""")
+        _run(f"""CREATE TABLE IF NOT EXISTS {_PROJECTS} (
+                 id TEXT PRIMARY KEY,
+                 customer_id TEXT NOT NULL,
+                 name TEXT NOT NULL,
+                 status TEXT NOT NULL,
+                 notes TEXT,
+                 created_at TEXT NOT NULL,
+                 updated_at TEXT NOT NULL)""")
+        _run(f"""CREATE TABLE IF NOT EXISTS {_PROJECT_SESSIONS} (
+                 project_id TEXT NOT NULL,
+                 session_id TEXT NOT NULL,
+                 linked_at TEXT NOT NULL,
+                 PRIMARY KEY (project_id, session_id))""")
+        _portfolio_ready = True
+    except Exception:  # noqa: BLE001 -- the app runs without a portfolio
+        logger.error("portfolio tables unavailable", exc_info=True)
+
+
+def _new_id(prefix: str) -> str:
+    return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+def add_customer(name: str, contact: str = "", notes: str = "") -> Optional[str]:
+    """Create a customer. Returns its id, or None on failure."""
+    if not (name or "").strip():
+        return None
+    _ensure_portfolio()
+    cid, p = _new_id("cus"), _placeholder()
+    try:
+        _run(f"INSERT INTO {_CUSTOMERS} (id, name, contact, notes, created_at) "
+             f"VALUES ({p}, {p}, {p}, {p}, {p})",
+             (cid, name.strip(), contact.strip(), notes.strip(),
+              _now().isoformat()))
+        return cid
+    except Exception:  # noqa: BLE001
+        logger.error("add_customer failed", exc_info=True)
+        return None
+
+
+def list_customers(limit: int = 100) -> List[Dict[str, Any]]:
+    """Customers, newest first, each with how many projects it has."""
+    _ensure_portfolio()
+    p = _placeholder()
+    try:
+        rows = _run(
+            f"""SELECT c.id, c.name, c.contact, c.notes, c.created_at,
+                       (SELECT COUNT(*) FROM {_PROJECTS} pr
+                        WHERE pr.customer_id = c.id)
+                FROM {_CUSTOMERS} c
+                ORDER BY c.created_at DESC LIMIT {p}""",
+            (int(limit),), fetch=True) or []
+        return [{"id": r[0], "name": r[1], "contact": r[2], "notes": r[3],
+                 "created_at": r[4], "project_count": r[5]} for r in rows]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def add_project(customer_id: str, name: str, status: str = "enquiry",
+                notes: str = "") -> Optional[str]:
+    """Create a project for a customer. Returns its id, or None on failure."""
+    if not customer_id or not (name or "").strip():
+        return None
+    if status not in PROJECT_STATUSES:
+        status = "enquiry"
+    _ensure_portfolio()
+    pid, p, now = _new_id("prj"), _placeholder(), _now().isoformat()
+    try:
+        _run(f"INSERT INTO {_PROJECTS} "
+             f"(id, customer_id, name, status, notes, created_at, updated_at) "
+             f"VALUES ({p}, {p}, {p}, {p}, {p}, {p}, {p})",
+             (pid, customer_id, name.strip(), status, notes.strip(), now, now))
+        return pid
+    except Exception:  # noqa: BLE001
+        logger.error("add_project failed", exc_info=True)
+        return None
+
+
+def set_project_status(project_id: str, status: str) -> bool:
+    """Move a project along. Returns whether it was accepted."""
+    if status not in PROJECT_STATUSES:
+        return False
+    _ensure_portfolio()
+    p = _placeholder()
+    try:
+        _run(f"UPDATE {_PROJECTS} SET status = {p}, updated_at = {p} "
+             f"WHERE id = {p}", (status, _now().isoformat(), project_id))
+        return True
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def list_projects(customer_id: Optional[str] = None,
+                  limit: int = 100) -> List[Dict[str, Any]]:
+    """Projects, newest first, each with its customer and session count."""
+    _ensure_portfolio()
+    p = _placeholder()
+    where, params = "", []
+    if customer_id:
+        where = f"WHERE pr.customer_id = {p}"
+        params.append(customer_id)
+    params.append(int(limit))
+    try:
+        rows = _run(
+            f"""SELECT pr.id, pr.customer_id, c.name, pr.name, pr.status,
+                       pr.notes, pr.created_at, pr.updated_at,
+                       (SELECT COUNT(*) FROM {_PROJECT_SESSIONS} ps
+                        WHERE ps.project_id = pr.id)
+                FROM {_PROJECTS} pr
+                LEFT JOIN {_CUSTOMERS} c ON c.id = pr.customer_id
+                {where}
+                ORDER BY pr.updated_at DESC LIMIT {p}""",
+            tuple(params), fetch=True) or []
+        return [{"id": r[0], "customer_id": r[1], "customer_name": r[2],
+                 "name": r[3], "status": r[4], "notes": r[5],
+                 "created_at": r[6], "updated_at": r[7],
+                 "session_count": r[8]} for r in rows]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def link_session_to_project(project_id: str, session_id: str) -> bool:
+    """Record that a working session belongs to a project.
+
+    This is the join that makes the portfolio real: a project's sessions are
+    how its artifacts are found, since artifacts hang off sessions.
+    """
+    if not project_id or not session_id:
+        return False
+    _ensure_portfolio()
+    p = _placeholder()
+    try:
+        _ensure_session(session_id)
+        existing = _run(
+            f"SELECT 1 FROM {_PROJECT_SESSIONS} "
+            f"WHERE project_id = {p} AND session_id = {p}",
+            (project_id, session_id), fetch=True)
+        if existing:
+            return True
+        _run(f"INSERT INTO {_PROJECT_SESSIONS} "
+             f"(project_id, session_id, linked_at) VALUES ({p}, {p}, {p})",
+             (project_id, session_id, _now().isoformat()))
+        _run(f"UPDATE {_PROJECTS} SET updated_at = {p} WHERE id = {p}",
+             (_now().isoformat(), project_id))
+        return True
+    except Exception:  # noqa: BLE001
+        logger.error("link_session_to_project failed", exc_info=True)
+        return False
+
+
+def project_sessions(project_id: str) -> List[str]:
+    """A project's session ids, newest link first."""
+    _ensure_portfolio()
+    p = _placeholder()
+    try:
+        rows = _run(f"SELECT session_id FROM {_PROJECT_SESSIONS} "
+                    f"WHERE project_id = {p} ORDER BY linked_at DESC",
+                    (project_id,), fetch=True) or []
+        return [r[0] for r in rows]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def project_latest_artifacts(project_id: str) -> Dict[str, Any]:
+    """The newest artifact of each kind anywhere in a project's sessions.
+
+    A project is usually worked on across several sessions, so the current
+    state of the work is not one session's artifacts but the latest of each
+    kind across all of them -- which is what a portfolio has to be able to
+    answer.
+
+    Recency is taken from the artifact's own autoincrement id rather than from
+    a timestamp: `artifacts.created_at` and the portfolio's `linked_at` are
+    written in different formats (CURRENT_TIMESTAMP vs isoformat), so
+    comparing them across tables would sort wrongly. The id is monotonic and
+    needs no parsing. Link order is not used at all, because a session linked
+    later may well hold older work.
+    """
+    _ensure_portfolio()
+    p = _placeholder()
+    canonical_of = {alias: canonical
+                    for canonical, aliases in ARTIFACT_KIND_ALIASES.items()
+                    for alias in aliases}
+    out: Dict[str, Any] = {}
+    try:
+        rows = _run(
+            f"""SELECT a.kind, a.payload_json
+                FROM artifacts a
+                JOIN {_PROJECT_SESSIONS} ps ON ps.session_id = a.session_id
+                WHERE ps.project_id = {p}
+                ORDER BY a.id ASC""",
+            (project_id,), fetch=True) or []
+    except Exception:  # noqa: BLE001
+        return {}
+    for kind, payload in rows:                 # oldest first, so newest wins
+        canonical = canonical_of.get(kind)
+        if canonical is None:
+            continue
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except (ValueError, TypeError):
+                continue
+        if isinstance(payload, dict) and payload:
+            out[canonical] = payload
+    return out

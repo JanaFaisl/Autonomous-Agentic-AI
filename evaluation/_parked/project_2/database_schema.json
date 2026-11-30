@@ -1,0 +1,255 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores registered accounts for authentication (email and bcrypt password hash). Each user owns their own private tasks.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Login identifier. Store lowercased so uniqueness is case-insensitive."
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "bcrypt hash only. Never store plaintext passwords."
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Registration time (UTC)"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Last modification time (UTC)"
+        }
+      ],
+      "indexes": [
+        "email"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "roles",
+      "purpose": "Lookup table of application roles (User, Administrator).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "int",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Primary key (auto-increment / identity)"
+        },
+        {
+          "name": "name",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Role name, e.g. 'User' or 'Administrator'. Seed both values."
+        }
+      ],
+      "indexes": [
+        "name"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "user_roles",
+      "purpose": "Junction table for the many-to-many relationship between users and roles.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Surrogate primary key (single-column PK)"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id, ON DELETE CASCADE"
+        },
+        {
+          "name": "role_id",
+          "type": "int",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to roles.id, ON DELETE RESTRICT"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "When the role was assigned"
+        }
+      ],
+      "indexes": [
+        "user_id, role_id (unique composite)",
+        "role_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Owning user. Deleting a user removes the assignment."
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "roles",
+          "fk": "role_id",
+          "ref": "id",
+          "notes": "Assigned role. A role cannot be deleted while it is assigned."
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "purpose": "Stores each user's tasks, including title, optional description, completion status and completion timestamp.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id, ON DELETE CASCADE. Owner of the task, used to keep tasks private."
+        },
+        {
+          "name": "title",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Required. Application and a CHECK (length(trim(title)) > 0) constraint reject empty titles."
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional task details"
+        },
+        {
+          "name": "is_completed",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "Completion status. New tasks are incomplete. Used for the Active/Completed filter."
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Set when the task is marked complete. Reset to NULL when reopened."
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Used to order lists newest first"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Last modification time"
+        }
+      ],
+      "indexes": [
+        "user_id, created_at DESC",
+        "user_id, is_completed, created_at DESC"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each task belongs to exactly one user."
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "PostgreSQL is the target database. gen_random_uuid() is available (built in from PostgreSQL 13, or via the pgcrypto extension).",
+    "Tasks have only two states (incomplete and complete), so status is a boolean is_completed column plus a nullable completed_at timestamp rather than a status lookup table.",
+    "Deletion is permanent (hard delete), as the requirements say. There is no soft-delete column. The delete confirmation prompt is handled in the UI.",
+    "Authentication uses stateless JWTs, so no sessions or token tables are needed. A refresh_tokens table could be added if token revocation is required later.",
+    "Passwords are stored only as bcrypt hashes in users.password_hash. HTTPS/TLS is handled at the infrastructure level, not in the schema.",
+    "Emails are normalized to lowercase by the application before storage, and the unique constraint on users.email prevents duplicate registrations.",
+    "Roles (User, Administrator) are modeled many-to-many via roles and user_roles, so a user may hold multiple roles. Every new registration is assigned the 'User' role by the application.",
+    "Each junction table row uses a surrogate single-column primary key (id), as every table must have exactly one primary key column. Uniqueness of the (user_id, role_id) pair is enforced through a composite unique index.",
+    "The indexes array lists single columns or comma-separated composite column lists. DESC and (unique composite) are annotations describing the index.",
+    "Foreign key delete behavior: deleting a user cascades to their tasks and role assignments. A role cannot be deleted while it is assigned (RESTRICT).",
+    "Relationships are declared only on the table that holds the foreign key column (tasks and user_roles). The inverse one-to-many sides from users and roles are implied by those many-to-one relationships.",
+    "The title length of 255 characters is an assumed limit. The description is unbounded text.",
+    "updated_at columns are maintained by the application or a database trigger. No audit or history tables are included, to keep the schema minimal."
+  ]
+}

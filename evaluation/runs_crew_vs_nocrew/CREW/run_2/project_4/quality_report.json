@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Missing unique constraint declaration on ratings(note_id, user_id)",
+      "message": "The requirements assumption states one rating per note per user is enforced via a unique constraint, and the database schema lists a composite index idx_ratings_note_id_user_id, but the schema never explicitly declares this as a UNIQUE constraint, meaning duplicate ratings could be inserted and corrupt the average_rating computation."
+    },
+    {
+      "severity": "High",
+      "item": "No file upload screen or upload modal defined in the design",
+      "message": "Feature F1 requires students to upload PDF or document files (acceptance criterion: file appears in library within 5 seconds), but no Upload Notes screen or modal is defined as a named screen in the design artifact; it is only referenced by name in quick-action interactions without specifying its components or flow."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements schema uses course_tag string on notes/study_groups; database schema adds a courses table with course_id FK but notes.course_id is nullable",
+      "message": "The requirements database schema uses only a course_tag varchar for filtering, while the delivered database schema introduces a normalized courses table with a nullable course_id FK, creating a dual-path filtering design that is inconsistent with the requirements schema and risks notes being uncategorized when course_id is null but course_tag is populated."
+    },
+    {
+      "severity": "Medium",
+      "item": "users.role column present in database schema but absent from requirements schema",
+      "message": "The database schema adds a role column to the users table to support four platform-level user roles, but the requirements database schema does not include this column, creating a mismatch between the two artifacts that could cause confusion during implementation."
+    },
+    {
+      "severity": "Medium",
+      "item": "No Notifications screen defined in the design despite bell icon and notifications table in the database",
+      "message": "The design includes a bell icon with a notification badge in the top app bar and bottom navigation, and the database has a full notifications table, but no Notifications screen is defined among the 8 design screens, leaving the notification viewing flow unspecified."
+    },
+    {
+      "severity": "Medium",
+      "item": "Group Chat screen does not surface group membership verification before allowing message send",
+      "message": "Feature F4 acceptance criterion requires that only group members can send and view messages, but the Group Chat screen design does not include any component or flow step that checks or enforces membership status before rendering the message input bar."
+    }
+  ],
+  "required_fixes": [
+    "Explicitly declare a UNIQUE constraint on ratings(note_id, user_id) in the database schema DDL, not just a composite index, to enforce the one-rating-per-user-per-note business rule.",
+    "Define the Upload Notes modal as a named design artifact with its key components (file picker, title input, course selector, submit button) and map it to feature F1 so the upload flow is fully specified.",
+    "Align the requirements and database schemas on course referencing: either adopt the normalized courses table approach in the requirements schema or document the dual course_tag/course_id pattern as an intentional design decision with synchronization rules.",
+    "Add a Notifications screen to the design artifact covering the notification list, read/unread states, and navigation back, to match the bell icon interaction and the notifications table already present in the database."
+  ],
+  "recommendations": [
+    "Consider adding a file_size column to the notes table to support display of file size in the Note Preview Card as shown in the design, and to enable server-side upload size validation.",
+    "Add a composite index on messages(group_id, sent_at DESC) as a single covering index to efficiently serve the 'last 50 messages in chronological order' acceptance criterion for F4, replacing the two separate indexes currently defined.",
+    "Document the password strength requirements (minimum length, character classes) in the non-functional security requirement or a separate constraint, since the Register screen design shows a strength indicator bar but no specification defines what constitutes an acceptable password."
+  ]
+}

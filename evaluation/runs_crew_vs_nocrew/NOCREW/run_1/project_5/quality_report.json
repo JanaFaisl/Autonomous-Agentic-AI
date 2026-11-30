@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "No user authentication / login screen in Design",
+      "message": "The requirements mandate JWT-based authentication for all API endpoints and define three user roles, but the design contains no login, registration, or session-management screen, making role-based access control unimplementable in the UI."
+    },
+    {
+      "severity": "High",
+      "item": "No role-based access enforcement defined in Design or Database",
+      "message": "The requirements define three distinct roles (Store Owner, Store Manager, Store Clerk) with different permissions (e.g., only managers configure thresholds or create POs), but neither the design screens nor the database schema include any permission/role-guard mechanism, leaving privileged actions accessible to all roles."
+    },
+    {
+      "severity": "Medium",
+      "item": "Store Owner role has no dedicated screen or data path",
+      "message": "The requirements include 'Store Owner' as a user role with specific user stories (inventory valuation reports, GDPR data-retention configuration), but the design has no owner-specific screen and the database has no data-retention policy fields, leaving these stories unsupported."
+    },
+    {
+      "severity": "Medium",
+      "item": "GDPR data-retention policy is deferred entirely to infrastructure with no schema or UI support",
+      "message": "The NFR requires configurable data-retention policies for the store owner, but the database schema explicitly defers this to 'application/infrastructure layer' and the design has no settings screen for it, meaning the requirement cannot be fulfilled as specified."
+    },
+    {
+      "severity": "Medium",
+      "item": "product_suppliers unique constraint missing \u2014 duplicate supplier links possible",
+      "message": "The product_suppliers junction table has no composite unique index on (product_id, supplier_id), allowing the same supplier to be linked to the same product multiple times, which would corrupt preferred-supplier logic and PO workflows."
+    },
+    {
+      "severity": "Medium",
+      "item": "Notification channel preference has no database backing",
+      "message": "The Threshold Settings screen includes toggles to enable/disable in-app and email notification channels per user, but the database schema has no user-level notification preference table or columns, so these settings cannot be persisted or enforced."
+    }
+  ],
+  "required_fixes": [
+    "Add a Login screen (and optional registration/invite flow) to the Design, and add a sessions or refresh-token table (or document the JWT stateless strategy) to support the JWT authentication NFR.",
+    "Define and enforce role-based access control in the Design (guard privileged screens/actions by role) and add a permissions mechanism or role-check documentation to the backend/schema layer.",
+    "Add a composite UNIQUE constraint on product_suppliers(product_id, supplier_id) to prevent duplicate supplier-product links.",
+    "Add a user_notification_preferences table (or columns on users) to persist per-user channel toggles (in_app, email), and add a Store Owner settings screen for GDPR data-retention policy configuration."
+  ],
+  "recommendations": [
+    "Consider adding a dedicated 'Supplier Detail' screen to the Design, since the Product Detail screen references a tappable Supplier row that navigates to supplier detail but no such screen is defined.",
+    "Add a partial index on low_stock_alerts(product_id) WHERE status = 'active' to optimise the common query for active alerts, which will be hit frequently by the real-time notification pipeline.",
+    "Document the PO number generation strategy (e.g., a sequence-based human-readable PO number like 'PO-00123') in the schema, as the design displays 'PO #00123' but the database only exposes a UUID primary key with no human-readable identifier column."
+  ]
+}

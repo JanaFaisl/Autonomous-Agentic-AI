@@ -1,0 +1,51 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The database lacks support for product search functionality required by F1 acceptance criteria (search results within 1 second), with no full-text search indexes, search_vector columns, or search-optimized fields on the products table."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The reviews table stores ratings but there is no mechanism to calculate or cache aggregate product ratings needed by the Flower Card component in the design, which displays product ratings in the catalog grid."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database Mismatch",
+      "message": "The Checkout screen design includes a delivery date/time picker, but the orders table only stores scheduled_delivery_date and scheduled_delivery_time separately without validation that they support the picker's time slot requirements."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements-Database Gap",
+      "message": "Feature F4 requires viewing order history with the ability to reorder, but the database schema provides no mechanism to duplicate past orders into new cart items or orders efficiently."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Requirements Mismatch",
+      "message": "The design specifies a Sort Dropdown with options including 'Rating', but F1 acceptance criteria only require category filtering and search without mentioning sorting by rating as a functional requirement."
+    }
+  ],
+  "required_fixes": [
+    "Add full-text search capability to products table (GIN index on tsvector column or equivalent) to meet F1 performance requirement of 1-second search results",
+    "Add average_rating and review_count columns to products table with triggers or application logic to maintain aggregate rating data for catalog display",
+    "Add a computed or cached field for product ratings to support the Flower Card component's rating display in the catalog grid",
+    "Document or implement the reorder mechanism for F4 (e.g., stored procedure, application logic, or cart_items bulk insert pattern)"
+  ],
+  "recommendations": [
+    "Consider adding a product_search_terms table or materialized view to optimize autocomplete functionality mentioned in the Search Bar component description",
+    "Add database constraints to validate rating values (CHECK rating BETWEEN 1 AND 5) and ensure data integrity for the reviews table",
+    "Consider adding indexes on orders.scheduled_delivery_date and orders.scheduled_delivery_time to optimize delivery scheduling queries for the florist and driver roles"
+  ]
+}

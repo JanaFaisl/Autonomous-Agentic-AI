@@ -1,0 +1,51 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Barcode uniqueness constraint missing in products table",
+      "message": "The schema notes that barcode values are unique per store, but there is no composite unique index or constraint on (store_id, barcode) in the products table, meaning the database cannot enforce this rule and duplicate barcodes within a store are possible."
+    },
+    {
+      "severity": "Medium",
+      "item": "role_permissions composite unique constraint absent",
+      "message": "The role_permissions junction table has no unique constraint on (role_id, permission_id), so the same permission can be assigned to the same role multiple times, which could cause duplicate permission checks at the application layer."
+    },
+    {
+      "severity": "Medium",
+      "item": "store_users missing unique constraint on (store_id, user_id)",
+      "message": "The store_users table has no composite unique constraint on (store_id, user_id), allowing a user to be assigned to the same store multiple times and producing duplicate rows that could break access-control queries."
+    },
+    {
+      "severity": "Medium",
+      "item": "No reason_code column in inventory_transactions for audit trail",
+      "message": "The Stock Adjustment screen (F2) requires a structured reason code (Received Shipment, Damaged, Theft, Count Correction), but inventory_transactions only has a free-text notes column with no dedicated reason_code field, making structured filtering and audit reporting on adjustment reasons impossible."
+    },
+    {
+      "severity": "Medium",
+      "item": "User Management screen accessible only from Settings but scoped to Store Owner only \u2014 no RBAC guard documented in design",
+      "message": "F5 requires that only Store Owners can access User Management, but the design does not specify any visual guard or redirect for Managers or Clerks who navigate to Settings and see the Team Management row, creating a potential access-control gap between the UI and the JWT/RBAC enforcement layer."
+    }
+  ],
+  "required_fixes": [
+    "Add a composite UNIQUE constraint on (store_id, barcode) in the products table to enforce per-store barcode uniqueness at the database level.",
+    "Add a composite UNIQUE constraint on (role_id, permission_id) in the role_permissions table to prevent duplicate permission assignments.",
+    "Add a composite UNIQUE constraint on (store_id, user_id) in the store_users table to prevent duplicate store-user assignments.",
+    "Add a reason_code varchar column (or enum) to inventory_transactions to store structured adjustment reasons alongside the free-text notes field."
+  ],
+  "recommendations": [
+    "Consider hiding or disabling the Team & Access row in the Settings screen at the UI layer for non-Owner roles, providing immediate visual feedback rather than relying solely on the API RBAC rejection.",
+    "Add a partial index on low_stock_alerts (store_id, product_id) WHERE is_resolved = false to optimise the common query for active unresolved alerts displayed on the Dashboard and Low Stock Alerts screen.",
+    "Introduce a push/web-push notification channel option in the notifications table's channel enum to support future PWA push notifications, which aligns with the PWA technical requirement already listed."
+  ]
+}

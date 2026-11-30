@@ -1,0 +1,1057 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores customer, admin, and delivery driver account information.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "User login email, must be unique"
+        },
+        {
+          "name": "password_hash",
+          "type": "text",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Bcrypt hashed password"
+        },
+        {
+          "name": "full_name",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Full display name of the user"
+        },
+        {
+          "name": "role",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "customer",
+          "notes": "One of: customer, admin, driver"
+        },
+        {
+          "name": "fcm_token",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Firebase Cloud Messaging token for push notifications"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Account creation timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Last update timestamp"
+        }
+      ],
+      "indexes": [
+        "idx_users_email",
+        "idx_users_role"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "addresses",
+          "fk": "addresses.user_id",
+          "ref": "users.id",
+          "notes": "A user can have many saved addresses"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "orders",
+          "fk": "orders.user_id",
+          "ref": "users.id",
+          "notes": "A user can place many orders"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "notifications",
+          "fk": "notifications.user_id",
+          "ref": "users.id",
+          "notes": "A user can receive many notifications"
+        }
+      ]
+    },
+    {
+      "name": "addresses",
+      "purpose": "Stores saved delivery addresses for customers, reusable across orders.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id"
+        },
+        {
+          "name": "label",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional label e.g. Home, Work"
+        },
+        {
+          "name": "street",
+          "type": "text",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Street address line"
+        },
+        {
+          "name": "city",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "City name"
+        },
+        {
+          "name": "state",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "State or province"
+        },
+        {
+          "name": "postal_code",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "ZIP or postal code"
+        },
+        {
+          "name": "country",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Country name"
+        },
+        {
+          "name": "is_default",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "Whether this is the user's default address"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Record creation timestamp"
+        }
+      ],
+      "indexes": [
+        "idx_addresses_user_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "addresses.user_id",
+          "ref": "users.id",
+          "notes": "Each address belongs to one user"
+        }
+      ]
+    },
+    {
+      "name": "categories",
+      "purpose": "Stores flower and arrangement categories used to group products in the catalog.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Category name e.g. Roses, Bouquets, Seasonal"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional description of the category"
+        },
+        {
+          "name": "image_url",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "S3 URL for category image"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Record creation timestamp"
+        }
+      ],
+      "indexes": [
+        "idx_categories_name"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "products",
+          "fk": "products.category_id",
+          "ref": "categories.id",
+          "notes": "A category can contain many products"
+        }
+      ]
+    },
+    {
+      "name": "products",
+      "purpose": "Stores flower and arrangement listings available in the catalog.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "category_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "FK to categories.id"
+        },
+        {
+          "name": "name",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Product name"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Detailed product description"
+        },
+        {
+          "name": "price",
+          "type": "numeric(10,2)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Price in base currency (USD)"
+        },
+        {
+          "name": "image_url",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "AWS S3 image URL"
+        },
+        {
+          "name": "stock_quantity",
+          "type": "int",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "0",
+          "notes": "Available stock count"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "true",
+          "notes": "Controls visibility in the catalog"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Record creation timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Last update timestamp"
+        }
+      ],
+      "indexes": [
+        "idx_products_category_id",
+        "idx_products_is_active",
+        "idx_products_name"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "categories",
+          "fk": "products.category_id",
+          "ref": "categories.id",
+          "notes": "Each product belongs to one category"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "order_items",
+          "fk": "order_items.product_id",
+          "ref": "products.id",
+          "notes": "A product can appear in many order items"
+        },
+        {
+          "type": "many-to-many",
+          "to_table": "occasions",
+          "fk": "product_occasions.product_id",
+          "ref": "product_occasions.occasion_id",
+          "notes": "Products can be tagged with multiple occasions via junction table"
+        }
+      ]
+    },
+    {
+      "name": "occasions",
+      "purpose": "Stores occasion tags used to classify products for search and filtering (e.g. Birthday, Anniversary).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Occasion name e.g. Birthday, Anniversary, Wedding"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Record creation timestamp"
+        }
+      ],
+      "indexes": [
+        "idx_occasions_name"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-many",
+          "to_table": "products",
+          "fk": "product_occasions.occasion_id",
+          "ref": "product_occasions.product_id",
+          "notes": "An occasion can be associated with many products via junction table"
+        }
+      ]
+    },
+    {
+      "name": "product_occasions",
+      "purpose": "Junction table linking products to occasions for search and filtering by occasion tag.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to products.id"
+        },
+        {
+          "name": "occasion_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to occasions.id"
+        }
+      ],
+      "indexes": [
+        "idx_product_occasions_product_id",
+        "idx_product_occasions_occasion_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "products",
+          "fk": "product_occasions.product_id",
+          "ref": "products.id",
+          "notes": "Each product_occasions row references one product"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "occasions",
+          "fk": "product_occasions.occasion_id",
+          "ref": "occasions.id",
+          "notes": "Each product_occasions row references one occasion"
+        }
+      ]
+    },
+    {
+      "name": "carts",
+      "purpose": "Stores active shopping cart sessions for customers before order placement.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "FK to users.id; one active cart per user"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Cart creation timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Last update timestamp"
+        }
+      ],
+      "indexes": [
+        "idx_carts_user_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "carts.user_id",
+          "ref": "users.id",
+          "notes": "Each cart belongs to one user"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "cart_items",
+          "fk": "cart_items.cart_id",
+          "ref": "carts.id",
+          "notes": "A cart can have many items"
+        }
+      ]
+    },
+    {
+      "name": "cart_items",
+      "purpose": "Stores individual product line items within a customer's active cart.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "cart_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to carts.id"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to products.id"
+        },
+        {
+          "name": "quantity",
+          "type": "int",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "1",
+          "notes": "Number of units added to cart"
+        },
+        {
+          "name": "added_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Timestamp when item was added"
+        }
+      ],
+      "indexes": [
+        "idx_cart_items_cart_id",
+        "idx_cart_items_product_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "carts",
+          "fk": "cart_items.cart_id",
+          "ref": "carts.id",
+          "notes": "Each cart item belongs to one cart"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "products",
+          "fk": "cart_items.product_id",
+          "ref": "products.id",
+          "notes": "Each cart item references one product"
+        }
+      ]
+    },
+    {
+      "name": "orders",
+      "purpose": "Stores customer orders including status, delivery details, and payment reference.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id"
+        },
+        {
+          "name": "address_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to addresses.id; delivery destination"
+        },
+        {
+          "name": "driver_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id (role=driver); assigned delivery driver"
+        },
+        {
+          "name": "status",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "pending",
+          "notes": "One of: pending, confirmed, preparing, out_for_delivery, delivered, cancelled"
+        },
+        {
+          "name": "total_amount",
+          "type": "numeric(10,2)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Total order value in base currency"
+        },
+        {
+          "name": "stripe_payment_intent_id",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": true,
+          "unique": true,
+          "default": null,
+          "notes": "Stripe PaymentIntent ID; no raw card data stored"
+        },
+        {
+          "name": "estimated_delivery_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Estimated delivery time shown to customer"
+        },
+        {
+          "name": "delivered_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Actual delivery completion timestamp"
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional customer delivery notes"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Order placement timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Last update timestamp"
+        }
+      ],
+      "indexes": [
+        "idx_orders_user_id",
+        "idx_orders_status",
+        "idx_orders_driver_id",
+        "idx_orders_created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "orders.user_id",
+          "ref": "users.id",
+          "notes": "Each order belongs to one customer"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "addresses",
+          "fk": "orders.address_id",
+          "ref": "addresses.id",
+          "notes": "Each order has one delivery address"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "orders.driver_id",
+          "ref": "users.id",
+          "notes": "Optional assigned delivery driver (role=driver)"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "order_items",
+          "fk": "order_items.order_id",
+          "ref": "orders.id",
+          "notes": "An order contains many line items"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "order_status_history",
+          "fk": "order_status_history.order_id",
+          "ref": "orders.id",
+          "notes": "An order has a history of status changes"
+        }
+      ]
+    },
+    {
+      "name": "order_items",
+      "purpose": "Stores individual product line items within each placed order.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to orders.id"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to products.id"
+        },
+        {
+          "name": "quantity",
+          "type": "int",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "1",
+          "notes": "Number of units ordered"
+        },
+        {
+          "name": "unit_price",
+          "type": "numeric(10,2)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Price per unit at time of order placement"
+        }
+      ],
+      "indexes": [
+        "idx_order_items_order_id",
+        "idx_order_items_product_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "orders",
+          "fk": "order_items.order_id",
+          "ref": "orders.id",
+          "notes": "Each line item belongs to one order"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "products",
+          "fk": "order_items.product_id",
+          "ref": "products.id",
+          "notes": "Each line item references one product"
+        }
+      ]
+    },
+    {
+      "name": "order_status_history",
+      "purpose": "Tracks the full history of status changes for each order to support tracking and auditing.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to orders.id"
+        },
+        {
+          "name": "status",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "The status value at this point in time"
+        },
+        {
+          "name": "changed_by",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id; who triggered the status change (admin or system)"
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional notes about the status change"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Timestamp of the status change"
+        }
+      ],
+      "indexes": [
+        "idx_order_status_history_order_id",
+        "idx_order_status_history_created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "orders",
+          "fk": "order_status_history.order_id",
+          "ref": "orders.id",
+          "notes": "Each history record belongs to one order"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "order_status_history.changed_by",
+          "ref": "users.id",
+          "notes": "Optional reference to the user who made the change"
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "purpose": "Stores push notification records sent to users for order status updates.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id; recipient of the notification"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "FK to orders.id; related order if applicable"
+        },
+        {
+          "name": "title",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Notification title"
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Notification message body"
+        },
+        {
+          "name": "is_sent",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "Whether the notification was successfully dispatched via FCM"
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Timestamp when notification was sent"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Record creation timestamp"
+        }
+      ],
+      "indexes": [
+        "idx_notifications_user_id",
+        "idx_notifications_order_id",
+        "idx_notifications_is_sent"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "notifications.user_id",
+          "ref": "users.id",
+          "notes": "Each notification targets one user"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "orders",
+          "fk": "notifications.order_id",
+          "ref": "orders.id",
+          "notes": "Notification optionally linked to an order"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "Each order is linked to exactly one delivery address chosen at checkout from the customer's saved addresses.",
+    "Payment is processed externally via Stripe; only the Stripe PaymentIntent ID is stored. No raw card data is persisted in the database (PCI-DSS compliance).",
+    "Products belong to a single category; a separate categories table is used instead of a plain varchar column for extensibility.",
+    "Occasion tags (e.g. Birthday, Anniversary) are stored in a dedicated occasions table and linked to products via the product_occasions junction table to support search by occasion.",
+    "Each customer has at most one active cart at a time; the carts table enforces a unique constraint on user_id.",
+    "Cart items store a reference to the product and quantity; the current product price is used at checkout and snapshotted into order_items.unit_price.",
+    "The order_status_history table records every status transition for auditing and customer-facing tracking.",
+    "Push notifications are dispatched via Firebase Cloud Messaging (FCM); the fcm_token column on users stores the device token.",
+    "Delivery driver assignment is included as an optional driver_id FK on orders to support the Delivery Driver user role, but full driver management features are deferred to a future version.",
+    "All prices are stored in a single base currency (USD); multi-currency support is out of scope for v1.",
+    "Stock management is basic; no reservation or locking system is implemented in v1.",
+    "All timestamps are stored in UTC.",
+    "Soft deletion is not implemented in v1; records are hard-deleted if removal is needed.",
+    "The is_active flag on products controls catalog visibility without deleting the record, preserving historical order_items references."
+  ]
+}

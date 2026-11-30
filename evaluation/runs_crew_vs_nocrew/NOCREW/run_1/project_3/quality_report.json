@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Appointment Type (In-Person vs Video Call) not persisted in DB",
+      "message": "The Appointment Confirmation screen lets patients select 'In-Person' or 'Video Call', but the appointments table has no column to store this choice, making the selection non-functional."
+    },
+    {
+      "severity": "Medium",
+      "item": "Doctor rating/review data has no schema support",
+      "message": "The Doctor Search and Doctor Profile screens display star ratings and a patient count (e.g. 'Rating 4.9', 'Patients 1.2K'), but there is no ratings or reviews table in the database schema to source or persist this data."
+    },
+    {
+      "severity": "Medium",
+      "item": "Saved/bookmarked doctors feature has no schema support",
+      "message": "The Doctor Profile screen includes a Bookmark Button and the Patient Profile screen shows a 'Saved Doctors' card, but there is no junction table (e.g. patient_saved_doctors) in the database to persist these favorites."
+    },
+    {
+      "severity": "Medium",
+      "item": "Doctor supports only one specialty; design shows multi-specialty filter chips",
+      "message": "The doctors table uses a single specialty_id FK, but the Doctor Search screen presents multiple specialty filter chips implying a doctor could appear under several specialties; the schema assumption acknowledges this gap but does not resolve it."
+    },
+    {
+      "severity": "Medium",
+      "item": "No Admin-specific login flow or dashboard screen in design",
+      "message": "The requirements define an Admin role with schedule management capabilities (F4), and the Admin Schedule Panel screen exists, but there is no Admin Login or Admin Dashboard screen in the design to route admins into the panel."
+    },
+    {
+      "severity": "Medium",
+      "item": "Notification read/unread state not tracked in schema",
+      "message": "The Notifications screen distinguishes unread notifications with a light blue background and supports 'Mark all read', but the notifications table has no is_read column or read_at timestamp to persist this state."
+    }
+  ],
+  "required_fixes": [
+    "Add an appointment_type column (enum: in_person, video_call) to the appointments table to persist the selection made on the Appointment Confirmation screen.",
+    "Add a doctor_ratings or reviews table (or at minimum an aggregate rating column on doctors) to support the star rating and patient count displayed on Doctor Search and Doctor Profile screens.",
+    "Add a patient_saved_doctors junction table (patient_id FK, doctor_id FK) to support the bookmark/saved doctors feature shown in the Doctor Profile and Patient Profile screens.",
+    "Add an is_read boolean column (default false) and optionally a read_at timestamptz to the notifications table to support the unread state and 'Mark all read' interaction on the Notifications screen."
+  ],
+  "recommendations": [
+    "Consider extending the doctors table to a many-to-many doctor_specialties junction table to support multi-specialty doctors, which would align with the specialty filter chips in the design and the schema's own noted assumption.",
+    "Add an Admin Login screen and Admin Dashboard screen to the design to complete the admin user flow before the Admin Schedule Panel, ensuring all three user roles have a fully specified entry path.",
+    "Consider adding a video_call_link or meeting_url column to the appointments table now, so that Video Call appointment types can surface a join link to both patient and doctor without a future schema migration."
+  ]
+}

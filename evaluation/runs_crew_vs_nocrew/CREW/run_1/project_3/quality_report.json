@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Admin and Receptionist roles have no design screens",
+      "message": "The requirements define 'Admin' and 'Receptionist' as user roles with implied system access, but the design contains zero screens or flows for these roles, making their functionality completely unimplementable from the design artifact."
+    },
+    {
+      "severity": "High",
+      "item": "Password reset flow is unimplemented in design and database",
+      "message": "The Login Screen references a 'Forgot Password' link that opens a password reset flow, but no corresponding screen, flow, or database support (e.g., a password_reset_tokens table) exists in any artifact, so this feature cannot function as specified."
+    },
+    {
+      "severity": "Medium",
+      "item": "Reschedule flow lacks a dedicated screen and schema clarity",
+      "message": "F3 requires rescheduling support and the database has rescheduled_from_id, but the design only opens the Doctor Profile with a pre-selected doctor rather than defining a distinct reschedule screen, and the requirements acceptance criteria do not specify how rescheduled status interacts with the original slot being freed."
+    },
+    {
+      "severity": "Medium",
+      "item": "Notification preference storage is missing from the database schema",
+      "message": "The Booking Confirmation Screen and Patient Profile Screen both expose SMS/Email notification preference toggles, but there is no column or table in the database schema to persist these per-user preferences, so toggled preferences would be lost between sessions."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements schema uses VARCHAR for date_of_birth while database schema uses encrypted VARCHAR with a note; type mismatch between artifacts",
+      "message": "The requirements database schema defines patients.date_of_birth as type DATE, while the delivered database schema stores it as varchar(255) with AES-256 encryption applied at the application layer, creating a type inconsistency that must be explicitly reconciled in requirements to avoid implementation confusion."
+    },
+    {
+      "severity": "Medium",
+      "item": "Doctor Dashboard bottom navigation differs from patient navigation without requirement justification",
+      "message": "The Doctor Dashboard defines a 4-item bottom nav (Home, Schedule, Notifications, Settings) while the Patient Dashboard uses a 5-item nav (Home, Search, Appointments, Bell, User), and the requirements do not specify role-differentiated navigation, creating an undocumented design decision that could cause inconsistency during implementation."
+    }
+  ],
+  "required_fixes": [
+    "Add design screens and user flows for Admin and Receptionist roles covering at minimum the capabilities implied by their inclusion in user_roles (e.g., managing doctors, overseeing appointments).",
+    "Design and implement a complete password reset flow including a screen, email-based token delivery, and a password_reset_tokens table (or equivalent mechanism) in the database schema.",
+    "Add a user_notification_preferences table (or columns on patients/users) to persist per-user SMS and email notification opt-in/opt-out settings captured in the UI toggles.",
+    "Reconcile the patients.date_of_birth type discrepancy by updating the requirements schema to explicitly state varchar(255) with application-layer AES-256 encryption, matching the delivered database schema."
+  ],
+  "recommendations": [
+    "Consider adding a composite unique index on availability_slots(doctor_id, start_time) to enforce at the database level that a doctor cannot have overlapping or duplicate slots, preventing double-booking edge cases not currently guarded by schema constraints.",
+    "Define explicit API rate-limiting and JWT token expiry/refresh strategy in the technical requirements to support the Security and HIPAA compliance NFRs, as these are currently unaddressed at the specification level.",
+    "Add a dedicated Appointment Detail Screen to the design artifact, as multiple screens (My Appointments, Notifications, Doctor Dashboard) reference navigation to it but it is never defined."
+  ]
+}

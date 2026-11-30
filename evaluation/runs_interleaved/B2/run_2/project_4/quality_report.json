@@ -1,0 +1,51 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema - Missing Constraints",
+      "message": "The ratings table lacks a unique constraint on (note_id, user_id) to prevent duplicate ratings, and group_members table lacks unique constraint on (group_id, user_id) to prevent duplicate memberships, both mentioned in assumptions but not implemented in schema."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema - Missing University Field",
+      "message": "The notes table is missing a 'university' field that is referenced in the assumptions and required for filtering notes by university as specified in feature F4."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database Mismatch - Profile Avatar",
+      "message": "The Profile screen design shows user avatar upload functionality, but the users table in the database schema has no avatar_url or profile_picture field to store the image reference."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements-Database Mismatch - Role Field",
+      "message": "The database schema includes a 'role' field in users table with default 'student', but the requirements define user_roles as separate entities (Student, Group Admin, Platform Administrator) without clarifying how Group Admin role is assigned."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design Completeness - Missing Screens",
+      "message": "The design lacks screens for Create Group, Login/Registration, Email Verification, and Settings/Account Management which are core features in requirements F2 and F3."
+    }
+  ],
+  "required_fixes": [
+    "Add unique constraints to ratings table on (note_id, user_id) and to group_members table on (group_id, user_id) to enforce one rating per user per note and one membership per user per group",
+    "Add 'university' varchar(200) field to notes table to support filtering notes by university as required by feature F4",
+    "Add 'avatar_url' or 'profile_picture_url' varchar(500) nullable field to users table to support profile avatar functionality shown in Profile screen design",
+    "Add CHECK constraint on ratings.rating column to enforce values between 1 and 5 at database level for data integrity"
+  ],
+  "recommendations": [
+    "Consider adding a verification_token table or field in users table to track email verification tokens and expiration for the registration flow in feature F3",
+    "Add created_at and updated_at triggers or use database-level automatic timestamp updates to ensure consistency across all tables",
+    "Consider adding indexes on notes.created_at and ratings.created_at for efficient sorting and pagination of recent content"
+  ]
+}

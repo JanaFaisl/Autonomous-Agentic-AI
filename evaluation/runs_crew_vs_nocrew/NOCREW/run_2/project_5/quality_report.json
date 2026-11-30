@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "No Login / Authentication Screen in Design",
+      "message": "The requirements mandate JWT authentication for all API endpoints and define three user roles, but the design contains no Login screen, meaning role-based access control and the authentication flow cannot function as specified."
+    },
+    {
+      "severity": "High",
+      "item": "No Sales / Transaction Entry Flow in Design or Database",
+      "message": "F2 requires stock to decrease automatically on every sale, and the schema assumes a 'sale' movement_type, but neither the design nor the requirements define any sales entry screen or transaction flow, leaving the primary stock-decrement trigger unimplemented."
+    },
+    {
+      "severity": "Medium",
+      "item": "purchase_orders Status Mismatch Between Requirements and Schema",
+      "message": "The requirements acceptance criteria state a new PO is saved with status 'Pending', but the schema defines four statuses (pending, submitted, received, cancelled) with a default of 'pending'; the design's Submit button implies a separate 'submitted' state that is never described in the requirements, creating an inconsistency in the expected workflow."
+    },
+    {
+      "severity": "Medium",
+      "item": "Suppliers Screen Not Reachable from Bottom Navigation",
+      "message": "The design's bottom navigation contains only Home, Scan, Alerts, Reports, and Settings tabs; the Suppliers & Purchase Orders screen is only reachable via Settings or a Dashboard restock prompt, making F5 a buried feature inconsistent with its Medium-priority standing."
+    },
+    {
+      "severity": "Medium",
+      "item": "No Unique Constraint on product_suppliers (product_id, supplier_id) Pair",
+      "message": "The product_suppliers junction table lacks a composite unique index on (product_id, supplier_id), allowing duplicate product-supplier pairs to be inserted, which would corrupt preferred-supplier logic and lead-time data."
+    },
+    {
+      "severity": "Medium",
+      "item": "Inventory Valuation Report Requires Sell Price but Schema Defaults Are Ambiguous",
+      "message": "F4 acceptance criteria specify valuation calculated from cost price per SKU, and the schema stores unit_cost_price on products, but unit_sell_price is also marked NOT NULL with no default, meaning a product cannot be registered without a sell price even though the requirements and New Product Registration form never mention or capture a sell price field."
+    }
+  ],
+  "required_fixes": [
+    "Add a Login screen to the design covering email/password entry, JWT token acquisition, and role-based redirect, so authentication (NFR Security) and role differentiation (Store Owner / Manager / Clerk) are fully supported.",
+    "Define a sales/transaction entry flow in the requirements and design (e.g., a 'Record Sale' screen or POS integration) so that the 'sale' stock_movement type has a concrete trigger and F2's automatic stock decrement on sale is achievable.",
+    "Add a composite UNIQUE constraint on product_suppliers(product_id, supplier_id) to prevent duplicate supplier-product pairs and protect preferred-supplier integrity.",
+    "Either make products.unit_sell_price nullable (or add a default) and add it to the New Product Registration form in the design, or explicitly document it in the requirements, to eliminate the registration blocker for new products."
+  ],
+  "recommendations": [
+    "Expose the Suppliers & Purchase Orders screen directly in the bottom navigation bar (replacing or augmenting Settings) or add a prominent Dashboard shortcut, so F5 is discoverable without training \u2014 aligning with the usability NFR of 3 interactions or fewer.",
+    "Clarify and document the full purchase order status lifecycle (draft \u2192 pending \u2192 submitted \u2192 received / cancelled) in the requirements so the design's Submit button behaviour and the schema's status enum are unambiguously aligned.",
+    "Consider adding a dedicated 'push notification' channel value to the notifications.channel enum and a device_tokens table to support future mobile push alerts, given the React Native mobile-first platform target."
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Missing composite unique constraint on appointments table",
+      "message": "The schema acknowledges in assumptions that a composite unique constraint on (doctor_id, appointment_date, start_time) is required to prevent double-booking, but it is not defined in the table schema, meaning concurrent bookings for the same slot can corrupt data at the database level."
+    },
+    {
+      "severity": "High",
+      "item": "No is_booked or lock mechanism on availability_slots",
+      "message": "The schema relies entirely on the application layer to detect whether a slot is consumed, but without a database-level booked flag or row-level lock strategy defined in the schema, concurrent requests can book the same slot before either transaction commits."
+    },
+    {
+      "severity": "Medium",
+      "item": "Appointment type (In-Person vs Video Call) not stored in the database",
+      "message": "The Appointment Booking screen in the design includes an 'In-Person | Video Call' selector, but the appointments table has no column to persist this choice, making it impossible to retrieve or act on the appointment type after booking."
+    },
+    {
+      "severity": "Medium",
+      "item": "Insurance information captured in design but absent from schema",
+      "message": "The Appointment Booking screen collects an optional Insurance Provider field, but neither the appointments table nor the patients table has a column to store this value."
+    },
+    {
+      "severity": "Medium",
+      "item": "Patient profile_image_url missing from patients table",
+      "message": "The design shows patient avatars in the Doctor Dashboard, My Appointments, and Patient Profile screens, but the patients table has no profile_image_url column, unlike the doctors table which does."
+    },
+    {
+      "severity": "Medium",
+      "item": "Notification channel enum excludes push notifications required by design and profile settings",
+      "message": "The Patient Profile screen includes a 'Push Notifications' toggle and the requirements specify a mobile platform, but the notifications table channel enum only supports 'email' and 'sms', with no push channel modelled."
+    }
+  ],
+  "required_fixes": [
+    "Add a composite UNIQUE constraint on appointments(doctor_id, appointment_date, start_time) at the DDL level to enforce double-booking prevention in the database.",
+    "Add an appointment_type column (enum: in_person, video_call) to the appointments table to persist the booking type selected in the UI.",
+    "Add an insurance_provider column (nullable varchar) to the appointments table to store the optional insurance information collected during booking.",
+    "Add 'push' to the notifications.channel enum and add a profile_image_url column to the patients table to align with design requirements."
+  ],
+  "recommendations": [
+    "Consider adding a patient_notification_preferences table (or JSONB column on patients) to persist per-channel toggle settings shown in the Patient Profile screen, enabling server-side filtering of notification dispatch.",
+    "Add a video_call_link column to the appointments table so that a generated meeting URL can be stored and surfaced on the Booking Success and Appointment Detail screens for video appointments.",
+    "Introduce a doctor_reviews table to back the Patient Reviews section shown on the Doctor Profile screen, including columns for patient_id, doctor_id, rating, comment, and created_at."
+  ]
+}

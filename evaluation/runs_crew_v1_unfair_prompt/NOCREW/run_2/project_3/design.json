@@ -1,0 +1,513 @@
+{
+  "design_overview": "Modern healthcare booking platform with clean medical aesthetic, emphasizing trust and ease of use. Card-based layouts with clear CTAs, minimal cognitive load for quick appointment booking in 3 clicks. HIPAA-compliant UI patterns with secure data handling indicators.",
+  "color_scheme": {
+    "primary": "#0066CC",
+    "secondary": "#00A86B",
+    "accent": "#FF6B35",
+    "background": "#F8F9FA",
+    "surface": "#FFFFFF",
+    "error": "#DC3545",
+    "warning": "#FFC107",
+    "success": "#28A745",
+    "text_primary": "#212529",
+    "text_secondary": "#6C757D",
+    "border": "#DEE2E6"
+  },
+  "typography": {
+    "font_family_primary": "Inter, system-ui, sans-serif",
+    "font_family_secondary": "Roboto, sans-serif",
+    "heading_h1": "32px/40px, 700",
+    "heading_h2": "24px/32px, 600",
+    "heading_h3": "20px/28px, 600",
+    "body_large": "16px/24px, 400",
+    "body_regular": "14px/20px, 400",
+    "body_small": "12px/16px, 400",
+    "button": "14px/20px, 600",
+    "caption": "12px/16px, 400"
+  },
+  "navigation": {
+    "type": "hybrid",
+    "structure": {
+      "desktop": "top_horizontal_navbar",
+      "mobile": "bottom_tab_bar"
+    },
+    "items": [
+      {
+        "label": "Home",
+        "icon": "home",
+        "route": "/dashboard"
+      },
+      {
+        "label": "Find Doctors",
+        "icon": "search",
+        "route": "/doctors"
+      },
+      {
+        "label": "Appointments",
+        "icon": "calendar",
+        "route": "/appointments"
+      },
+      {
+        "label": "Notifications",
+        "icon": "bell",
+        "route": "/notifications"
+      },
+      {
+        "label": "Profile",
+        "icon": "user",
+        "route": "/profile"
+      }
+    ]
+  },
+  "screens": [
+    {
+      "screen_name": "Patient Dashboard",
+      "route": "/dashboard",
+      "user_roles": [
+        "Patient"
+      ],
+      "feature_ids": [
+        "F1",
+        "F4"
+      ],
+      "layout": "single_column_with_sidebar",
+      "key_components": [
+        {
+          "name": "WelcomeHeader",
+          "type": "header",
+          "props": {
+            "displays": "patient_name, last_login"
+          }
+        },
+        {
+          "name": "UpcomingAppointmentsCard",
+          "type": "card_list",
+          "props": {
+            "max_items": 3,
+            "shows": "doctor_name, specialty, appointment_date, appointment_time, status"
+          }
+        },
+        {
+          "name": "QuickActionsPanel",
+          "type": "action_grid",
+          "props": {
+            "actions": [
+              "book_appointment",
+              "view_all_appointments",
+              "update_profile"
+            ]
+          }
+        },
+        {
+          "name": "HealthSummaryWidget",
+          "type": "info_card",
+          "props": {
+            "displays": "recent_visits_count, upcoming_count"
+          }
+        },
+        {
+          "name": "NotificationBadge",
+          "type": "indicator",
+          "props": {
+            "shows": "unread_count",
+            "links_to": "/notifications"
+          }
+        }
+      ]
+    },
+    {
+      "screen_name": "Doctor Search and Booking",
+      "route": "/doctors",
+      "user_roles": [
+        "Patient"
+      ],
+      "feature_ids": [
+        "F2",
+        "F3"
+      ],
+      "layout": "two_column_split",
+      "key_components": [
+        {
+          "name": "SearchFilterPanel",
+          "type": "form",
+          "props": {
+            "fields": [
+              "specialty",
+              "doctor_name",
+              "date_range",
+              "location"
+            ],
+            "filter_type": "real_time"
+          }
+        },
+        {
+          "name": "DoctorResultsGrid",
+          "type": "card_grid",
+          "props": {
+            "displays": "doctor_name, specialty, photo, rating, available_slots_count",
+            "pagination": true
+          }
+        },
+        {
+          "name": "DoctorDetailModal",
+          "type": "modal",
+          "props": {
+            "shows": "full_profile, qualifications, available_time_slots",
+            "action": "book_appointment"
+          }
+        },
+        {
+          "name": "TimeSlotPicker",
+          "type": "calendar_selector",
+          "props": {
+            "range": "next_30_days",
+            "shows_only": "available_slots",
+            "selection": "single"
+          }
+        },
+        {
+          "name": "BookingConfirmationDialog",
+          "type": "modal",
+          "props": {
+            "displays": "appointment_summary, doctor_name, appointment_date, appointment_time",
+            "actions": [
+              "confirm",
+              "cancel"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "screen_name": "Appointment Management",
+      "route": "/appointments",
+      "user_roles": [
+        "Patient",
+        "Doctor"
+      ],
+      "feature_ids": [
+        "F4"
+      ],
+      "layout": "single_column_with_tabs",
+      "key_components": [
+        {
+          "name": "AppointmentTabs",
+          "type": "tab_navigation",
+          "props": {
+            "tabs": [
+              "upcoming",
+              "past",
+              "cancelled"
+            ]
+          }
+        },
+        {
+          "name": "AppointmentListView",
+          "type": "list",
+          "props": {
+            "displays": "doctor_name, patient_name, specialty, appointment_date, appointment_time, status",
+            "sortable": true
+          }
+        },
+        {
+          "name": "AppointmentDetailCard",
+          "type": "expandable_card",
+          "props": {
+            "shows": "full_details, notes, status",
+            "actions": [
+              "reschedule",
+              "cancel",
+              "view_doctor_profile"
+            ]
+          }
+        },
+        {
+          "name": "RescheduleModal",
+          "type": "modal",
+          "props": {
+            "includes": "TimeSlotPicker",
+            "validates": "24_hour_advance_notice"
+          }
+        },
+        {
+          "name": "CancellationDialog",
+          "type": "confirmation_modal",
+          "props": {
+            "requires": "cancellation_reason",
+            "validates": "24_hour_policy",
+            "actions": [
+              "confirm_cancel",
+              "keep_appointment"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "screen_name": "Notifications and Reminders",
+      "route": "/notifications",
+      "user_roles": [
+        "Patient",
+        "Doctor"
+      ],
+      "feature_ids": [
+        "F5"
+      ],
+      "layout": "single_column_with_sidebar",
+      "key_components": [
+        {
+          "name": "NotificationSettingsPanel",
+          "type": "form",
+          "props": {
+            "fields": [
+              "email_enabled",
+              "sms_enabled",
+              "reminder_timing_24h",
+              "reminder_timing_1h",
+              "notification_types"
+            ],
+            "user_role": "patient"
+          }
+        },
+        {
+          "name": "NotificationFeed",
+          "type": "timeline_list",
+          "props": {
+            "displays": "notification_type, message, timestamp, read_status",
+            "filters": [
+              "all",
+              "reminders",
+              "confirmations",
+              "updates"
+            ],
+            "mark_as_read": true
+          }
+        },
+        {
+          "name": "ReminderPreviewCard",
+          "type": "info_card",
+          "props": {
+            "shows": "next_reminder_time, appointment_details, delivery_methods"
+          }
+        },
+        {
+          "name": "AdminReminderConfig",
+          "type": "admin_form",
+          "props": {
+            "user_role": "Administrator",
+            "fields": [
+              "default_reminder_timing",
+              "sms_template",
+              "email_template"
+            ],
+            "validates": "timing_rules"
+          }
+        },
+        {
+          "name": "NotificationHistoryTable",
+          "type": "data_table",
+          "props": {
+            "displays": "sent_date, notification_type, recipient, delivery_status, appointment_id",
+            "exportable": true
+          }
+        }
+      ]
+    }
+  ],
+  "ui_components": [
+    {
+      "name": "Button",
+      "variants": [
+        "primary",
+        "secondary",
+        "outline",
+        "text",
+        "danger"
+      ],
+      "states": [
+        "default",
+        "hover",
+        "active",
+        "disabled",
+        "loading"
+      ]
+    },
+    {
+      "name": "Input",
+      "types": [
+        "text",
+        "email",
+        "password",
+        "tel",
+        "date",
+        "time"
+      ],
+      "features": [
+        "validation",
+        "error_message",
+        "helper_text",
+        "icon_prefix"
+      ]
+    },
+    {
+      "name": "Card",
+      "variants": [
+        "elevated",
+        "outlined",
+        "flat"
+      ],
+      "sections": [
+        "header",
+        "body",
+        "footer",
+        "actions"
+      ]
+    },
+    {
+      "name": "Modal",
+      "sizes": [
+        "small",
+        "medium",
+        "large",
+        "fullscreen"
+      ],
+      "features": [
+        "backdrop_dismiss",
+        "close_button",
+        "header",
+        "footer_actions"
+      ]
+    },
+    {
+      "name": "Alert",
+      "types": [
+        "success",
+        "error",
+        "warning",
+        "info"
+      ],
+      "features": [
+        "dismissible",
+        "icon",
+        "action_button"
+      ]
+    },
+    {
+      "name": "Badge",
+      "variants": [
+        "dot",
+        "count",
+        "status"
+      ],
+      "colors": [
+        "primary",
+        "success",
+        "warning",
+        "error"
+      ]
+    },
+    {
+      "name": "Dropdown",
+      "features": [
+        "searchable",
+        "multi_select",
+        "grouped_options",
+        "async_load"
+      ]
+    },
+    {
+      "name": "DateTimePicker",
+      "modes": [
+        "date",
+        "time",
+        "datetime",
+        "range"
+      ],
+      "features": [
+        "min_max_validation",
+        "disabled_dates",
+        "time_slots"
+      ]
+    },
+    {
+      "name": "Avatar",
+      "sizes": [
+        "xs",
+        "sm",
+        "md",
+        "lg",
+        "xl"
+      ],
+      "features": [
+        "image",
+        "initials",
+        "status_indicator"
+      ]
+    },
+    {
+      "name": "Tabs",
+      "variants": [
+        "underline",
+        "pills",
+        "enclosed"
+      ],
+      "features": [
+        "scrollable",
+        "icon_support",
+        "badge_count"
+      ]
+    },
+    {
+      "name": "Table",
+      "features": [
+        "sortable",
+        "filterable",
+        "pagination",
+        "row_selection",
+        "expandable_rows",
+        "export"
+      ]
+    },
+    {
+      "name": "Toast",
+      "positions": [
+        "top_right",
+        "top_center",
+        "bottom_right"
+      ],
+      "duration": "auto_dismiss_3s",
+      "types": [
+        "success",
+        "error",
+        "info",
+        "warning"
+      ]
+    }
+  ],
+  "responsive_design": {
+    "breakpoints": {
+      "mobile": "320px-767px",
+      "tablet": "768px-1023px",
+      "desktop": "1024px+"
+    },
+    "approach": "mobile_first",
+    "adaptations": "Stack columns on mobile, hide sidebar, bottom nav replaces top nav, touch-friendly 44px tap targets, simplified forms with progressive disclosure"
+  },
+  "accessibility": {
+    "standards": "WCAG_2.1_AA",
+    "features": "Keyboard navigation, ARIA labels, focus indicators, screen reader support, 4.5:1 contrast ratio, skip links, alt text for images, form labels, error announcements, semantic HTML"
+  },
+  "animations": {
+    "transitions": "200ms ease-in-out for state changes, 300ms for modals and drawers",
+    "effects": "Fade in for cards, slide up for modals, skeleton loaders for async content, subtle hover elevations, smooth scroll",
+    "performance": "GPU-accelerated transforms, reduced motion media query support"
+  },
+  "icons": {
+    "library": "Feather Icons",
+    "style": "outline",
+    "size_default": "20px",
+    "usage": "Navigation items, buttons, status indicators, form fields, notifications, actions"
+  },
+  "model_used": "claude-sonnet-4-5 (direct)",
+  "timestamp": "2026-11-22 17:37:16"
+}

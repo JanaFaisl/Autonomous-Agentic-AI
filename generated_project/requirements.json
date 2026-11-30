@@ -1,0 +1,1132 @@
+{
+  "project_name": "Quran Search App",
+  "features": [
+    {
+      "id": "F1",
+      "name": "Advanced Verse Search",
+      "description": "Search Quran verses by keywords, topics, or phrases with accurate results.",
+      "priority": "High",
+      "user_stories": [
+        "As an everyday reader, I can search for verses by keywords so that I can quickly find relevant passages.",
+        "As a student, I can search by topic so that I can study specific themes in the Quran."
+      ],
+      "acceptance_criteria": [
+        "Given a search query, When I enter keywords, Then relevant verses are displayed within 2 seconds.",
+        "Given multiple search results, When I view them, Then they are ranked by relevance with context."
+      ]
+    },
+    {
+      "id": "F2",
+      "name": "Multiple Clear Translations",
+      "description": "Display verses with multiple high-quality translations for better understanding.",
+      "priority": "High",
+      "user_stories": [
+        "As an everyday reader, I can view multiple translations side-by-side so that I can understand verses clearly.",
+        "As a student, I can compare translations so that I can grasp the meaning accurately."
+      ],
+      "acceptance_criteria": [
+        "Given a verse, When I select it, Then at least 3 different translations are displayed clearly.",
+        "Given translation options, When I choose preferred translations, Then my preferences are saved for future sessions."
+      ]
+    },
+    {
+      "id": "F3",
+      "name": "Bookmarking and Notes",
+      "description": "Save favorite verses and add personal notes for future reference.",
+      "priority": "Medium",
+      "user_stories": [
+        "As an everyday reader, I can bookmark verses so that I can easily return to important passages.",
+        "As a student, I can add notes to verses so that I can record my reflections and learnings."
+      ],
+      "acceptance_criteria": [
+        "Given a verse, When I click bookmark, Then it is saved to my personal collection.",
+        "Given a bookmarked verse, When I add a note, Then it is stored and displayed when I view the verse."
+      ]
+    },
+    {
+      "id": "F4",
+      "name": "Audio Recitation",
+      "description": "Listen to professional recitations of Quran verses with translation sync.",
+      "priority": "Medium",
+      "user_stories": [
+        "As an everyday reader, I can listen to verse recitations so that I can learn proper pronunciation.",
+        "As a student, I can follow along with audio so that I can improve my recitation skills."
+      ],
+      "acceptance_criteria": [
+        "Given a verse, When I click play, Then audio recitation starts with highlighting of current verse.",
+        "Given playing audio, When I pause or skip, Then the system responds immediately without lag."
+      ]
+    },
+    {
+      "id": "F5",
+      "name": "Daily Verse Notifications",
+      "description": "Receive daily inspirational verses with translations as notifications.",
+      "priority": "Low",
+      "user_stories": [
+        "As an everyday reader, I can receive daily verses so that I stay connected with Quran teachings.",
+        "As a student, I can set notification times so that I receive verses at convenient moments."
+      ],
+      "acceptance_criteria": [
+        "Given notification settings, When enabled, Then I receive one verse daily at my chosen time.",
+        "Given a notification, When I click it, Then the app opens to the full verse with translations."
+      ]
+    }
+  ],
+  "technical_requirements": {
+    "platform": [
+      "Web",
+      "Mobile"
+    ],
+    "technologies": [
+      "React",
+      "Node.js",
+      "Express",
+      "REST API",
+      "PWA"
+    ],
+    "database": "PostgreSQL"
+  },
+  "user_roles": [
+    "Everyday Reader",
+    "Student",
+    "Guest"
+  ],
+  "database_schema": {
+    "tables": [
+      {
+        "name": "users",
+        "purpose": "Store user accounts for everyday readers and students",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "email",
+            "type": "varchar(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "User email for authentication"
+          },
+          {
+            "name": "password_hash",
+            "type": "varchar(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Hashed password"
+          },
+          {
+            "name": "username",
+            "type": "varchar(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Display name"
+          },
+          {
+            "name": "role",
+            "type": "varchar(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "everyday_reader",
+            "notes": "User role: everyday_reader, student, guest"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Account creation timestamp"
+          },
+          {
+            "name": "last_login",
+            "type": "timestamp",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Last login timestamp"
+          }
+        ],
+        "indexes": [
+          "email",
+          "username"
+        ],
+        "relationships": []
+      },
+      {
+        "name": "surahs",
+        "purpose": "Store Quran chapters (surahs) metadata",
+        "columns": [
+          {
+            "name": "id",
+            "type": "int",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Surah number (1-114)"
+          },
+          {
+            "name": "name_arabic",
+            "type": "varchar(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Arabic name of surah"
+          },
+          {
+            "name": "name_english",
+            "type": "varchar(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "English transliteration"
+          },
+          {
+            "name": "name_translation",
+            "type": "varchar(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "English meaning"
+          },
+          {
+            "name": "revelation_place",
+            "type": "varchar(20)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Meccan or Medinan"
+          },
+          {
+            "name": "total_verses",
+            "type": "int",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Number of verses in surah"
+          }
+        ],
+        "indexes": [
+          "name_english"
+        ],
+        "relationships": []
+      },
+      {
+        "name": "verses",
+        "purpose": "Store individual Quran verses with Arabic text",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "surah_id",
+            "type": "int",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to surahs"
+          },
+          {
+            "name": "verse_number",
+            "type": "int",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Verse number within surah"
+          },
+          {
+            "name": "text_arabic",
+            "type": "text",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Arabic text of verse"
+          },
+          {
+            "name": "text_simple",
+            "type": "text",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Simplified Arabic text without diacritics for search"
+          },
+          {
+            "name": "juz_number",
+            "type": "int",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Juz (part) number"
+          },
+          {
+            "name": "page_number",
+            "type": "int",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Page number in standard Mushaf"
+          }
+        ],
+        "indexes": [
+          "surah_id",
+          "verse_number",
+          "text_simple"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "surahs",
+            "fk": "surah_id",
+            "ref": "id",
+            "notes": "Each verse belongs to one surah"
+          }
+        ]
+      },
+      {
+        "name": "translators",
+        "purpose": "Store information about translation authors",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "name",
+            "type": "varchar(200)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Translator full name"
+          },
+          {
+            "name": "language",
+            "type": "varchar(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Translation language"
+          },
+          {
+            "name": "description",
+            "type": "text",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Brief bio or translation style"
+          },
+          {
+            "name": "is_active",
+            "type": "boolean",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "true",
+            "notes": "Whether translation is available"
+          }
+        ],
+        "indexes": [
+          "language",
+          "name"
+        ],
+        "relationships": []
+      },
+      {
+        "name": "translations",
+        "purpose": "Store verse translations in multiple languages",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "verse_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to verses"
+          },
+          {
+            "name": "translator_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to translators"
+          },
+          {
+            "name": "text",
+            "type": "text",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Translated text"
+          },
+          {
+            "name": "footnotes",
+            "type": "text",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Optional footnotes or explanations"
+          }
+        ],
+        "indexes": [
+          "verse_id",
+          "translator_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "verses",
+            "fk": "verse_id",
+            "ref": "id",
+            "notes": "Each translation belongs to one verse"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "translators",
+            "fk": "translator_id",
+            "ref": "id",
+            "notes": "Each translation has one translator"
+          }
+        ]
+      },
+      {
+        "name": "reciters",
+        "purpose": "Store information about Quran reciters",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "name",
+            "type": "varchar(200)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Reciter full name"
+          },
+          {
+            "name": "style",
+            "type": "varchar(100)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Recitation style (e.g., Hafs, Warsh)"
+          },
+          {
+            "name": "description",
+            "type": "text",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Brief bio"
+          },
+          {
+            "name": "is_active",
+            "type": "boolean",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "true",
+            "notes": "Whether recitation is available"
+          }
+        ],
+        "indexes": [
+          "name"
+        ],
+        "relationships": []
+      },
+      {
+        "name": "audio_recitations",
+        "purpose": "Store audio file references for verse recitations",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "verse_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to verses"
+          },
+          {
+            "name": "reciter_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to reciters"
+          },
+          {
+            "name": "audio_url",
+            "type": "varchar(500)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "URL or path to audio file"
+          },
+          {
+            "name": "duration_seconds",
+            "type": "int",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Audio duration in seconds"
+          },
+          {
+            "name": "file_format",
+            "type": "varchar(10)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "mp3",
+            "notes": "Audio file format"
+          }
+        ],
+        "indexes": [
+          "verse_id",
+          "reciter_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "verses",
+            "fk": "verse_id",
+            "ref": "id",
+            "notes": "Each audio belongs to one verse"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "reciters",
+            "fk": "reciter_id",
+            "ref": "id",
+            "notes": "Each audio has one reciter"
+          }
+        ]
+      },
+      {
+        "name": "bookmarks",
+        "purpose": "Store user bookmarked verses",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to users"
+          },
+          {
+            "name": "verse_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to verses"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "When bookmark was created"
+          },
+          {
+            "name": "folder_name",
+            "type": "varchar(100)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Optional folder/category for organization"
+          }
+        ],
+        "indexes": [
+          "user_id",
+          "verse_id",
+          "created_at"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Each bookmark belongs to one user"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "verses",
+            "fk": "verse_id",
+            "ref": "id",
+            "notes": "Each bookmark references one verse"
+          }
+        ]
+      },
+      {
+        "name": "notes",
+        "purpose": "Store user personal notes on verses",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to users"
+          },
+          {
+            "name": "verse_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to verses"
+          },
+          {
+            "name": "content",
+            "type": "text",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Note text content"
+          },
+          {
+            "name": "created_at",
+            "type": "timestamp",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "When note was created"
+          },
+          {
+            "name": "updated_at",
+            "type": "timestamp",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "When note was last updated"
+          }
+        ],
+        "indexes": [
+          "user_id",
+          "verse_id",
+          "updated_at"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Each note belongs to one user"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "verses",
+            "fk": "verse_id",
+            "ref": "id",
+            "notes": "Each note references one verse"
+          }
+        ]
+      },
+      {
+        "name": "user_preferences",
+        "purpose": "Store user preferences for translations, notifications, and display settings",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Foreign key to users, one-to-one relationship"
+          },
+          {
+            "name": "preferred_translator_ids",
+            "type": "json",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Array of preferred translator UUIDs"
+          },
+          {
+            "name": "preferred_reciter_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to reciters"
+          },
+          {
+            "name": "daily_notification_enabled",
+            "type": "boolean",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "false",
+            "notes": "Whether daily notifications are enabled"
+          },
+          {
+            "name": "notification_time",
+            "type": "varchar(5)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Preferred notification time in HH:MM format"
+          },
+          {
+            "name": "timezone",
+            "type": "varchar(50)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "User timezone for notifications"
+          },
+          {
+            "name": "font_size",
+            "type": "varchar(20)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "medium",
+            "notes": "Display font size preference"
+          },
+          {
+            "name": "theme",
+            "type": "varchar(20)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "light",
+            "notes": "UI theme preference"
+          }
+        ],
+        "indexes": [
+          "user_id"
+        ],
+        "relationships": [
+          {
+            "type": "one-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Each preference set belongs to one user"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "reciters",
+            "fk": "preferred_reciter_id",
+            "ref": "id",
+            "notes": "User's preferred reciter"
+          }
+        ]
+      },
+      {
+        "name": "daily_notifications",
+        "purpose": "Track sent daily verse notifications to users",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to users"
+          },
+          {
+            "name": "verse_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to verses"
+          },
+          {
+            "name": "sent_at",
+            "type": "timestamp",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "When notification was sent"
+          },
+          {
+            "name": "opened",
+            "type": "boolean",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "false",
+            "notes": "Whether user opened the notification"
+          },
+          {
+            "name": "opened_at",
+            "type": "timestamp",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "When notification was opened"
+          }
+        ],
+        "indexes": [
+          "user_id",
+          "sent_at",
+          "verse_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Each notification belongs to one user"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "verses",
+            "fk": "verse_id",
+            "ref": "id",
+            "notes": "Each notification references one verse"
+          }
+        ]
+      },
+      {
+        "name": "topics",
+        "purpose": "Store Quranic topics and themes for categorization",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "name",
+            "type": "varchar(200)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Topic name"
+          },
+          {
+            "name": "description",
+            "type": "text",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Topic description"
+          },
+          {
+            "name": "parent_topic_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to topics for hierarchical structure"
+          }
+        ],
+        "indexes": [
+          "name",
+          "parent_topic_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "topics",
+            "fk": "parent_topic_id",
+            "ref": "id",
+            "notes": "Self-referencing for topic hierarchy"
+          }
+        ]
+      },
+      {
+        "name": "verse_topics",
+        "purpose": "Junction table for many-to-many relationship between verses and topics",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "verse_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to verses"
+          },
+          {
+            "name": "topic_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to topics"
+          },
+          {
+            "name": "relevance_score",
+            "type": "int",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Optional relevance score for ranking"
+          }
+        ],
+        "indexes": [
+          "verse_id",
+          "topic_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "verses",
+            "fk": "verse_id",
+            "ref": "id",
+            "notes": "Links to verses"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "topics",
+            "fk": "topic_id",
+            "ref": "id",
+            "notes": "Links to topics"
+          }
+        ]
+      },
+      {
+        "name": "search_history",
+        "purpose": "Track user search queries for analytics and personalization",
+        "columns": [
+          {
+            "name": "id",
+            "type": "uuid",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "uuid",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to users, nullable for guest searches"
+          },
+          {
+            "name": "query",
+            "type": "varchar(500)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Search query text"
+          },
+          {
+            "name": "search_type",
+            "type": "varchar(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "keyword",
+            "notes": "Type of search: keyword, topic, phrase"
+          },
+          {
+            "name": "results_count",
+            "type": "int",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Number of results returned"
+          },
+          {
+            "name": "searched_at",
+            "type": "timestamp",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "When search was performed"
+          }
+        ],
+        "indexes": [
+          "user_id",
+          "searched_at",
+          "query"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Links to user if logged in"
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "The Quran text data (114 surahs, 6236 verses) will be pre-populated from a trusted source",
+      "Multiple translations (at least 3) will be available in English initially, with potential for other languages",
+      "Audio recitations will be stored externally (CDN or cloud storage) with URLs referenced in the database",
+      "Guest users can search and view verses without authentication, but need accounts for bookmarks, notes, and notifications",
+      "User passwords will be hashed using bcrypt or similar before storage",
+      "The search functionality will use full-text search capabilities of PostgreSQL (tsvector/tsquery) on text_simple and translation text columns",
+      "Topics will be manually curated and tagged to verses by administrators or scholars",
+      "Daily notifications will be processed by a background job that queries user_preferences and sends one verse per user per day",
+      "The system supports hierarchical topics (parent-child relationships) for better organization",
+      "Bookmarks can optionally be organized into folders/categories by users",
+      "Search history is retained for improving search relevance and user experience, with appropriate privacy considerations",
+      "All timestamps use UTC and timezone conversion happens at the application layer",
+      "The schema supports multiple reciters and translations to give users choice",
+      "Verse numbering follows the standard Uthmanic text convention",
+      "The system will implement soft deletes or archiving for user data if needed (not shown in schema but can be added)",
+      "Indexes are created on frequently queried columns to optimize search and retrieval performance"
+    ]
+  },
+  "model_used": "CrewAI",
+  "timestamp": "2026-07-15 15:08:06"
+}

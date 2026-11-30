@@ -76,7 +76,7 @@ def _render_backend_package_json(project_name: str) -> str:
         "private": True,
         "type": "commonjs",
         "engines": {"node": ">=22.5.0"},
-        "scripts": {"start": "node server.js"},
+        "scripts": {"start": "node server.js", "test": "node --test"},
         "dependencies": {
             "express": "^4.19.2",
             "cors": "^2.8.5",
@@ -89,8 +89,15 @@ def _render_db_index_js() -> str:
 const fs = require("fs");
 const { DatabaseSync } = require("node:sqlite");
 
-const DB_PATH = path.join(__dirname, "app.db");
+// DB_PATH is honoured so the database can live somewhere that outlives the
+// process -- a mounted volume in a container, for instance. The default is
+// unchanged, so running this directly behaves exactly as before.
+const DB_PATH = process.env.DB_PATH || path.join(__dirname, "app.db");
 const SCHEMA_PATH = path.join(__dirname, "schema.sql");
+
+// A DB_PATH pointing at a directory that does not exist yet would otherwise
+// fail at open time with a message that does not mention the directory.
+fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
 
 const db = new DatabaseSync(DB_PATH);
 db.exec("PRAGMA foreign_keys = ON");
@@ -128,10 +135,19 @@ router.post("/", (req, res) => {{
   const cols = Object.keys(data);
   if (cols.length === 0) return res.status(400).json({{ error: "No valid fields in body" }});
   const placeholders = cols.map(() => "?").join(", ");
-  const stmt = db.prepare(`INSERT INTO ${{TABLE}} (${{cols.join(", ")}}) VALUES (${{placeholders}})`);
-  const info = stmt.run(...cols.map((c) => data[c]));
-  const created = db.prepare(`SELECT * FROM ${{TABLE}} WHERE ${{PK}} = ?`).get(info.lastInsertRowid);
-  res.status(201).json(created || {{ [PK]: info.lastInsertRowid, ...data }});
+  try {{
+    const stmt = db.prepare(`INSERT INTO ${{TABLE}} (${{cols.join(", ")}}) VALUES (${{placeholders}})`);
+    const info = stmt.run(...cols.map((c) => data[c]));
+    const created = db.prepare(`SELECT * FROM ${{TABLE}} WHERE ${{PK}} = ?`).get(info.lastInsertRowid);
+    res.status(201).json(created || {{ [PK]: info.lastInsertRowid, ...data }});
+  }} catch (err) {{
+    // A duplicate or a bad reference is the caller's mistake, not a server
+    // fault, and letting it escape produced a 500 with an HTML stack trace.
+    const message = String(err && err.message);
+    if (message.includes("UNIQUE")) return res.status(409).json({{ error: "Already exists" }});
+    if (message.includes("FOREIGN KEY")) return res.status(400).json({{ error: "Unknown reference" }});
+    throw err;
+  }}
 }});""".format(table_name=table_name)
         requires = 'const db = require("../db");'
     else:
@@ -139,14 +155,28 @@ router.post("/", (req, res) => {{
         post_body = """// POST /api/{table_name} - create
 router.post("/", (req, res) => {{
   const data = pick(req.body || {{}});
+  // Same guard as the auto-increment branch, which had it and this did not:
+  // without it a body with no recognised field inserts the primary key alone
+  // and fails on the first NOT NULL column, answering 500 where it should
+  // answer 400.
+  if (Object.keys(data).length === 0) return res.status(400).json({{ error: "No valid fields in body" }});
   const id = (req.body && req.body[PK]) || randomUUID();
   const cols = [PK, ...Object.keys(data)];
   const values = [id, ...Object.keys(data).map((c) => data[c])];
   const placeholders = cols.map(() => "?").join(", ");
-  const stmt = db.prepare(`INSERT INTO ${{TABLE}} (${{cols.join(", ")}}) VALUES (${{placeholders}})`);
-  stmt.run(...values);
-  const created = db.prepare(`SELECT * FROM ${{TABLE}} WHERE ${{PK}} = ?`).get(id);
-  res.status(201).json(created || {{ [PK]: id, ...data }});
+  try {{
+    const stmt = db.prepare(`INSERT INTO ${{TABLE}} (${{cols.join(", ")}}) VALUES (${{placeholders}})`);
+    stmt.run(...values);
+    const created = db.prepare(`SELECT * FROM ${{TABLE}} WHERE ${{PK}} = ?`).get(id);
+    res.status(201).json(created || {{ [PK]: id, ...data }});
+  }} catch (err) {{
+    // A duplicate or a bad reference is the caller's mistake, not a server
+    // fault, and letting it escape produced a 500 with an HTML stack trace.
+    const message = String(err && err.message);
+    if (message.includes("UNIQUE")) return res.status(409).json({{ error: "Already exists" }});
+    if (message.includes("FOREIGN KEY")) return res.status(400).json({{ error: "Unknown reference" }});
+    throw err;
+  }}
 }});""".format(table_name=table_name)
         requires = 'const { randomUUID } = require("crypto");\nconst db = require("../db");'
 
@@ -231,7 +261,15 @@ app.get("/api/health", (req, res) => res.json({{ status: "ok", project: {json.du
 {mounts_js}
 
 const PORT = process.env.PORT || 4000;
-app.listen(PORT, "127.0.0.1", () => console.log({json.dumps(project_name)} + " backend listening on http://localhost:" + PORT));
+
+// Exported so a test can mount the app on an ephemeral port instead of
+// spawning a process and guessing when it is ready. `require.main === module`
+// keeps `node server.js` behaving exactly as before: it still listens.
+module.exports = app;
+
+if (require.main === module) {{
+  app.listen(PORT, "127.0.0.1", () => console.log({json.dumps(project_name)} + " backend listening on http://localhost:" + PORT));
+}}
 """
 
 
@@ -854,6 +892,16 @@ def build_scaffold_files(
         files["backend/server.js"] = _render_server_js(project_name, tables)
         for table in tables:
             files[f"backend/routes/{_slug(table.get('name'))}.js"] = _render_route_js(table)
+
+        # Real assertions against the API just generated, not todos. The
+        # implementation stage's claim is that code can be checked rather than
+        # judged; without these the third clause of that claim ("passes its
+        # tests") was satisfied by a file of `test.todo()` lines that passed
+        # unconditionally.
+        from utils.acceptance_tests import render_acceptance_tests
+        _tests = render_acceptance_tests(requirements, database_schema)
+        if _tests:
+            files["backend/test/acceptance.test.js"] = _tests
 
     if has_frontend:
         files["frontend/package.json"] = _render_frontend_package_json(project_name)

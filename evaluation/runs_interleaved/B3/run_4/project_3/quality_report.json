@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": false,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Design",
+      "message": "Design only includes patient-facing screens but requirements specify 4 user roles (Patient, Doctor, Administrator, Receptionist); doctor availability management (F3) cannot be implemented without doctor interface screens to set availability and block time slots."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database",
+      "message": "The doctor_availability table uses day_of_week with timestamp fields for start_time and end_time which is inconsistent for recurring weekly schedules, as timestamps include date components that conflict with weekly recurrence pattern."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design",
+      "message": "No receptionist workflow screens are defined despite Receptionist being a specified user role, preventing receptionists from managing appointments on behalf of patients."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database",
+      "message": "Notification scheduling mechanism is unclear; the schema shows scheduled_at field but doesn't define how 24-hour and 2-hour reminder times are automatically calculated and triggered from appointment data."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database",
+      "message": "Rescheduled appointments create new records and cancel old ones per assumptions, but no linking field exists to connect related appointments, making appointment history tracking difficult."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design",
+      "message": "Administrator role is defined in requirements but no admin screens exist for user management, system configuration, or reporting functionality."
+    }
+  ],
+  "required_fixes": [
+    "Add doctor interface screens for availability management including setting working hours, blocking time slots, and viewing appointment schedule",
+    "Revise doctor_availability schema to use time-only fields (e.g., time type) for start_time and end_time instead of timestamps for recurring weekly schedules",
+    "Add receptionist workflow screens for booking and managing appointments on behalf of patients",
+    "Add parent_appointment_id field to appointments table to link rescheduled appointments to original bookings"
+  ],
+  "recommendations": [
+    "Consider adding administrator dashboard screens for user management, system monitoring, and compliance reporting to support the Administrator role",
+    "Document the notification scheduling logic in technical specifications to clarify how reminder times are calculated and triggered automatically",
+    "Add indexes on appointments table for cancelled_by and parent_appointment_id (if added) to optimize query performance for appointment history"
+  ]
+}

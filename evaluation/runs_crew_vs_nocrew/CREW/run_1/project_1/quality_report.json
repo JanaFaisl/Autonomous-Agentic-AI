@@ -1,0 +1,55 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Order status values inconsistent across artifacts",
+      "message": "The Requirements schema defines order statuses as 'pending, confirmed, out_for_delivery, delivered, cancelled' but the Database schema defines 'pending, confirmed, preparing, out_for_delivery, delivered, cancelled', adding 'preparing' \u2014 this mismatch means the Admin Dashboard status update feature (F5) and Order Tracking feature (F3) will behave differently depending on which artifact is implemented."
+    },
+    {
+      "severity": "Medium",
+      "item": "Cart FAB icon mismatch in Design",
+      "message": "The Cart FAB component on the Home/Catalog screen specifies icon 'bookmark' in its definition, but the icon set legend and the component's stated purpose describe it as a cart icon \u2014 this will cause the wrong icon to be rendered, confusing users trying to access their cart."
+    },
+    {
+      "severity": "Medium",
+      "item": "Delivery Info Badge icon mismatch in Design",
+      "message": "The Delivery Info Badge on the Product Detail screen specifies icon 'share' in its definition, but its styling description references a 'truck icon', creating an inconsistency that will result in the wrong icon being displayed for delivery information."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements schema missing 'preparing' status and cart/occasion tables",
+      "message": "The Requirements database_schema does not include the 'categories', 'occasions', 'product_occasions', 'carts', 'cart_items', 'order_status_history', or 'notifications' tables that are present in the Database schema, meaning the Requirements artifact is out of sync with the actual implemented schema and could mislead stakeholders reviewing only the Requirements document."
+    },
+    {
+      "severity": "Medium",
+      "item": "No login/registration screen defined in Design",
+      "message": "Feature F4 (User Account Management) requires account registration and login, but the Design artifact defines no Login or Registration screen, leaving the authentication entry point unspecified and potentially blocking implementation of the full user flow."
+    },
+    {
+      "severity": "Medium",
+      "item": "Order Tracking design references map but no mapping service is specified in technical requirements",
+      "message": "The Order Tracking screen includes a 'Delivery Map Placeholder' component with a driver pin and delivery address pin, but the technical requirements list no mapping or geolocation service (e.g. Google Maps, Mapbox), leaving this UI element without a defined data source or integration."
+    }
+  ],
+  "required_fixes": [
+    "Align order status enum values across all artifacts: decide whether 'preparing' is a valid status and update both the Requirements schema and the Database schema (orders.status and order_status_history.status) to use the same canonical list.",
+    "Correct the Cart FAB icon in the Design from 'bookmark' to 'cart' (or the appropriate cart icon from the defined icon set) to match its stated purpose.",
+    "Add Login and Registration screens to the Design artifact to cover the authentication flow required by Feature F4.",
+    "Add a mapping/geolocation service (e.g. Google Maps SDK or Mapbox) to the technical requirements to support the Delivery Map component on the Order Tracking screen."
+  ],
+  "recommendations": [
+    "Consider adding a unique composite index on product_occasions(product_id, occasion_id) to enforce data integrity and prevent duplicate occasion tags on the same product.",
+    "Document the WebSocket or polling mechanism for real-time order status updates on the Order Tracking screen, as the Design references real-time updates but the technical requirements only list REST API and Firebase Cloud Messaging without specifying how the UI receives live status changes."
+  ]
+}

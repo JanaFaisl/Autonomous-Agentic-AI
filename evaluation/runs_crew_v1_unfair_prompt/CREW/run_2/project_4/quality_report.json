@@ -1,0 +1,51 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The reviews table lacks a unique constraint on (note_id, user_id) to enforce the requirement that users can only review notes they have downloaded once, and there is no mechanism to verify download before review."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The group_members table lacks a unique constraint on (group_id, user_id) to prevent duplicate memberships, which is critical for the Study Group Formation feature (F2)."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database Mismatch",
+      "message": "The Upload Note screen allows file upload but the database schema does not include fields for file size or upload status, which are needed to enforce the 50MB limit and track upload progress."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements-Database Mismatch",
+      "message": "The requirement states users can only review notes they have downloaded, but the database schema has no download tracking table to verify this constraint before allowing a review."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Requirements Mismatch",
+      "message": "The Note Detail screen shows a download button but does not indicate how the 3-second download performance requirement (F1 acceptance criteria) is enforced or measured in the design."
+    }
+  ],
+  "required_fixes": [
+    "Add a unique constraint on (note_id, user_id) in the reviews table and create a downloads tracking table to enforce the rule that users can only review notes they have downloaded.",
+    "Add a unique constraint on (group_id, user_id) in the group_members table to prevent duplicate memberships.",
+    "Include file_size column in the notes table and add validation logic in the Upload Note screen to enforce the 50MB file size limit.",
+    "Add a downloads tracking table (e.g., note_downloads with note_id, user_id, downloaded_at) to verify download before allowing reviews and to support download count accuracy."
+  ],
+  "recommendations": [
+    "Consider adding an updated_at timestamp column to key tables (users, notes, study_groups) to track modifications for audit and synchronization purposes.",
+    "Add a status or moderation field to the discussion_posts table to support content moderation by Moderators and Administrators as defined in user roles.",
+    "Include a last_login timestamp in the users table to support user activity tracking and improve security monitoring."
+  ]
+}

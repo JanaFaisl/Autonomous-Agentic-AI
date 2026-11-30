@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The reviews table lacks a unique constraint on (user_id, note_id) to prevent duplicate reviews, which is mentioned in assumptions but not enforced in the schema definition."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The group_members table lacks a unique constraint on (user_id, group_id) to prevent duplicate memberships, which is mentioned in assumptions but not enforced in the schema definition."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The subject_subscriptions table lacks a unique constraint on (user_id, subject) to prevent duplicate subscriptions, which is mentioned in assumptions but not enforced in the schema definition."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database Schema",
+      "message": "The notes table includes file_size column which is not mentioned in requirements or design artifacts, creating potential inconsistency in implementation."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database Schema",
+      "message": "The notifications table includes related_entity_type and related_entity_id columns for polymorphic relationships, but these are not indexed and may cause performance issues when navigating to related entities."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements vs Database",
+      "message": "Feature F4 acceptance criteria states users can only review downloaded notes, but the database schema does not enforce this constraint through foreign keys or check constraints."
+    }
+  ],
+  "required_fixes": [
+    "Add unique constraint on (user_id, note_id) in reviews table to prevent duplicate reviews",
+    "Add unique constraint on (user_id, group_id) in group_members table to prevent duplicate memberships",
+    "Add unique constraint on (user_id, subject) in subject_subscriptions table to prevent duplicate subscriptions",
+    "Add composite index on (related_entity_type, related_entity_id) in notifications table for efficient entity lookups"
+  ],
+  "recommendations": [
+    "Consider adding a check constraint on reviews.rating to enforce the 1-5 range at database level for data integrity",
+    "Consider adding an index on notes.file_type to support filtering by file format in search functionality",
+    "Consider documenting the file_size column purpose in requirements or removing it if not needed for core features"
+  ]
+}

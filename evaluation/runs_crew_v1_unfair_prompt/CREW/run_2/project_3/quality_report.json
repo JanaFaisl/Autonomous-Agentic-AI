@@ -1,0 +1,46 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Doctor Availability Management",
+      "message": "Feature F4 requires doctors to block specific time slots for emergencies, but the database availability table only supports recurring weekly schedules with day_of_week and does not have a mechanism to block individual date-specific slots."
+    },
+    {
+      "severity": "Medium",
+      "item": "Appointment Rescheduling",
+      "message": "Feature F3 acceptance criteria states patients can reschedule appointments, but the Design shows only a 'Reschedule' button without defining the reschedule flow or screen, and the database schema does not track rescheduling history or constraints."
+    },
+    {
+      "severity": "Medium",
+      "item": "User Role Coverage",
+      "message": "Requirements define four user roles (Patient, Doctor, Administrator, Receptionist), but the Design only provides screens for Patient and Doctor workflows, leaving Administrator and Receptionist roles without UI support."
+    },
+    {
+      "severity": "Medium",
+      "item": "Notification Delivery Tracking",
+      "message": "Feature F5 requires both email and SMS reminders 24 hours before appointments, but the notifications table does not distinguish between reminder types or track delivery attempts, making it difficult to ensure dual-channel delivery as specified."
+    }
+  ],
+  "required_fixes": [
+    "Add a date-specific availability blocking mechanism to the database (e.g., a blocked_slots table with doctor_id, block_date, start_time, end_time) to support Feature F4's requirement for doctors to block individual time slots.",
+    "Define a reschedule appointment screen in the Design and add rescheduling metadata to the appointments table (e.g., rescheduled_from_id, reschedule_count) to fully support Feature F3.",
+    "Extend the Design to include Administrator and Receptionist dashboard screens or document that these roles will be addressed in a future phase.",
+    "Enhance the notifications table schema to include a reminder_type field (e.g., 24h_reminder, confirmation, cancellation) and delivery_channel field to track email vs SMS separately for Feature F5 compliance."
+  ],
+  "recommendations": [
+    "Consider adding a constraint or validation rule in the appointments table to enforce the assumption that patients can only book one appointment per doctor per day, either via a unique index or application-level logic.",
+    "Add a rating or feedback mechanism to the database schema (e.g., a reviews table) to support the doctor rating displayed in the Design's Doctor Search and Profile screens.",
+    "Document the timezone handling strategy more explicitly in the database assumptions, and consider adding a timezone field to the users or appointments table for future multi-timezone support."
+  ]
+}

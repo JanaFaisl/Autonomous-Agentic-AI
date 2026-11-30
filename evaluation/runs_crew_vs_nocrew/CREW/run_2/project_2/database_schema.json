@@ -1,0 +1,170 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores registered user accounts and authentication credentials.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "User login email, must be unique"
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "bcrypt hashed password with minimum cost factor of 10"
+        },
+        {
+          "name": "role",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "registered_user",
+          "notes": "User role: registered_user or admin"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Account creation timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Last update timestamp, should be updated on every modification"
+        }
+      ],
+      "indexes": [
+        "email"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "tasks",
+          "fk": null,
+          "ref": null,
+          "notes": "A user can have many tasks"
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "purpose": "Stores individual tasks belonging to users, including title, optional description, and completion status.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Foreign key referencing users.id; enforces task ownership"
+        },
+        {
+          "name": "title",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Task title, required field"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional task description for additional context"
+        },
+        {
+          "name": "is_completed",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "Completion status flag; false = incomplete, true = complete"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Task creation timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Last update timestamp, updated on every modification including completion toggle"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "is_completed"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each task belongs to exactly one user; cascade delete when user is removed"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "Each task belongs to exactly one user; cross-user data access is prevented at the API level using JWT authentication.",
+    "Deleted tasks are hard-deleted (permanently removed) from the database; no soft-delete or audit trail is maintained.",
+    "UUIDs are used as primary keys for all tables for security and scalability.",
+    "Guest users do not persist tasks; JWT authentication is required to create, view, complete, or delete tasks.",
+    "The role column in users supports 'registered_user' and 'admin' values to accommodate the defined user roles.",
+    "Passwords are stored as bcrypt hashes with a minimum cost factor of 10; plain-text passwords are never stored.",
+    "The updated_at column is updated automatically via application logic or a database trigger on every row modification.",
+    "Filtering tasks by completion status (is_completed) is supported via an index on tasks.is_completed for performance.",
+    "No soft-delete mechanism is implemented; the confirmation dialog before deletion is handled at the application/UI layer.",
+    "Admin role is stored in the users table but admin-specific tables or permissions tables are not required for this minimal schema."
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Missing unique constraint on note_ratings(note_id, user_id)",
+      "message": "The schema assumptions state a unique constraint on (note_id, user_id) in note_ratings is required to enforce one rating per user per note, but no such constraint is declared in the table definition, meaning duplicate ratings can be inserted and corrupt the average_rating computation."
+    },
+    {
+      "severity": "High",
+      "item": "Missing unique constraints on note_bookmarks and study_group_members",
+      "message": "The assumptions declare unique constraints on (user_id, note_id) in note_bookmarks and (study_group_id, user_id) in study_group_members to prevent duplicates, but neither constraint appears in the table column or index definitions, leaving both tables without enforcement."
+    },
+    {
+      "severity": "High",
+      "item": "No password reset flow modeled or designed",
+      "message": "The Login screen includes a 'Forgot Password' link that opens a password reset flow, and F3 requires secure login, but neither the design nor the database schema models the password reset screens or token storage, making the feature non-functional as specified."
+    },
+    {
+      "severity": "Medium",
+      "item": "No private group invite mechanism in design or schema",
+      "message": "The Create Study Group screen includes a Privacy Toggle for private groups, and study_groups.is_public supports the concept, but there is no invite table, invite link flow, or design screen to allow users to join a private group, leaving private groups inaccessible after creation."
+    },
+    {
+      "severity": "Medium",
+      "item": "notes table missing a rating_count column",
+      "message": "The Note Detail design displays a total ratings count alongside the average, and the Star Rating Widget spec shows 'total ratings count in gray', but the notes table only stores average_rating with no rating_count denormalized column, requiring an expensive COUNT query on note_ratings on every read."
+    },
+    {
+      "severity": "Medium",
+      "item": "University Administrator role has no dedicated design screens or schema support",
+      "message": "The requirements list 'University Administrator' as a distinct user role, but the design contains no screens for university admin actions and the schema has no tables or columns to support university-scoped administrative operations beyond the basic university_id FK."
+    }
+  ],
+  "required_fixes": [
+    "Add explicit UNIQUE constraints on note_ratings(note_id, user_id), note_bookmarks(user_id, note_id), and study_group_members(study_group_id, user_id) in the schema DDL.",
+    "Design and model a password reset flow: add a password_reset_token and password_reset_expires_at to the users table (or a dedicated table) and add the corresponding Reset Password screen to the design.",
+    "Define a group invite mechanism for private groups: add a group_invites table (token, group_id, invitee_email, status) and a corresponding design screen or modal for invite management.",
+    "Add a rating_count integer column (default 0) to the notes table to support efficient display of total ratings count without runtime aggregation."
+  ],
+  "recommendations": [
+    "Add a composite index on note_ratings(note_id, user_id) in addition to the unique constraint to accelerate rating lookups and average recalculation queries at scale.",
+    "Consider adding a notifications table or at least documenting the notification delivery model (e.g., push via Redis pub/sub), since the Home Dashboard design shows a bell icon with a badge but no notification persistence is modeled in the schema.",
+    "Define the University Administrator role's capabilities explicitly in the requirements and add at least a placeholder admin screen in the design to avoid scope ambiguity during implementation."
+  ]
+}

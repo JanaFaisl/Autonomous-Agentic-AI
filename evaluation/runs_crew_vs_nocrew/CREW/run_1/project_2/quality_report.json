@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Guest Role \u2014 No Design or DB Support",
+      "message": "The requirements define a 'Guest' user role, but neither the design (no guest flow or screen) nor the database schema (no guest session or anonymous task storage) provides any support for it, making the role non-functional as specified."
+    },
+    {
+      "severity": "High",
+      "item": "Administrator Role \u2014 No Design or DB Support",
+      "message": "The requirements define an 'Administrator' user role, but there is no admin screen in the design, no role column in the users table, and no admin-specific feature or acceptance criterion, leaving the role completely unimplemented."
+    },
+    {
+      "severity": "Medium",
+      "item": "Task Edit Feature \u2014 Missing from Requirements",
+      "message": "The Task Detail Screen in the design includes inline editing of title and description with an edit icon and edit mode, but no corresponding feature (e.g., F6 Task Editing) exists in the requirements, creating an unspecified capability with no acceptance criteria."
+    },
+    {
+      "severity": "Medium",
+      "item": "users Relationship \u2014 Missing FK Definition",
+      "message": "The users table relationship entry has fk and ref set to null, meaning the one-to-many relationship to tasks lacks a formal foreign key declaration on the parent side, which is inconsistent with the tasks table's well-defined many-to-one back-reference."
+    },
+    {
+      "severity": "Medium",
+      "item": "Security NFR \u2014 Public Endpoints Not Addressed",
+      "message": "The security non-functional requirement states all API endpoints must require JWT authentication, but the registration and login endpoints must necessarily be public, creating a direct contradiction that is not acknowledged or scoped out anywhere in the requirements."
+    },
+    {
+      "severity": "Medium",
+      "item": "updated_at Trigger \u2014 Not Enforced in Schema",
+      "message": "The database assumptions state updated_at must be updated via application logic or a database trigger on every modification, but no trigger definition or enforcement mechanism is specified in the schema, risking stale timestamps if application logic is missed."
+    }
+  ],
+  "required_fixes": [
+    "Either define Guest and Administrator roles with explicit features, acceptance criteria, and supporting design screens/DB columns, or remove them from the user_roles list in the requirements.",
+    "Add a Task Editing feature (e.g., F6) to the requirements with user stories and acceptance criteria to formally cover the inline edit functionality present in the Task Detail Screen design.",
+    "Amend the Security NFR to explicitly exempt authentication endpoints (POST /register, POST /login) from the JWT requirement, resolving the contradiction.",
+    "Add a database trigger definition (or explicit application-layer contract) for auto-updating updated_at on both the users and tasks tables to enforce the stated assumption."
+  ],
+  "recommendations": [
+    "Consider adding a composite index on (user_id, is_completed) to the tasks table to optimize the filtered task list query that is central to the F4 Task List View feature.",
+    "Introduce a password minimum-length or complexity validation rule in the Register Screen design and the F5 acceptance criteria to align the front-end with the bcrypt cost-factor security requirement.",
+    "Document the character limit of 500 for task descriptions (visible in the Create Task Screen's character counter) as a formal acceptance criterion under F1 to ensure back-end validation is consistently implemented."
+  ]
+}

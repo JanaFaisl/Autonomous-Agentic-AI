@@ -4,10 +4,11 @@ from typing import Dict, Any, Optional
 import requests as _requests
 
 from core.constants import (
-    DEFAULT_MODEL, model_for, MAX_ITERATIONS, MAX_EXECUTION_TIME,
+    DEFAULT_MODEL, model_for, MAX_ITERATIONS, MAX_EXECUTION_TIME, direct_call_kwargs, DIRECT_TIMEOUT_S,
     ERROR_NO_API_KEY, ERROR_PARSE_JSON, SOLUTION_ADD_API_KEY, SOLUTION_RETRY,
 )
 from core.models import PYDANTIC_AVAILABLE, SupportGovernanceOutputModel
+from core.direct_mode import extract as _tool_reply, payload_extras
 from core.llm import CREWAI_AVAILABLE, Agent, Task, Crew, Process, get_llm
 from core.utils import parse_json_from_text, extract_crewai_output, create_error_response
 from core.prompts import build_support_prompt
@@ -22,14 +23,21 @@ class SupportManagerAgent:
         self.crew = None
         self.task = None
 
+        # Role framing is built above the CrewAI guard so the direct path can
+        # send the same text in the API's `system` field (condition NOCREW). One
+        # source for both paths, so they cannot drift apart.
+        self.role_spec = {
+            "role": "Support Manager Agent",
+            "goal": "Produce support governance artifacts from project state.",
+            "backstory": "You manage baselines, app documentation, and glossary for software projects.",
+        }
+
         if not CREWAI_AVAILABLE:
             return
 
         llm = get_llm("support")
         agent_kwargs = {
-            "role": "Support Manager Agent",
-            "goal": "Produce support governance artifacts from project state.",
-            "backstory": "You manage baselines, app documentation, and glossary for software projects.",
+            **self.role_spec,
             "verbose": False,
             "allow_delegation": False,
             "max_iter": MAX_ITERATIONS,
@@ -75,14 +83,21 @@ class SupportManagerAgent:
                 },
                 json={
                     "model": model_for("support"),
-                    "max_tokens": 4096,
+                    **direct_call_kwargs("support"),
+                    # NOCREW: role framing and/or a forced schema tool.
+                    # Empty dict in every other condition.
+                    **payload_extras(self.role_spec, SupportGovernanceOutputModel, "emit_support_package"),
                     "messages": [{"role": "user", "content": prompt}],
                 },
-                timeout=90,
+                timeout=DIRECT_TIMEOUT_S,
             )
             if resp.status_code != 200:
                 return create_error_response(f"API error {resp.status_code}", SOLUTION_RETRY)
             data = resp.json()
+            # NOCREW forces a tool call, so the artifact arrives structured.
+            structured = _tool_reply(data)
+            if structured is not None:
+                return structured
             text = "\n".join(
                 b.get("text", "") for b in (data.get("content") or [])
                 if isinstance(b, dict) and b.get("type") == "text"

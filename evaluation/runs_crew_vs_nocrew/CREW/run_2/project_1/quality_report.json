@@ -1,0 +1,50 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Delivery Driver role has no dedicated screens or flows in Design",
+      "message": "The requirements and database both define a 'Delivery Driver' user role that updates order status (F3 acceptance criteria: 'When the delivery driver updates progress'), but the design contains no driver-facing screen (e.g., driver app or driver order list), making the core real-time tracking feature undeliverable as specified."
+    },
+    {
+      "severity": "High",
+      "item": "Order Confirmation screen missing from Design",
+      "message": "F2 acceptance criteria require that 'an order confirmation is shown and emailed to me' after checkout, and the Cart & Checkout screen user_flow references navigation to 'Order Confirmation', but no Order Confirmation screen is defined in the design, leaving a critical post-payment step unspecified."
+    },
+    {
+      "severity": "Medium",
+      "item": "Login / Registration screens absent from Design",
+      "message": "F4 requires account creation and login with email verification, and the database schema includes is_verified and password_hash columns, but no Login or Registration screen is defined in the design, creating a gap between requirements and the designed user flow."
+    },
+    {
+      "severity": "Medium",
+      "item": "Delivery fee has no database representation",
+      "message": "The Cart & Checkout screen's Order Summary Card explicitly shows a 'delivery fee' line item, but neither the orders table nor any other table in the database schema stores a delivery fee value, making accurate order total reconciliation and display impossible."
+    },
+    {
+      "severity": "Medium",
+      "item": "Address snapshot not taken at order time \u2014 risk of delivery address mutation",
+      "message": "The database schema assumption states addresses are referenced by FK and not duplicated per order; if a user edits or deletes a saved address after placing an order, the historical delivery address for that order is lost or corrupted, which conflicts with the order history and audit requirements implied by F4 and order_status_history."
+    }
+  ],
+  "required_fixes": [
+    "Add a Driver-facing screen (or section) to the design that allows delivery drivers to view assigned orders and update order status, satisfying F3's acceptance criterion that push notifications fire within 30 seconds of driver progress updates.",
+    "Define an Order Confirmation screen in the design that displays order summary, confirmation number, and confirms the email notification sent to the customer, closing the checkout flow gap referenced in the Cart & Checkout user_flow.",
+    "Add Login and Registration screens to the design covering email/password entry, validation errors, and the email verification step required by F4.",
+    "Add a delivery_fee column (numeric(10,2)) to the orders table and ensure it is populated at checkout so the displayed delivery fee in the Order Summary Card is persisted and auditable."
+  ],
+  "recommendations": [
+    "Consider storing a snapshot of the delivery address fields (street, city, state, zip, country) directly on the orders table or in a separate order_address snapshot table to preserve historical delivery accuracy even if the user later edits or removes the saved address.",
+    "Add a unique composite constraint on product_occasions(product_id, occasion_id) to prevent duplicate occasion tags on the same product, and consider adding a CHECK constraint on orders.status and order_status_history.status to enforce the defined status enum values at the database level."
+  ]
+}

@@ -1,0 +1,262 @@
+{
+  "project_name": "Simple Task Manager App",
+  "features": [
+    {
+      "id": "F1",
+      "name": "Create Task",
+      "description": "Users can create new tasks with a title and optional description.",
+      "priority": "High",
+      "user_stories": [
+        "As a user, I can create a new task so that I can track things I need to do.",
+        "As a user, I can add a description to a task so that I have more context about what needs to be done."
+      ],
+      "acceptance_criteria": [
+        "Given I am on the task list, When I submit a new task title, Then the task appears in my task list.",
+        "Given I am creating a task, When I add an optional description and save, Then the description is stored and displayed."
+      ]
+    },
+    {
+      "id": "F2",
+      "name": "Complete Task",
+      "description": "Users can mark tasks as complete to track their progress.",
+      "priority": "High",
+      "user_stories": [
+        "As a user, I can mark a task as complete so that I know which tasks I have finished.",
+        "As a user, I can see completed tasks visually distinguished so that I can focus on remaining work."
+      ],
+      "acceptance_criteria": [
+        "Given a task exists, When I mark it as complete, Then it is visually marked as done in the task list.",
+        "Given a completed task, When I view the task list, Then completed tasks are shown with a strikethrough or distinct style."
+      ]
+    },
+    {
+      "id": "F3",
+      "name": "Delete Task",
+      "description": "Users can delete tasks they no longer need from their task list.",
+      "priority": "High",
+      "user_stories": [
+        "As a user, I can delete a task so that I can remove tasks that are no longer relevant.",
+        "As a user, I can confirm before deleting a task so that I do not accidentally remove important tasks."
+      ],
+      "acceptance_criteria": [
+        "Given a task exists, When I click delete and confirm, Then the task is permanently removed from the list.",
+        "Given I click delete on a task, When a confirmation prompt appears and I cancel, Then the task remains in the list."
+      ]
+    },
+    {
+      "id": "F4",
+      "name": "View Task List",
+      "description": "Users can view all their tasks in a single organized list.",
+      "priority": "High",
+      "user_stories": [
+        "As a user, I can view all my tasks in one place so that I have a clear overview of my workload.",
+        "As a user, I can see the status of each task so that I know what is pending and what is done."
+      ],
+      "acceptance_criteria": [
+        "Given I open the app, When the task list loads, Then all my tasks are displayed with their titles and statuses.",
+        "Given tasks exist with different statuses, When I view the list, Then each task clearly shows whether it is complete or pending."
+      ]
+    },
+    {
+      "id": "F5",
+      "name": "User Authentication",
+      "description": "Users can register and log in to access their personal task list securely.",
+      "priority": "Medium",
+      "user_stories": [
+        "As a user, I can register an account so that my tasks are saved and private to me.",
+        "As a user, I can log in to my account so that I can access my tasks from any device."
+      ],
+      "acceptance_criteria": [
+        "Given I provide a valid email and password, When I register, Then my account is created and I am logged in.",
+        "Given I have an existing account, When I log in with correct credentials, Then I am taken to my personal task list."
+      ]
+    }
+  ],
+  "technical_requirements": {
+    "platform": [
+      "Web"
+    ],
+    "technologies": [
+      "React",
+      "Node.js",
+      "Express",
+      "REST API",
+      "JWT Authentication"
+    ],
+    "database": "PostgreSQL"
+  },
+  "non_functional_requirements": [
+    {
+      "category": "Performance",
+      "requirement": "All task list pages must load in under 2 seconds for up to 100 concurrent users."
+    },
+    {
+      "category": "Security",
+      "requirement": "All user passwords must be hashed using bcrypt with a minimum cost factor of 12."
+    },
+    {
+      "category": "Availability",
+      "requirement": "The application must maintain 99.9% uptime measured on a monthly basis."
+    },
+    {
+      "category": "Usability",
+      "requirement": "Core task actions (create, complete, delete) must be completable in 3 clicks or fewer."
+    },
+    {
+      "category": "Privacy",
+      "requirement": "Each user must only be able to access their own tasks; cross-user data access must be prevented."
+    }
+  ],
+  "user_roles": [
+    "Registered User",
+    "Guest User"
+  ],
+  "database_schema": {
+    "tables": [
+      {
+        "name": "users",
+        "purpose": "Stores registered user accounts and authentication credentials.",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "User email address used for login"
+          },
+          {
+            "name": "password_hash",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Bcrypt hashed password"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "NOW()",
+            "notes": "Account creation timestamp"
+          }
+        ],
+        "indexes": [
+          "idx_users_email"
+        ],
+        "relationships": [
+          {
+            "type": "one-to-many",
+            "to_table": "tasks",
+            "fk": "tasks.user_id",
+            "ref": "users.id",
+            "notes": "A user can have many tasks"
+          }
+        ]
+      },
+      {
+        "name": "tasks",
+        "purpose": "Stores individual tasks created by users.",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key referencing users.id"
+          },
+          {
+            "name": "title",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Task title"
+          },
+          {
+            "name": "description",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Optional task description"
+          },
+          {
+            "name": "is_completed",
+            "type": "BOOLEAN",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "false",
+            "notes": "Indicates whether the task is completed"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "NOW()",
+            "notes": "Task creation timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "NOW()",
+            "notes": "Last update timestamp"
+          }
+        ],
+        "indexes": [
+          "idx_tasks_user_id",
+          "idx_tasks_is_completed"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "tasks.user_id",
+            "ref": "users.id",
+            "notes": "Each task belongs to one user"
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "Each user has a unique email address used as their login identifier.",
+      "Tasks are private and only accessible by the user who created them.",
+      "Deleted tasks are permanently removed and not soft-deleted.",
+      "Guest users cannot persist tasks; authentication is required for task storage."
+    ]
+  },
+  "model_used": "CrewAI",
+  "timestamp": "2026-11-24 14:43:43"
+}

@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Receptionist role has no design screens or database profile table",
+      "message": "The requirements define 'Receptionist' as a user role and the database appointments table supports receptionist-assisted booking via booked_by_user_id, but no design screen exists for the Receptionist role and there is no receptionist profile table in the database schema, leaving this role functionally unsupported in the UI."
+    },
+    {
+      "severity": "Medium",
+      "item": "doctors.specialty is a free-text VARCHAR with no FK to the specialties reference table",
+      "message": "The database includes a specialties reference table to ensure consistent search and filtering, but the doctors.specialty column remains a plain VARCHAR(150) with no foreign key constraint, meaning inconsistent specialty values can be inserted and the specialties table provides no enforcement."
+    },
+    {
+      "severity": "Medium",
+      "item": "schedules table uses VARCHAR for start_time and end_time instead of the TIME type specified in requirements",
+      "message": "The requirements database schema specifies TIME as the column type for schedules.start_time and schedules.end_time, but the database schema artifact stores these as VARCHAR(8), losing native time comparison, ordering, and constraint capabilities in PostgreSQL."
+    },
+    {
+      "severity": "Medium",
+      "item": "patients.date_of_birth stored as VARCHAR(10) instead of DATE type defined in requirements",
+      "message": "The requirements schema defines patients.date_of_birth as type DATE, but the database schema artifact changes it to VARCHAR(10) without a corresponding requirements change, creating a type mismatch that could cause date arithmetic and validation issues."
+    },
+    {
+      "severity": "Medium",
+      "item": "No design screen for Booking Confirmation step referenced in user flow",
+      "message": "The Doctor Profile & Slot Selection screen's user flow states 'navigates to Booking Confirmation screen' after tapping Book Appointment, but no Booking Confirmation screen is defined in the design artifact, leaving a gap in the patient booking journey."
+    },
+    {
+      "severity": "Medium",
+      "item": "Notification preferences toggles in Patient Profile have no backing database columns",
+      "message": "The Patient Profile & Settings screen includes toggle controls for Email Reminders, SMS Reminders, and Booking Confirmations, but neither the patients table nor any other database table contains columns to persist these notification preference settings."
+    }
+  ],
+  "required_fixes": [
+    "Add a foreign key from doctors.specialty to specialties.id (or add a specialty_id UUID FK column) to enforce referential integrity and consistent specialty filtering as intended by the specialties reference table.",
+    "Align schedules.start_time and schedules.end_time column types to TIME (as specified in the requirements schema) rather than VARCHAR(8) to enable native PostgreSQL time operations.",
+    "Add a notification_preferences table or JSONB column on the patients table to persist per-patient email/SMS/confirmation toggle settings shown in the Patient Profile design screen.",
+    "Define a Booking Confirmation screen in the design artifact to complete the patient booking flow, and consider adding a receptionist-facing screen or at minimum document that the Receptionist role is web-admin-only."
+  ],
+  "recommendations": [
+    "Normalize patients.date_of_birth back to the DATE type as originally specified in requirements, and document the HIPAA rationale separately rather than changing the column type, to preserve date arithmetic and age-calculation capabilities.",
+    "Add a unique composite index on schedules(doctor_id, day_of_week, start_time) to prevent duplicate overlapping schedule windows for the same doctor on the same day.",
+    "Consider adding a doctor_ratings or reviews table in a future iteration to support the rating stars shown on Doctor Cards and Doctor Profile headers in the design, which currently have no data source in the schema."
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The database schema lacks a promo_codes table to support the promo code input field shown in the Cart screen design, preventing discount functionality from working."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The database schema lacks a payment_methods table to support saved payment cards shown in the Account screen design, preventing users from saving cards for future orders as specified in F5."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The database schema lacks a favorites/wishlist table to support the heart icon functionality shown throughout the design (Product Detail, Product Cards), preventing users from saving favorite flowers."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Requirements Mismatch",
+      "message": "The design shows a 3-step checkout process (Schedule, Address, Payment) but requirements F2 acceptance criteria state checkout should complete in 3 steps or fewer without specifying these exact steps, creating potential confusion about what constitutes a step."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database Schema",
+      "message": "The orders table lacks a promo_code_id or discount_amount field to track applied discounts shown in the Cart screen's promo code feature, preventing proper order total calculation and record-keeping."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database Schema",
+      "message": "The order_deliveries table recipient_signature field stores a URL or signature data as varchar(500), but the design and requirements do not specify signature capture as a feature, suggesting unnecessary schema complexity."
+    }
+  ],
+  "required_fixes": [
+    "Add promo_codes table with columns: id, code, discount_type, discount_value, valid_from, valid_until, is_active, and add promo_code_id to orders table",
+    "Add payment_methods table with columns: id, user_id, stripe_payment_method_id, card_last_four, card_brand, is_default, created_at to support saved cards in F5",
+    "Add favorites table with columns: id, user_id, flower_id, created_at to support heart icon functionality shown in design",
+    "Add discount_amount column to orders table to track applied promo code discounts"
+  ],
+  "recommendations": [
+    "Consider adding a user_preferences table to store notification settings (push, email, SMS toggles) shown in the Account screen for better data organization",
+    "Add indexes on frequently queried timestamp fields (orders.created_at, order_deliveries.delivered_at) to improve performance for order history and tracking queries",
+    "Consider adding a soft delete mechanism (deleted_at column) to key tables like orders and users to support GDPR compliance while maintaining referential integrity"
+  ]
+}

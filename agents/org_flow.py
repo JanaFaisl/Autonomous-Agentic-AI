@@ -1,0 +1,480 @@
+"""Condition CREWAI: one system that applies the framework at both layers.
+
+Why this module exists
+----------------------
+The study had grown five crew-shaped arms -- CREW, CREW_FULL, FLOW,
+FLOW_CYCLES and a baseline -- each exercising a different slice of CrewAI.
+That was useful for attributing an effect to a mechanism, but it answered a
+question nobody asked of the thesis: the claim to defend is "an autonomous
+software development organization built on CrewAI, measured against the same
+organization without it". That needs ONE full system and ONE control.
+
+This is the full system. It is not a sixth variant: it is the composition the
+other arms each had half of.
+
+    CREW / CREW_FULL   Agent / Task / Crew, one kickoff        (agent layer)
+    FLOW / FLOW_CYCLES Flow + llm.call, no agents at all       (orchestration)
+    CREWAI (here)      Flow whose steps kick off Crews         (both)
+
+The second row is worth dwelling on, because it is the thing that made the
+earlier arms impossible to add up. ``agents/flow_pipeline.py`` imports ``LLM``
+and ``Flow`` and nothing else -- no ``Agent``, no ``Task``, no ``Crew``. Each
+of its steps is a single ``llm.call``. So FLOW was not "more framework" than
+CREW; it was a different, thinner slice, and stacking the two conditions side
+by side never produced the composition CrewAI itself documents as the full
+shape: a Flow that provides deterministic structure while each step delegates
+real work to a crew of agents.
+
+What "full" means here, concretely
+----------------------------------
+Every mechanism the framework offers for this kind of work, in one run:
+
+* **Agent layer** -- ``Process.hierarchical`` with a manager we build
+  ourselves (ceilings, no self-delegation), six role-framed specialists, per
+  agent tools, ``reasoning``, ``cache``, ``respect_context_window``,
+  ``output_json`` schemas and deterministic ``guardrails``. All of it is
+  ``UnifiedCrewPipeline(full=True)``, reused rather than reimplemented, so
+  this arm inherits every correction that arm already carries.
+* **Orchestration layer** -- ``Flow`` with ``@start``, ``@listen``,
+  ``@router`` and ``or_``: three crews in sequence, a quality gate that
+  actually decides, a bounded repair cycle, and ``@persist`` so the state
+  outlives the kickoff.
+* **Memory** -- on, with the local ONNX embedder so no second vendor enters,
+  and ONE store for the whole run shared across its crews. That is the point
+  of passing ``memory_dir`` down: a fresh pipeline per kickoff would mint a
+  fresh store per kickoff, and the crews would be unable to remember each
+  other. Between runs the store is a new temporary directory, so repeats in a
+  sweep stay independent.
+
+Three crews, not one
+--------------------
+A Flow with a single step that kicks off a single crew would be a wrapper, not
+an orchestration. The split follows the artifact dependencies and puts the
+gate where it can still change the outcome:
+
+    specification  requirements -> database_schema -> design
+    review         cycle_plan, quality_report
+    (gate)         repair the artifact the report names, then re-review
+    handover       support_package
+
+``support_package`` is deliberately after the gate. In every other arm it is
+written before the quality verdict exists, so it documents artifacts that a
+repair may then have changed. Here the handover describes what was actually
+delivered.
+
+Cost
+----
+Four kickoffs in the worst case: three crews plus one repair pass, the pass
+being a single crew that rewrites the artifact and re-reviews it together.
+Each kickoff is hierarchical, so each pays for a manager. That is the honest cost of applying
+the framework fully, and it is bounded on four levels: per call
+(``CALL_TIMEOUT_S``), per agent (``FULL_MAX_EXECUTION_TIME``), per crew
+(``CREW_RUN_WALL_CLOCK_S``), and per run (``RUN_WALL_CLOCK_S`` below, checked
+between kickoffs). A run that hits the last one returns what it has rather
+than nothing.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import tempfile
+import time
+from typing import Any, Callable, Dict, List, Optional
+
+from agents.crew_pipeline import STEP_KEYS, UnifiedCrewPipeline
+from agents.crew_tools import counters as tool_counters
+from agents.crew_tools import reset as reset_artifacts
+from agents.flow_pipeline import FlowCyclesPipeline
+from core.constants import MEMORY_EMBEDDER  # noqa: F401  (documents the choice)
+
+try:
+    from crewai.flow.flow import Flow, listen, start
+    FLOW_AVAILABLE = True
+except Exception:  # noqa: BLE001 -- the package may be absent entirely
+    Flow = object  # type: ignore[assignment,misc]
+    listen = start = None  # type: ignore[assignment]
+    FLOW_AVAILABLE = False
+
+try:
+    from pydantic import BaseModel
+    PYDANTIC_AVAILABLE = True
+except Exception:  # noqa: BLE001
+    BaseModel = object  # type: ignore[assignment,misc]
+    PYDANTIC_AVAILABLE = False
+
+
+# Which crew owns which artifacts. Order inside a list is the dependency
+# order; the lists themselves are the Flow's steps.
+SPEC_KEYS: List[str] = ["requirements", "database_schema", "design"]
+REVIEW_KEYS: List[str] = ["cycle_plan", "quality_report"]
+HANDOVER_KEYS: List[str] = ["support_package"]
+
+# Repair passes. Each costs one kickoff -- a crew that rewrites the artifact
+# the gate objected to and re-reviews it together -- so this is the lever on
+# the worst-case cost.
+#
+# One, by decision, for time. What it buys: a run can repair at most once, so
+# the arm answers "does a repair fix what the gate found?" but not "does a
+# second attempt help when the first did not?". The gate's verdict after the
+# single repair is still recorded, so a run that remains FAIL is visible in
+# `crews.gate` rather than hidden -- which is what keeps the limit honest
+# rather than flattering. Raise it to 2 to recover that second observation.
+MAX_REPAIR_CYCLES = 1
+
+# The whole run's ceiling, checked between kickoffs. Deliberately not a signal
+# handler: the per-crew cap is already SIGALRM-based and nesting two would
+# have one cancel the other. 75 minutes is three crews at the per-crew cap
+# plus room for one repair.
+RUN_WALL_CLOCK_S = int(os.getenv("ORG_RUN_WALL_CLOCK_S") or 4500)
+
+
+if PYDANTIC_AVAILABLE:
+    class OrgFlowState(BaseModel):
+        """Flow state, and the run's whole record.
+
+        Persisted by ``@persist()``, so an interrupted run can be resumed and
+        a later run can be forked from an earlier one's state.
+        """
+
+        user_input: str = ""
+        artifacts: Dict[str, Any] = {}
+        latency_s: Dict[str, float] = {}
+        errors: Dict[str, str] = {}
+        # Which crews ran, in order, and what each cost. This is the record
+        # that distinguishes this arm from a single-kickoff crew: the unit of
+        # work is the crew, not the task.
+        kickoffs: List[str] = []
+        cycle: int = 0
+        gate: str = ""
+        repaired: Dict[str, int] = {}
+        history: List[str] = []
+else:  # pragma: no cover -- pydantic is a hard dependency of crewai
+    OrgFlowState = None  # type: ignore[assignment]
+
+
+class OrgFlowPipeline:
+    """The full CrewAI arm: a Flow orchestrating hierarchical crews."""
+
+    def __init__(
+        self,
+        api_key: str,
+        usage_at: Optional[Callable[[], Dict[str, Any]]] = None,
+        state_id: Optional[str] = None,
+        memory: bool = True,
+        memory_dir: Optional[str] = None,
+    ) -> None:
+        self.api_key = api_key
+        self.usage_at = usage_at
+        self.state_id = state_id
+        self.memory = memory
+        # One store for the run, shared by its crews, new for each run. A
+        # caller's path is honoured and kept, for an experiment that is
+        # deliberately measuring what accumulates across runs.
+        self._own_memory_dir = False
+        self.memory_dir: Optional[str] = None
+        if memory:
+            if memory_dir:
+                self.memory_dir = memory_dir
+            else:
+                self.memory_dir = tempfile.mkdtemp(prefix="org_flow_mem_")
+                self._own_memory_dir = True
+        self.available = FLOW_AVAILABLE and PYDANTIC_AVAILABLE
+        # Accounting, accumulated across every kickoff in the run.
+        self._usage_seen: Dict[str, int] = {}
+        self._per_task: Dict[str, Dict[str, int]] = {}
+        self._deadline = 0.0
+
+    # ------------------------------------------------------------------
+    def _cleanup(self) -> None:
+        if self._own_memory_dir and self.memory_dir:
+            shutil.rmtree(self.memory_dir, ignore_errors=True)
+            self.memory_dir = None
+
+    def _out_of_time(self) -> bool:
+        return self._deadline > 0 and time.perf_counter() >= self._deadline
+
+    def _mark(self, keys: List[str], result: Dict[str, Any]) -> None:
+        """Fold one kickoff's cost into the run's per-artifact record.
+
+        A repaired artifact is produced more than once, so costs accumulate
+        rather than overwrite -- otherwise the price of the repair, which is
+        the whole reason the cycle exists, vanishes from the record meant to
+        show it.
+        """
+        reported = result.get("usage_per_task")
+        if isinstance(reported, dict) and reported:
+            for name, cost in reported.items():
+                if not isinstance(cost, dict):
+                    continue
+                prior = self._per_task.get(name) or {}
+                self._per_task[name] = {
+                    k: prior.get(k, 0) + int(v)
+                    for k, v in cost.items() if isinstance(v, int)}
+            return
+        # No per-task figures from the crew: difference the probe ourselves and
+        # attribute the whole kickoff to its keys jointly, under a name that
+        # says so rather than pretending to a precision we do not have.
+        if self.usage_at is None:
+            return
+        try:
+            cur = self.usage_at() or {}
+            delta = {k: int(v) - int(self._usage_seen.get(k, 0))
+                     for k, v in cur.items() if isinstance(v, int)}
+            name = "crew:" + "+".join(keys)
+            prior = self._per_task.get(name) or {}
+            self._per_task[name] = {k: prior.get(k, 0) + v
+                                    for k, v in delta.items()}
+            self._usage_seen.update({k: v for k, v in cur.items()
+                                     if isinstance(v, int)})
+        except Exception:  # noqa: BLE001 -- accounting must not fail a run
+            pass
+
+    # ------------------------------------------------------------------
+    def _kickoff(self, state: Any, keys: List[str],
+                 extra_instruction: str = "",
+                 instruction_for: Optional[str] = None) -> Dict[str, Any]:
+        """Run one crew over ``keys``, seeded with what the project has so far.
+
+        Returns the crew's own result dict. Whatever it produced is folded into
+        the Flow state before returning, including on the failure path, so a
+        crew that dies halfway still contributes its finished artifacts.
+        """
+        label = "+".join(keys) + (" (repair)" if extra_instruction else "")
+        if self._out_of_time():
+            state.errors["_run"] = "run wall clock reached before " + label
+            state.history.append(f"skipped {label}: out of time")
+            return {"error": "out of time", "artifacts": {}}
+
+        start_t = time.perf_counter()
+        crew = UnifiedCrewPipeline(
+            self.api_key,
+            full=True,                       # the whole agent layer
+            usage_at=self.usage_at,
+            memory=self.memory,
+            memory_dir=self.memory_dir,      # the run's shared store
+            keys=keys,
+            seed=dict(state.artifacts),      # earlier crews' output, as given
+            extra_instruction=extra_instruction,
+            instruction_for=instruction_for,
+        )
+        # reset=False: the artifact store is the run's, not this crew's. The
+        # second crew's tools and cross-checking guardrails need what the
+        # first one published.
+        result = crew.run(state.user_input, reset=False) or {}
+
+        got = result.get("artifacts")
+        if isinstance(got, dict):
+            for key, payload in got.items():
+                if isinstance(payload, dict) and payload and "error" not in payload:
+                    state.artifacts[key] = payload
+                elif isinstance(payload, dict) and "error" in payload:
+                    state.errors[key] = str(payload.get("error"))[:200]
+        for key, seconds in (result.get("latency_s") or {}).items():
+            if isinstance(seconds, (int, float)):
+                state.latency_s[key] = state.latency_s.get(key, 0.0) + float(seconds)
+        if result.get("error"):
+            state.errors.setdefault(label, str(result["error"])[:200])
+        if result.get("manager_degraded"):
+            # The arm's claim is a manager with ceilings. A run that fell back
+            # to CrewAI's unbounded one is not that configuration, and no
+            # figure should be built from it.
+            state.history.append(f"{label}: MANAGER DEGRADED")
+
+        self._mark(keys, result)
+        state.kickoffs.append(label)
+        state.history.append(
+            f"{label}: {round(time.perf_counter() - start_t, 1)}s, "
+            f"{len([k for k in keys if k in state.artifacts])}/{len(keys)} artifacts")
+        return result
+
+    # ------------------------------------------------------------------
+    def run(self, user_input: str) -> Dict[str, Any]:
+        """Execute the organization once. Same return shape as every arm."""
+        if not self.available:
+            return {"error": "CrewAI Flow unavailable", "artifacts": {},
+                    "latency_s": {}}
+        try:
+            from crewai.flow import or_, persist, router
+        except Exception as exc:  # noqa: BLE001
+            return {"error": f"router/persist unavailable: {exc}"[:200],
+                    "artifacts": {}, "latency_s": {}}
+
+        pipeline = self
+        gate_of = FlowCyclesPipeline._gate_of
+        target_of = FlowCyclesPipeline._target_of
+
+        @persist()
+        class OrgFlow(Flow[OrgFlowState]):  # type: ignore[misc,valid-type]
+            """Three crews, a gate that decides, and a bounded repair cycle."""
+
+            @start()
+            def specification(self):
+                self.state.user_input = self.state.user_input or user_input
+                pipeline._kickoff(self.state, SPEC_KEYS)
+                return "specified"
+
+            @listen(specification)
+            def review(self, _=None):
+                pipeline._kickoff(self.state, REVIEW_KEYS)
+                self.state.gate = gate_of(self.state.artifacts.get("quality_report"))
+                self.state.history.append(
+                    f"cycle {self.state.cycle}: gate {self.state.gate}")
+                return "reviewed"
+
+            @router(review)
+            def gate(self, _=None):
+                """The verdict, acted on.
+
+                Every arm writes a quality report. This is the one where it
+                changes what happens next. Repair only while there is budget,
+                a verdict that is actually adverse, and an artifact the report
+                identifies -- a repair aimed at nothing costs a kickoff and
+                teaches nothing.
+                """
+                if pipeline._out_of_time():
+                    self.state.history.append("out of time -> handover")
+                    return "accepted"
+                if self.state.cycle >= MAX_REPAIR_CYCLES:
+                    self.state.history.append("cycle budget spent -> handover")
+                    return "accepted"
+                if self.state.gate in ("PASS", "APPROVED", "OK", "UNKNOWN"):
+                    return "accepted"
+                target = target_of(self.state.artifacts.get("quality_report"))
+                if target is None:
+                    self.state.history.append("gate adverse, no target -> handover")
+                    return "accepted"
+                self.state.cycle += 1
+                self.state.repaired[target] = self.state.repaired.get(target, 0) + 1
+                self.state.history.append(
+                    f"repair {target} (cycle {self.state.cycle})")
+                return "needs_repair"
+
+            # The emitted label differs from the handler name deliberately:
+            # crewai's flow validator rejects a listener triggered by its own
+            # completion, and it is right to -- that is an infinite loop.
+            @listen("needs_repair")
+            def repair(self):
+                """Re-run the artifact the gate named, then re-review it.
+
+                A plain bounded ``while`` inside one step, not a router
+                re-entering itself. The DSL form was tried twice in
+                ``flow_pipeline`` and left the flow dead-ended; the guide's own
+                framing allows the procedural form, and the router still makes
+                the decision to enter this step at all.
+                """
+                while True:
+                    target = target_of(
+                        self.state.artifacts.get("quality_report")) or "design"
+                    # The required fixes travel as an explicit instruction, not
+                    # only as context: a crew re-running one artifact needs to
+                    # be told what was wrong with the version it is replacing.
+                    report = self.state.artifacts.get("quality_report") or {}
+                    fixes = report.get("required_fixes")
+                    instruction = ("\n".join(f"- {f}" for f in fixes)
+                                   if isinstance(fixes, list) and fixes
+                                   else json.dumps(report, ensure_ascii=False)[:2000])
+                    # ONE kickoff, not two. The rewritten artifact and the
+                    # re-review go in the same crew, so a repair pass pays for
+                    # one manager instead of two. That takes the worst case
+                    # from seven kickoffs to five without giving up anything:
+                    # `keys` is ordered by STEP_KEYS, so the target is always
+                    # produced before the reviewer reads it, and the reviewer
+                    # sees it through CrewAI's own `context` rather than
+                    # through a seed. `instruction_for` keeps the list of
+                    # fixes out of the reviewer's prompt, so its second
+                    # verdict is reached the same way its first one was.
+                    pipeline._kickoff(self.state, [target, "quality_report"],
+                                      instruction, instruction_for=target)
+                    self.state.gate = gate_of(
+                        self.state.artifacts.get("quality_report"))
+                    self.state.history.append(
+                        f"after repair {self.state.cycle}: gate {self.state.gate}")
+                    if self.state.gate != "FAIL":
+                        break
+                    if pipeline._out_of_time():
+                        self.state.history.append("out of time -> handover")
+                        break
+                    if self.state.cycle >= MAX_REPAIR_CYCLES:
+                        self.state.history.append("cycle budget spent -> handover")
+                        break
+                    nxt = target_of(self.state.artifacts.get("quality_report"))
+                    if nxt is None:
+                        self.state.history.append("no target -> handover")
+                        break
+                    self.state.cycle += 1
+                    self.state.repaired[nxt] = self.state.repaired.get(nxt, 0) + 1
+                    self.state.history.append(f"repair {nxt} (cycle {self.state.cycle})")
+                return "accepted"
+
+            # Fires on either path. Listening to the label alone left the last
+            # crew unrun after every repair in the earlier flow -- 5 of 6
+            # artifacts -- which is why this is or_().
+            @listen(or_("accepted", repair))
+            def handover(self):
+                pipeline._kickoff(self.state, HANDOVER_KEYS)
+                return "done"
+
+        # One reset for the whole run: the artifact store belongs to the run,
+        # and each crew is told not to clear it.
+        reset_artifacts()
+        start_t = time.perf_counter()
+        self._deadline = start_t + RUN_WALL_CLOCK_S
+        if self.usage_at is not None:
+            try:
+                self._usage_seen = {k: int(v) for k, v in (self.usage_at() or {}).items()
+                                    if isinstance(v, int)}
+            except Exception:  # noqa: BLE001
+                self._usage_seen = {}
+
+        flow = OrgFlow()
+        kick: Dict[str, Any] = {"inputs": {"user_input": user_input}}
+        if self.state_id:
+            # Fork, not resume. A missing snapshot falls back to default
+            # behaviour, so a first run needs no special case.
+            kick["restore_from_state_id"] = self.state_id
+
+        try:
+            flow.kickoff(**kick)
+        except Exception as exc:  # noqa: BLE001
+            state = getattr(flow, "state", None)
+            return self._finish(state, start_t,
+                                f"{type(exc).__name__}: {exc}"[:300])
+        finally:
+            self._cleanup()
+
+        return self._finish(flow.state, start_t, None)
+
+    # ------------------------------------------------------------------
+    def _finish(self, state: Any, start_t: float,
+                error: Optional[str]) -> Dict[str, Any]:
+        """Assemble the result, including from a run that died partway."""
+        artifacts = dict(getattr(state, "artifacts", {}) or {})
+        out: Dict[str, Any] = {
+            "artifacts": artifacts,
+            "latency_s": dict(getattr(state, "latency_s", {}) or {}),
+            "total_latency_s": round(time.perf_counter() - start_t, 2),
+            "tokens": {},
+            # The unit of work in this arm is the crew, so the record names
+            # the kickoffs. Nothing else in the study reports this, and it is
+            # what shows the Flow actually orchestrated crews rather than
+            # wrapping one.
+            "crews": {"kickoffs": list(getattr(state, "kickoffs", []) or []),
+                      "passes": getattr(state, "cycle", 0),
+                      "gate": getattr(state, "gate", ""),
+                      "repaired": dict(getattr(state, "repaired", {}) or {}),
+                      "history": list(getattr(state, "history", []) or [])},
+            "tools": tool_counters(),
+        }
+        if self._per_task:
+            out["usage_per_task"] = self._per_task
+        if error:
+            out["error"] = error
+            return out
+        missing = [k for k in STEP_KEYS if k not in artifacts]
+        if missing:
+            errors = dict(getattr(state, "errors", {}) or {})
+            detail = "; ".join(f"{k}: {errors.get(k, 'missing')}" for k in missing)
+            out["error"] = f"artifacts missing -> {detail}"[:300]
+        return out

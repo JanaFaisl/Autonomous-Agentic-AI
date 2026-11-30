@@ -75,6 +75,7 @@ from evaluation.pipeline_runner import (  # noqa: E402
     run_flow_pipeline,
     run_flow_cycles_pipeline,
     run_crew_pipeline,
+    run_org_pipeline,
     run_pipeline,
 )
 from evaluation.projects import PROJECTS  # noqa: E402
@@ -88,6 +89,9 @@ OUT_DIR = ROOT / "evaluation" / "runs_crew_vs_direct"
 CREW, NOCREW, ANTHROPIC, B0 = "CREW", "NOCREW", "ANTHROPIC", "B0"
 CREW_FULL = "CREW_FULL"
 FLOW, FLOW_CYCLES = "FLOW", "FLOW_CYCLES"
+# The full system: a Flow orchestrating hierarchical crews, with memory, a
+# gate that decides and a bounded repair cycle. See agents/org_flow.py.
+CREWAI = "CREWAI"
 
 # B0 (one prompt for all six artifacts) joins the pair so the baseline is
 # measured in the same session, against the same projects, as the two arms it
@@ -110,8 +114,28 @@ FLOW, FLOW_CYCLES = "FLOW", "FLOW_CYCLES"
 # CREW vs ANTHROPIC differs in three ways at once, so a tie between them cannot
 # say which mattered. NOCREW keeps the role framing and the schema and drops
 # only the framework, which is what makes CREW vs NOCREW isolate CrewAI itself.
-ALL_CONDITIONS = (CREW_FULL, CREW, FLOW_CYCLES, FLOW, NOCREW, ANTHROPIC, B0)
-CONDITIONS = ALL_CONDITIONS
+ALL_CONDITIONS = (CREWAI, CREW_FULL, CREW, FLOW_CYCLES, FLOW, NOCREW,
+                  ANTHROPIC, B0)
+
+# The study, now, is two arms: the framework applied fully, and the same
+# organization without it.
+#
+#   CREWAI   Flow -> hierarchical crews, manager, tools, memory, guardrails,
+#            a gate that decides, a bounded repair cycle, persisted state
+#   NOCREW   the same six artifacts, the same prompts, the same role framing
+#            and the same forced schema, sequenced by ordinary Python
+#
+# That pairing is what the thesis claims to measure, and it is a clean
+# contrast: everything except the framework is held fixed.
+#
+# The five arms above remain runnable with --arms, and their stored runs stay
+# valid for what they measured, but they are no longer part of the default
+# sweep. Each exercises only part of CrewAI -- CREW and CREW_FULL the agent
+# layer, FLOW and FLOW_CYCLES the orchestration layer with no agents at all --
+# so none of them is the full system, and reporting several partial arms
+# answered a question the thesis does not ask.
+DEFAULT_CONDITIONS = (CREWAI, NOCREW)
+CONDITIONS = DEFAULT_CONDITIONS
 
 
 def _agent_modules():
@@ -168,7 +192,7 @@ def set_arm(condition: str) -> bool:
     # CREW_FULL builds its own crew inside UnifiedCrewPipeline, which checks
     # core.llm directly, so the per-module flags only have to be right for the
     # two single-agent arms.
-    wanted = condition in (CREW, CREW_FULL)
+    wanted = condition in (CREW, CREW_FULL, CREWAI)
     if wanted:
         # Backport of upstream PR #7450: CrewAI 1.6.1 asks for the forced final
         # answer as an assistant prefill, which current Claude models reject
@@ -202,9 +226,11 @@ def _took_expected_path(out: Path, condition: str) -> str:
         used = json.loads((out / "requirements.json").read_text()).get("model_used", "")
     except (OSError, ValueError):
         return "unknown"
-    if condition == CREW_FULL:
+    if condition in (CREW_FULL, CREWAI):
         # The unified crew stamps nothing per artifact; its own kickoff either
-        # produced the chain or failed, which `completed` already records.
+        # produced the chain or failed, which `completed` already records. The
+        # CREWAI arm has a stronger check of its own: metrics.json carries the
+        # list of crews that were kicked off.
         return "n/a (unified crew)"
     if condition == CREW:
         return "ok" if used == "CrewAI" else f"UNEXPECTED ({used})"
@@ -217,7 +243,7 @@ def _took_expected_path(out: Path, condition: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arms", nargs="*", choices=list(ALL_CONDITIONS),
-                        help="Which conditions to run (default: all four). "
+                        help="Which conditions to run (default: CREWAI and NOCREW). "
                              "Order on the command line is ignored; the "
                              "starting arm rotates per project either way.")
     parser.add_argument("--repeats", type=int, default=2)
@@ -320,6 +346,9 @@ def main() -> int:
                 elif condition == FLOW_CYCLES:
                     result = run_flow_cycles_pipeline(project, api_key,
                                                       condition=condition)
+                elif condition == CREWAI:
+                    result = run_org_pipeline(project, api_key,
+                                              condition=condition)
                 elif condition == CREW_FULL:
                     result = run_crew_pipeline(project, api_key, full=True,
                                                condition=condition)

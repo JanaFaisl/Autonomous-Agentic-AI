@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Missing promo_codes / discounts table in database",
+      "message": "The Cart screen (Design) and Cart requirements (F2) explicitly support promo code entry and discount calculation, but no promo_codes or discounts table exists in the schema, making the discount feature non-functional at the data layer."
+    },
+    {
+      "severity": "High",
+      "item": "No wishlist / saved-items table in database",
+      "message": "The Product Detail screen includes a 'Save to Wishlist' button (Design) and the Profile screen references saved items, but there is no wishlist or saved_products table in the schema, so this feature cannot be persisted."
+    },
+    {
+      "severity": "High",
+      "item": "No driver location tracking table in database",
+      "message": "F3 requires real-time order tracking with a live driver pin on a map (Design: Live Map View), but the schema has no driver_locations or location_events table to store or stream driver GPS coordinates, making real-time map tracking impossible."
+    },
+    {
+      "severity": "Medium",
+      "item": "Product customization options (size, vase add-on) not modeled in database",
+      "message": "The Product Detail screen defines structured customization options (size S/M/L, vase add-on toggle) that affect price, but the schema only stores a free-text customization_notes field in cart_items and order_items, with no product_variants or product_options table to enforce valid choices or price deltas."
+    },
+    {
+      "severity": "Medium",
+      "item": "No product_images table for multi-image carousel",
+      "message": "The Product Detail screen specifies a swipeable image carousel with multiple photos per product (Design: Product Image Carousel), but the products table only has a single image_url column, preventing storage of multiple product images."
+    },
+    {
+      "severity": "Medium",
+      "item": "Single FCM token per user prevents multi-device push notifications",
+      "message": "F3 requires push notifications within 30 seconds of a status change, but the schema stores only one fcm_token on the users table; a customer using both a phone and a tablet will miss notifications on one device, and the schema assumption itself acknowledges this gap."
+    }
+  ],
+  "required_fixes": [
+    "Add a promo_codes table (code, discount_type, discount_value, expiry, usage limits) and an order_discounts or orders.discount_amount column to support promo code validation and application at checkout.",
+    "Add a driver_locations table (driver_id, order_id, latitude, longitude, recorded_at) or equivalent real-time streaming mechanism to support live map tracking in F3.",
+    "Add a wishlists or saved_products table (user_id, product_id, created_at) to persist the 'Save to Wishlist' action defined in the Product Detail screen.",
+    "Add a product_images table (product_id, image_url, display_order) to support the multi-image carousel on the Product Detail screen, and add a product_variants or product_options table to model size/add-on choices with associated price deltas."
+  ],
+  "recommendations": [
+    "Consider adding a device_tokens table (user_id, fcm_token, device_type, last_seen_at) to support multi-device push notifications reliably, as the current single-token approach is acknowledged as a limitation in the schema assumptions.",
+    "Add a product ratings/reviews table (user_id, product_id, rating, review_text, created_at) to back the star rating row shown on the Product Detail screen, which currently has no schema support.",
+    "Define a database-level CHECK constraint or PostgreSQL ENUM type for the orders.status and payments.status columns to enforce valid state transitions and prevent invalid data at the persistence layer."
+  ]
+}

@@ -1,0 +1,795 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores registered student accounts and profile information.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Must be university email"
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "bcrypt hash"
+        },
+        {
+          "name": "full_name",
+          "type": "varchar(150)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "major",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "role",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "student",
+          "notes": "student, group_admin, moderator, system_admin"
+        },
+        {
+          "name": "is_verified",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "Email verification status"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "idx_users_email"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "notes",
+          "fk": "notes.uploader_id",
+          "ref": "users.id",
+          "notes": "A user can upload many notes"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "study_groups",
+          "fk": "study_groups.creator_id",
+          "ref": "users.id",
+          "notes": "A user can create many study groups"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "group_members",
+          "fk": "group_members.user_id",
+          "ref": "users.id",
+          "notes": "A user can be a member of many groups"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "messages",
+          "fk": "messages.sender_id",
+          "ref": "users.id",
+          "notes": "A user can send many messages"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "ratings",
+          "fk": "ratings.user_id",
+          "ref": "users.id",
+          "notes": "A user can submit many ratings"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "notifications",
+          "fk": "notifications.user_id",
+          "ref": "users.id",
+          "notes": "A user can receive many notifications"
+        }
+      ]
+    },
+    {
+      "name": "email_verifications",
+      "purpose": "Stores email verification tokens sent to users upon registration.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id"
+        },
+        {
+          "name": "token",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Unique verification token"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Token expiry time"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "idx_email_verifications_user_id",
+        "idx_email_verifications_token"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "email_verifications.user_id",
+          "ref": "users.id",
+          "notes": null
+        }
+      ]
+    },
+    {
+      "name": "courses",
+      "purpose": "Stores course definitions that notes and study groups can be tagged with.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "code",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Course code e.g. CS101"
+        },
+        {
+          "name": "name",
+          "type": "varchar(200)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Full course name"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "idx_courses_code"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "notes",
+          "fk": "notes.course_id",
+          "ref": "courses.id",
+          "notes": "A course can have many notes"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "study_groups",
+          "fk": "study_groups.course_id",
+          "ref": "courses.id",
+          "notes": "A course can have many study groups"
+        }
+      ]
+    },
+    {
+      "name": "notes",
+      "purpose": "Stores metadata for uploaded study notes files.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "uploader_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id"
+        },
+        {
+          "name": "course_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "FK to courses.id; nullable for uncategorized notes"
+        },
+        {
+          "name": "title",
+          "type": "varchar(200)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "course_tag",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Denormalized course name or code for quick filtering"
+        },
+        {
+          "name": "file_url",
+          "type": "text",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "S3 file URL"
+        },
+        {
+          "name": "file_type",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "e.g. pdf, docx"
+        },
+        {
+          "name": "average_rating",
+          "type": "numeric(3,2)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": "0.00",
+          "notes": "Computed average; updated after each rating submission"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "idx_notes_course_tag",
+        "idx_notes_uploader_id",
+        "idx_notes_course_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "notes.uploader_id",
+          "ref": "users.id",
+          "notes": null
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "courses",
+          "fk": "notes.course_id",
+          "ref": "courses.id",
+          "notes": null
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "ratings",
+          "fk": "ratings.note_id",
+          "ref": "notes.id",
+          "notes": null
+        }
+      ]
+    },
+    {
+      "name": "study_groups",
+      "purpose": "Stores study group information created by students.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "name",
+          "type": "varchar(150)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "course_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "FK to courses.id; nullable for topic-based groups"
+        },
+        {
+          "name": "course_tag",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Denormalized course name or code"
+        },
+        {
+          "name": "creator_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "idx_study_groups_course_tag",
+        "idx_study_groups_creator_id",
+        "idx_study_groups_course_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "study_groups.creator_id",
+          "ref": "users.id",
+          "notes": "Group creator"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "courses",
+          "fk": "study_groups.course_id",
+          "ref": "courses.id",
+          "notes": null
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "group_members",
+          "fk": "group_members.group_id",
+          "ref": "study_groups.id",
+          "notes": null
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "messages",
+          "fk": "messages.group_id",
+          "ref": "study_groups.id",
+          "notes": null
+        }
+      ]
+    },
+    {
+      "name": "group_members",
+      "purpose": "Junction table tracking which users belong to which study groups and their roles.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "group_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to study_groups.id"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id"
+        },
+        {
+          "name": "role",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "member",
+          "notes": "member or admin"
+        },
+        {
+          "name": "joined_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "idx_group_members_group_id",
+        "idx_group_members_user_id",
+        "idx_group_members_group_id_user_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "study_groups",
+          "fk": "group_members.group_id",
+          "ref": "study_groups.id",
+          "notes": null
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "group_members.user_id",
+          "ref": "users.id",
+          "notes": null
+        }
+      ]
+    },
+    {
+      "name": "messages",
+      "purpose": "Stores chat messages sent within study groups for real-time and historical retrieval.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "group_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to study_groups.id"
+        },
+        {
+          "name": "sender_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id"
+        },
+        {
+          "name": "content",
+          "type": "text",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "idx_messages_group_id",
+        "idx_messages_sender_id",
+        "idx_messages_sent_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "study_groups",
+          "fk": "messages.group_id",
+          "ref": "study_groups.id",
+          "notes": null
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "messages.sender_id",
+          "ref": "users.id",
+          "notes": null
+        }
+      ]
+    },
+    {
+      "name": "ratings",
+      "purpose": "Stores individual star ratings and optional comments on study notes.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "note_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to notes.id"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id"
+        },
+        {
+          "name": "stars",
+          "type": "int",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Value between 1 and 5; enforced via CHECK constraint"
+        },
+        {
+          "name": "comment",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "idx_ratings_note_id",
+        "idx_ratings_user_id",
+        "idx_ratings_note_id_user_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "notes",
+          "fk": "ratings.note_id",
+          "ref": "notes.id",
+          "notes": null
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "ratings.user_id",
+          "ref": "users.id",
+          "notes": null
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "purpose": "Stores in-app notifications sent to users, e.g. when someone comments on their notes.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id; recipient of the notification"
+        },
+        {
+          "name": "type",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "e.g. new_comment, new_rating"
+        },
+        {
+          "name": "reference_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "ID of the related entity (note, rating, etc.)"
+        },
+        {
+          "name": "message",
+          "type": "text",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Human-readable notification text"
+        },
+        {
+          "name": "is_read",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "idx_notifications_user_id",
+        "idx_notifications_is_read"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "notifications.user_id",
+          "ref": "users.id",
+          "notes": null
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "University email domain validation is handled at the application layer, not enforced by a database constraint.",
+    "File storage for notes is managed via AWS S3; only the S3 URL is stored in the notes.file_url column.",
+    "The notes.average_rating column is recomputed and updated by the application after each new rating is submitted.",
+    "Each user can only submit one rating per note; enforced via a unique constraint on (note_id, user_id) in the ratings table.",
+    "Real-time messaging is handled by Socket.IO at the application layer; all messages are persisted to the messages table for history retrieval.",
+    "The group_members table has a unique constraint on (group_id, user_id) to prevent duplicate memberships.",
+    "The courses table is introduced to normalize course data; notes and study_groups retain a denormalized course_tag column for fast filtering without joins.",
+    "The email_verifications table stores time-limited tokens used to verify university email addresses upon registration.",
+    "The notifications table supports the acceptance criterion that note authors receive a notification when a comment is posted on their notes.",
+    "User roles (student, group_admin, moderator, system_admin) are stored in the users.role column; group-level admin role is tracked separately in group_members.role.",
+    "Passwords are hashed with bcrypt before storage; the database stores only the hash in users.password_hash.",
+    "JWT authentication is stateless and managed at the application layer; no session table is required.",
+    "A CHECK constraint on ratings.stars enforces values between 1 and 5 at the database level."
+  ]
+}

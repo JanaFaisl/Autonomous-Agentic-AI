@@ -1,0 +1,870 @@
+{
+  "design_overview": "BloomDash is a warm, fresh, photography-led mobile app built so a first-time customer can finish an order in under 5 minutes. The customer flow is Browse, Product, Cart and Checkout, Track, then Account and Reorder. The same system includes a compact Florist/Courier/Admin dashboard for order queue and inventory. Soft rose is the single dominant action colour and leaf green signals success and freshness. Cards have 16px radius, soft shadows and large product photography. Primary actions are full-width, 52px tall and pinned near the thumb zone. Filters, out-of-stock states, payment errors and delivered states are all designed explicitly. The layout works from 360px wide and shares one component system across React Native and web.",
+  "color_scheme": {
+    "primary": "#D6336C",
+    "secondary": "#2F6F5E",
+    "accent": "#FF8FA3",
+    "surface": "#FFFFFF",
+    "background": "#FFF8F6",
+    "text_primary": "#2B2024",
+    "error": "#D92D20",
+    "success": "#1F9D55",
+    "warning": "#F59E0B"
+  },
+  "typography": {
+    "font_family": "Inter, SF Pro Text, Roboto, sans-serif",
+    "heading_font": "Playfair Display, Georgia, serif for screen titles and hero text; Inter SemiBold for section headings",
+    "body_font": "Inter, SF Pro Text, Roboto, sans-serif",
+    "sizes": {
+      "small": "12px for captions, badges and helper text",
+      "medium": "15px for body text, list rows, inputs and buttons",
+      "large": "20px for section headings and product prices",
+      "xlarge": "28px for screen titles and hero text"
+    },
+    "weights": {
+      "normal": "400",
+      "bold": "700"
+    }
+  },
+  "navigation": {
+    "type": "bottom",
+    "items": [
+      "Home",
+      "Search",
+      "Orders",
+      "Saved",
+      "Profile"
+    ]
+  },
+  "screens": [
+    {
+      "name": "Home & Catalog",
+      "purpose": "Entry screen where customers browse bouquets, search, and filter by occasion and price. It is the start of the first-order flow.",
+      "key_components": [
+        {
+          "name": "Greeting Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Subtle rose-to-blush gradient, 20px bottom radius. Playfair title 'Send something beautiful', a small 'Deliver to: 24 Maple St' location chip, and a bell icon with a rose unread dot on the right.",
+          "interaction": "Tapping the bell opens delivery notifications. Tapping the location chip opens the saved address picker.",
+          "icon": "bell",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Search Input",
+          "type": "Input",
+          "position": "top",
+          "size": "large",
+          "styling": "52px tall white pill field, 1px #F0DADF border, soft shadow, search icon on the left, placeholder 'Search roses, peonies, birthday...'.",
+          "interaction": "Tapping focuses the field and shows recent searches. Submitting filters the grid live.",
+          "icon": "search",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Filter Button",
+          "type": "Button",
+          "position": "top",
+          "size": "small",
+          "styling": "48px square secondary button beside the search field, outlined in rose. A small numeric badge shows how many filters are active.",
+          "interaction": "Opens the Filter bottom sheet with price range slider (under $30, $30-$60, $60-$100, $100+), occasion checkboxes and an Apply Filters primary button.",
+          "icon": "filter",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Occasion Chips",
+          "type": "List",
+          "position": "top",
+          "size": "medium",
+          "styling": "Horizontal scroll row of 36px pill chips: All, Birthday, Anniversary, Valentine's, Sympathy, Thank You. Selected chip is solid rose with white text. Unselected chips are white with a grey border.",
+          "interaction": "Tapping a chip instantly filters the grid. Only one chip is active at a time.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Featured Banner Card",
+          "type": "Card",
+          "position": "top",
+          "size": "large",
+          "styling": "Full-width 160px card, 20px radius, bouquet photo with a dark-to-transparent overlay. White text 'Same-day delivery before 2 PM' and a small white 'Shop now' button.",
+          "interaction": "Tapping applies the 'Same-day available' filter and scrolls to the grid.",
+          "icon": null,
+          "has_image": true,
+          "image_type": "background"
+        },
+        {
+          "name": "Results Header",
+          "type": "Header",
+          "position": "center",
+          "size": "small",
+          "styling": "Row with a bold 'Bouquets (24)' label on the left and a text link 'Sort: Popular' on the right. 13px grey helper text sits below.",
+          "interaction": "Tapping Sort opens a sheet: Popular, Price low to high, Price high to low, Newest.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Bouquet Product Card",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Two-column grid, white cards with 16px radius and soft shadow. 4:5 product photo on top, bouquet name in 15px semibold, short descriptor in grey, price in rose bold. A 32px circular add button sits at the bottom right.",
+          "interaction": "Tapping the card opens Product Details. Tapping the plus button adds one item to the cart with a toast 'Added to cart'.",
+          "icon": "plus",
+          "has_image": true,
+          "image_type": "product"
+        },
+        {
+          "name": "Favorite Toggle",
+          "type": "Button",
+          "position": "top",
+          "size": "small",
+          "styling": "36px white circular button with a heart icon, overlaid on the top right of each product photo. Outline when off, solid rose when on.",
+          "interaction": "Tapping toggles the item in Saved with a light haptic and a small scale animation.",
+          "icon": "heart",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Out of Stock Card State",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Product photo is desaturated at 50% opacity. A dark grey 'Unavailable' badge sits over the image and the price is struck to grey. The add button is replaced by a disabled grey 'Notify me' text button.",
+          "interaction": "The card cannot be added to the cart. Tapping Notify me confirms with a toast 'We will let you know when it is back'.",
+          "icon": "bell",
+          "has_image": true,
+          "image_type": "product"
+        },
+        {
+          "name": "Sticky Cart Bar",
+          "type": "Footer",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "56px rose pill pinned 12px above the bottom navigation, 16px side margins. Left shows '2 items', centre-right shows '$84.00' and a 'View cart' label in white bold. Hidden when the cart is empty.",
+          "interaction": "Tapping opens Cart & Checkout.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Bottom Navigation Bar",
+          "type": "Footer",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "64px white bar with a top hairline border. Five items, each icon with a 11px label. Active item is rose with a small pill indicator. Inactive items are grey.",
+          "interaction": "Switches between Home, Search, Orders, Saved and Profile tabs.",
+          "icon": "home",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Users arrive here after launch or login. They search or filter, then tap a product card to reach Product Details, or tap the plus button and continue to Cart & Checkout via the sticky cart bar. The bottom nav leads to the other tabs."
+    },
+    {
+      "name": "Product Details",
+      "purpose": "Lets the customer judge a bouquet through photos, description and price, choose a size, and add it to the cart with confidence.",
+      "key_components": [
+        {
+          "name": "Back and Actions Bar",
+          "type": "Header",
+          "position": "top",
+          "size": "small",
+          "styling": "Transparent bar over the image with a 40px white circular back button on the left and two 40px circular white buttons on the right.",
+          "interaction": "Back returns to the catalog with scroll position preserved. Heart toggles Saved. Share opens the native share sheet with the product link.",
+          "icon": "share",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Photo Gallery",
+          "type": "Image",
+          "position": "top",
+          "size": "large",
+          "styling": "Edge-to-edge 4:5 image carousel with a 24px bottom radius and a dot pager. Includes 4 photos: front, close-up, in-room and card message.",
+          "interaction": "Swipe horizontally to browse. Tap to open a full-screen pinch-zoom viewer.",
+          "icon": null,
+          "has_image": true,
+          "image_type": "product"
+        },
+        {
+          "name": "Title and Price Block",
+          "type": "Card",
+          "position": "top",
+          "size": "medium",
+          "styling": "No container, 20px padding. Playfair 26px title 'Blush Garden Peonies', rose 22px price '$64.00', and a green 'In stock - delivers tomorrow' chip below.",
+          "interaction": "Static. The stock chip turns grey with 'Unavailable' when out of stock.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Occasion Tags",
+          "type": "List",
+          "position": "center",
+          "size": "small",
+          "styling": "Row of small blush-background pills: Birthday, Thank You, Anniversary. 12px text in deep rose.",
+          "interaction": "Tapping a tag returns to the catalog filtered by that occasion.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Size Selector",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "styling": "Three selectable cards in a row: Standard $64, Deluxe $84, Premium $109. Selected card has a 2px rose border and a light rose fill. Each has a stem count underneath.",
+          "interaction": "Tapping selects a size and updates the price and the Add to Cart button label immediately.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Description Section",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "White card, 16px radius. Heading 'About this bouquet', 15px body text of 3 lines with a 'Read more' link, then a 'Includes' bullet list: peonies, garden roses, eucalyptus, hand-tied wrap.",
+          "interaction": "Read more expands the full text with a 200ms height animation.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Care and Freshness Row",
+          "type": "List",
+          "position": "center",
+          "size": "small",
+          "styling": "Two compact info rows separated by hairlines: 'Freshness guarantee - 7 days' and 'Care card included'. Secondary green text with chevrons on the right.",
+          "interaction": "Tapping opens a small modal with care instructions and the guarantee policy.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Quantity Stepper",
+          "type": "Input",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Pill stepper, 48px tall, with minus and plus circular buttons and a centred quantity. Range 1 to 10.",
+          "interaction": "Tapping plus or minus changes the quantity. Minus is disabled at 1.",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Add to Cart Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width 52px primary button, rose with a subtle gradient, white bold label 'Add to cart - $64.00', 14px radius, soft rose shadow. Disabled grey 'Currently unavailable' for out-of-stock items.",
+          "interaction": "Adds the item to the cart, shows a success toast, and swaps to a 'Go to cart' button.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Similar Bouquets Carousel",
+          "type": "List",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Heading 'You may also like' and a horizontal scroll of small 140px product cards with photo, name and price.",
+          "interaction": "Tapping a card replaces the screen with that product.",
+          "icon": "heart",
+          "has_image": true,
+          "image_type": "product"
+        }
+      ],
+      "user_flow": "Reached by tapping a product card from Home, Search, Saved or a past order. Add to cart leads to Cart & Checkout. Back returns to the previous list."
+    },
+    {
+      "name": "Cart & Checkout",
+      "purpose": "Lets the customer review items, set the delivery address, date and gift message, and pay securely by card, with clear recovery if payment fails.",
+      "key_components": [
+        {
+          "name": "Checkout Header",
+          "type": "Header",
+          "position": "top",
+          "size": "small",
+          "styling": "White 56px bar with a back chevron, centred title 'Your cart' and a thin 3-step progress indicator below: Cart, Delivery, Payment. The current step is rose.",
+          "interaction": "Back returns to the previous step or the catalog. The steps are not tappable until completed.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Cart Item Row",
+          "type": "Card",
+          "position": "top",
+          "size": "medium",
+          "styling": "White card with a 72px rounded thumbnail, name, size label, price in rose and a compact quantity stepper on the right.",
+          "interaction": "Swipe left to reveal a red Remove action. The stepper updates the subtotal live.",
+          "icon": "trash",
+          "has_image": true,
+          "image_type": "product"
+        },
+        {
+          "name": "Delivery Address Card",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Card with a saved address preview, name, street and city, and a radio selection. A text link 'Add new address' in rose sits below.",
+          "interaction": "Tapping opens an address sheet to choose or add an address with autocomplete (Google Maps). Selecting updates the card.",
+          "icon": "edit",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Delivery Date Picker",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Horizontal row of date tiles (Today, Tomorrow, Sat 15, Sun 16...) plus a 'More dates' tile. Selected tile is solid rose. Unavailable dates are greyed. Below, time window chips: Morning, Afternoon, Evening.",
+          "interaction": "Tapping a tile selects the date. 'More dates' opens a calendar sheet. Same-day cutoff disables Today after 2 PM.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Gift Message Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Multiline 96px text area with a 1px border, 12px radius, placeholder 'Write a message for the card (optional)', and a '0/200' counter at the bottom right.",
+          "interaction": "Typing updates the counter. Over 200 characters is blocked.",
+          "icon": "edit",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Promo Code Field",
+          "type": "Input",
+          "position": "center",
+          "size": "small",
+          "styling": "Single-line field with placeholder 'Promo code' and an attached outlined 'Apply' button. Applied state shows a green check chip.",
+          "interaction": "Apply validates the code. Success reduces the total, failure shows an inline red message.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Card Payment Form",
+          "type": "Input",
+          "position": "center",
+          "size": "large",
+          "styling": "White card with a lock caption 'Secured by Stripe'. Fields: Card number, Expiry, CVC and Name on card, 52px each, with placeholders like '1234 1234 1234 1234' and the card brand icon auto-detected.",
+          "interaction": "Fields validate on blur. Card details go directly to the Stripe SDK and are never stored by the app.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Order Summary",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Card with rows for Subtotal, Delivery fee, Discount (green) and Taxes. Divider, then a bold 'Total $93.50' in 20px.",
+          "interaction": "Static. Values update live from the cart, date and promo changes.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Payment Error Banner",
+          "type": "Modal",
+          "position": "top",
+          "size": "medium",
+          "styling": "Inline banner under the header with a light red background, 4px red left border and text 'Payment failed. Your card was not charged and no order was created.' with a 'Try again' link.",
+          "interaction": "Appears only after a failed attempt. Try again focuses the card form. Dismissible with a close action.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Place Order Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Sticky full-width 56px primary rose button 'Pay $93.50', with a spinner state during processing. A small 'You will receive a confirmation email' caption below.",
+          "interaction": "On success navigates to the Order Tracking screen with a success state and sends a confirmation email. On failure shows the Payment Error Banner.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Entered from the sticky cart bar or the Add to cart confirmation. On successful payment the user lands on Order Tracking. On failure they stay here with an error. Back returns to the catalog."
+    },
+    {
+      "name": "Order Tracking",
+      "purpose": "Shows the live status of an order from preparation to delivery, including courier position and ETA, and closes the order once delivered.",
+      "key_components": [
+        {
+          "name": "Tracking Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Gradient rose header with a white back chevron, title 'Order #BD-20418', and a subtitle 'Arriving today, 2:00 - 4:00 PM'. Share button on the right.",
+          "interaction": "Back returns to Orders. Share sends the tracking link to the recipient.",
+          "icon": "share",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Live Map",
+          "type": "Image",
+          "position": "top",
+          "size": "large",
+          "styling": "240px Google Map with rounded 20px corners, overlapping the header by 24px. Green destination pin, rose courier marker, and a route line in rose.",
+          "interaction": "Pinch and pan to explore. Courier marker updates every few seconds. Tap to expand full-screen.",
+          "icon": null,
+          "has_image": true,
+          "image_type": "content"
+        },
+        {
+          "name": "Status Banner",
+          "type": "Card",
+          "position": "top",
+          "size": "medium",
+          "styling": "White card with a large status label 'Out for delivery' in bold, a coloured status dot, and an ETA chip 'ETA 3:10 PM'. Updated within 30 seconds of a courier change.",
+          "interaction": "Updates automatically via push notification and polling. A small 'Updated just now' timestamp shows freshness.",
+          "icon": "bell",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Progress Timeline",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "styling": "Vertical stepper with 5 steps: Order placed, Being arranged, Ready for pickup, Out for delivery, Delivered. Completed steps are green filled circles with times. The current step is a pulsing rose dot. Future steps are grey outlines.",
+          "interaction": "Tapping a step expands a short detail line, for example 'Your florist Anna is arranging your bouquet'.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Courier Card",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Row with a circular courier avatar, name 'Miguel R.', vehicle info, and a 4.9 rating. Two outlined action buttons on the right: Call and Message.",
+          "interaction": "Call opens the phone dialer. Message opens an in-app chat. Visible only while out for delivery.",
+          "icon": "user",
+          "has_image": true,
+          "image_type": "user"
+        },
+        {
+          "name": "Delivery Details Card",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Card with recipient name, address, delivery window, and the gift message in italic quote style on a blush background.",
+          "interaction": "Edit address is available until the order is in preparation, shown as a rose 'Edit' text button. Locked afterwards with a grey note.",
+          "icon": "edit",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Order Items Summary",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "styling": "Compact rows with a 48px thumbnail, name, quantity and price. Footer shows the total paid.",
+          "interaction": "Tapping an item opens its Product Details.",
+          "icon": null,
+          "has_image": true,
+          "image_type": "product"
+        },
+        {
+          "name": "Delivered Confirmation Card",
+          "type": "Card",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Replaces the map once delivered. Green check badge, 'Delivered at 3:12 PM, left with recipient', a photo proof thumbnail, and a closed-order label.",
+          "interaction": "Tapping the photo opens it full-screen. The order moves to Past Orders and the live timeline is locked.",
+          "icon": null,
+          "has_image": true,
+          "image_type": "content"
+        },
+        {
+          "name": "Help and Reorder Actions",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Two buttons side by side: outlined secondary 'Get help' and solid rose 'Reorder' (shown after delivery). Both 52px tall.",
+          "interaction": "Get help opens support chat. Reorder adds all items to the cart at current prices and opens Cart & Checkout.",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Reached after a successful order, from the Orders tab, or from a push notification. Leaves via back to Orders, or Reorder to Cart & Checkout."
+    },
+    {
+      "name": "Profile & Order History",
+      "purpose": "Lets customers register or log in, manage saved addresses, review past orders and reorder quickly.",
+      "key_components": [
+        {
+          "name": "Profile Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Blush-gradient header with a 72px circular avatar, name 'Sophie Lambert', email in grey, and a settings icon button on the right.",
+          "interaction": "Tapping the avatar opens Edit profile. The settings button opens account settings, including data deletion requests.",
+          "icon": "settings",
+          "has_image": true,
+          "image_type": "user"
+        },
+        {
+          "name": "Guest Sign-in Card",
+          "type": "Card",
+          "position": "top",
+          "size": "medium",
+          "styling": "Shown to logged-out users. White card with the title 'Save your orders and addresses', a primary 'Log in' button and a secondary outlined 'Create account' button.",
+          "interaction": "Log in opens a form with Email, Password (show toggle) and a Forgot password link. Create account adds Name and a confirm step. Success returns here.",
+          "icon": "user",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Account Stats Row",
+          "type": "Card",
+          "position": "top",
+          "size": "small",
+          "styling": "Three equal tiles inside one card: Orders 12, Saved 8, Addresses 3. Large numbers in rose, labels in grey.",
+          "interaction": "Each tile scrolls or navigates to its section (Orders, Saved, Addresses).",
+          "icon": "heart",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Section Tabs",
+          "type": "List",
+          "position": "center",
+          "size": "small",
+          "styling": "Segmented control with Past orders, Addresses, Payment. Selected segment is a white pill on a light grey track.",
+          "interaction": "Tapping switches the content below without leaving the screen.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Past Order Card",
+          "type": "Card",
+          "position": "center",
+          "size": "large",
+          "styling": "White card with a thumbnail collage, order number, date, 'Delivered' green status chip, item summary 'Blush Garden Peonies +1', and total. A solid rose 'Reorder' button and a text 'View details' link at the bottom.",
+          "interaction": "Tapping the card opens the order in Order Tracking. Reorder adds items at current prices to the cart and opens Cart & Checkout. Unavailable items show a warning.",
+          "icon": "plus",
+          "has_image": true,
+          "image_type": "product"
+        },
+        {
+          "name": "Active Order Banner",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Pinned above the history with a rose outline and an animated dot: 'Order #BD-20418 is out for delivery'. A chevron indicates navigation.",
+          "interaction": "Tapping opens Order Tracking for that order.",
+          "icon": "bell",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Saved Addresses List",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "styling": "Rows with a label (Home, Mum, Office), the address, and a default tag. Edit and delete actions on each row. A dashed 'Add address' row ends the list.",
+          "interaction": "Edit opens the address form. Delete confirms in a modal. Addresses are encrypted and removable on request.",
+          "icon": "edit",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Add Address Button",
+          "type": "Button",
+          "position": "center",
+          "size": "medium",
+          "styling": "Dashed-border 52px full-width button, rose text 'Add new address' with a plus icon.",
+          "interaction": "Opens an address form with autocomplete and a map preview.",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Privacy and Logout Section",
+          "type": "List",
+          "position": "bottom",
+          "size": "small",
+          "styling": "Plain rows: Notification preferences, Privacy and data, Request account deletion (red text), Log out.",
+          "interaction": "Request account deletion opens a confirmation modal stating deletion within 30 days. Log out returns to the guest state.",
+          "icon": "settings",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Bottom Navigation Bar",
+          "type": "Footer",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Same 5-item bar as every main screen, with Profile active in rose.",
+          "interaction": "Switches tabs.",
+          "icon": "user",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Reached from the Profile tab. Users log in or register, review history, tap Reorder to go to Cart & Checkout, or tap an active order to see Order Tracking."
+    },
+    {
+      "name": "Florist & Admin Dashboard",
+      "purpose": "Gives florists and admins a fast queue of incoming orders sorted by delivery date, plus catalog and stock management. Couriers use the same status controls to mark orders delivered.",
+      "key_components": [
+        {
+          "name": "Dashboard Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Deep green (#2F6F5E) header with white title 'Studio Dashboard', a role chip (Florist / Admin / Courier), and a bell icon showing new order count.",
+          "interaction": "Bell opens the new-orders list. Role chip shows the current role and permissions.",
+          "icon": "bell",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Summary Stat Cards",
+          "type": "Card",
+          "position": "top",
+          "size": "small",
+          "styling": "Horizontal scroll of 3 compact cards: New orders 7, Due today 4, Low stock 3. Numbers are 24px bold. The Low stock card has an amber accent.",
+          "interaction": "Tapping a card filters the queue or opens the low stock list.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Queue Tabs",
+          "type": "List",
+          "position": "top",
+          "size": "small",
+          "styling": "Segmented control: Orders, Products, Inventory. Selected tab is a green underline with bold text.",
+          "interaction": "Switches between the order queue, the product list and stock levels.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Order Search and Filter",
+          "type": "Input",
+          "position": "top",
+          "size": "medium",
+          "styling": "48px search field with placeholder 'Search by order # or recipient' and a small filter button on the right.",
+          "interaction": "Filters the queue by status, delivery date and courier.",
+          "icon": "filter",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Order Queue Card",
+          "type": "Card",
+          "position": "center",
+          "size": "large",
+          "styling": "Cards sorted by delivery date, soonest first. Each shows order number, delivery window with a red 'Due in 2h' chip when urgent, recipient area, item thumbnails, and a coloured status chip (New, Preparing, Ready, Out for delivery).",
+          "interaction": "Tapping expands to full details: items, gift message card text and address. New orders appear at the top with a subtle highlight.",
+          "icon": null,
+          "has_image": true,
+          "image_type": "product"
+        },
+        {
+          "name": "Status Update Control",
+          "type": "Button",
+          "position": "center",
+          "size": "medium",
+          "styling": "Full-width 48px green button on each order card whose label is the next step: 'Start preparing', 'Mark ready', 'Out for delivery', 'Mark delivered'. A secondary 'Report issue' text link sits beside it.",
+          "interaction": "Tapping updates the status and notifies the customer through push within 30 seconds. Mark delivered asks for a delivery photo and records the time.",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Product Management Row",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "styling": "Rows with a 56px thumbnail, name, price, stock count and an Active toggle. Low stock counts show in amber, zero in red with 'Out of stock'.",
+          "interaction": "Tapping a row opens the edit form. The toggle hides the product from the catalog. Changes show in the catalog within 1 minute.",
+          "icon": "edit",
+          "has_image": true,
+          "image_type": "product"
+        },
+        {
+          "name": "Stock Adjuster",
+          "type": "Input",
+          "position": "center",
+          "size": "small",
+          "styling": "Inline stepper on each inventory row with minus, numeric field and plus, plus a 'Save' text button that appears once the value changes.",
+          "interaction": "Adjusts stock. Reaching zero marks the product unavailable and blocks add-to-cart.",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Delete Product Action",
+          "type": "Button",
+          "position": "center",
+          "size": "small",
+          "styling": "Red text button 'Remove product' at the bottom of the edit form, with a confirmation modal 'Remove this product? It will be hidden from customers.'.",
+          "interaction": "Confirm removes the product from the catalog. Cancel closes the modal.",
+          "icon": "trash",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Add Product Floating Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "56px circular floating action button in rose with a white plus icon, bottom right, above the safe area. It expands to the label 'New product' on scroll to top.",
+          "interaction": "Opens a full-screen form: photos, name, description, price, occasion tags, stock and Save product.",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Florists, couriers and admins reach this after logging in with a staff role. Tapping an order expands it. Tapping a status button updates the customer's tracking view. The FAB leads to the product form, and saving returns to the Products tab."
+    }
+  ],
+  "ui_components": [
+    {
+      "name": "Primary Button",
+      "type": "Button",
+      "position": "bottom",
+      "size": "large",
+      "styling": "52px height, full width, rose (#D6336C) fill with a subtle gradient to #E64980, white 16px semibold label, 14px radius, soft rose shadow. Disabled is 40% opacity grey. Loading state shows a spinner in place of the label.",
+      "interaction": "Pressed state darkens 8% and scales to 0.98. Triggers the main action of the screen.",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Secondary Button",
+      "type": "Button",
+      "position": "bottom",
+      "size": "medium",
+      "styling": "48px height, white fill, 1.5px rose border, rose label, 14px radius, no shadow.",
+      "interaction": "Pressed state fills with a light rose tint. Used for less important actions such as Get help and Create account.",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Text Input",
+      "type": "Input",
+      "position": "center",
+      "size": "medium",
+      "styling": "52px height, white fill, 1px #E9D5DA border, 12px radius, 15px text, grey placeholder. Focus state has a 2px rose border. Error state has a red border and 12px helper text below.",
+      "interaction": "Focus raises the keyboard with the correct input type. Validates on blur.",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Search Bar",
+      "type": "Input",
+      "position": "top",
+      "size": "large",
+      "styling": "52px pill field with a leading search icon, soft shadow and placeholder text. A clear button appears when text is entered.",
+      "interaction": "Shows recent searches on focus and filters results as the user types, debounced at 250ms.",
+      "icon": "search",
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Product Card",
+      "type": "Card",
+      "position": "center",
+      "size": "medium",
+      "styling": "White card, 16px radius, soft shadow (0 4px 16px rgba(43,32,36,0.08)), 4:5 image, name, descriptor, price and a circular add button. Includes a heart toggle on the image.",
+      "interaction": "Tap opens Product Details. The plus button adds to the cart. Out-of-stock variant is greyed with an Unavailable badge and a disabled add action.",
+      "icon": "heart",
+      "has_image": true,
+      "image_type": "product"
+    },
+    {
+      "name": "Filter Chip",
+      "type": "List",
+      "position": "top",
+      "size": "small",
+      "styling": "36px pill, 14px text. Selected is solid rose with white text. Unselected is white with a grey border.",
+      "interaction": "Tap toggles selection and refreshes the results.",
+      "icon": "filter",
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Status Chip",
+      "type": "Card",
+      "position": "top",
+      "size": "small",
+      "styling": "24px pill with a tinted background and darker text: New (blue-grey), Preparing (amber), Out for delivery (rose), Delivered (green), Cancelled (red).",
+      "interaction": "Display only. Colour and label update automatically when status changes.",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Bottom Navigation Bar",
+      "type": "Footer",
+      "position": "bottom",
+      "size": "medium",
+      "styling": "64px white bar with hairline top border, 5 icon and label items. Active item is rose with a pill indicator.",
+      "interaction": "Tapping switches tabs and preserves each tab's scroll state.",
+      "icon": "home",
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Bottom Sheet",
+      "type": "Modal",
+      "position": "bottom",
+      "size": "large",
+      "styling": "White sheet with a 24px top radius, a grab handle and a dimmed backdrop at 40%. Sticky primary action at the bottom.",
+      "interaction": "Slides up on open. Dismiss by dragging down or tapping the backdrop. Used for filters, sort and address selection.",
+      "icon": "filter",
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Toast and Inline Banner",
+      "type": "Modal",
+      "position": "top",
+      "size": "small",
+      "styling": "Rounded 12px message with a coloured left border: green for success, red for error, amber for warning. 14px text and an optional action link.",
+      "interaction": "Toasts auto-dismiss after 3 seconds. Error banners stay until dismissed or resolved.",
+      "icon": "bell",
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Timeline Step",
+      "type": "List",
+      "position": "center",
+      "size": "medium",
+      "styling": "Vertical stepper item with a 20px circle and a connecting line. Completed is green, current is rose with a pulse, upcoming is a grey outline. Title in semibold, time in grey.",
+      "interaction": "Tap expands detail text for the step.",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    }
+  ],
+  "responsive_design": "The design is mobile-first and works from 360px wide upward. Layout uses an 8px spacing grid and 16 to 20px side margins. The product grid shows 2 columns from 360px, 3 from 600px and 4 from 1024px. On tablets and web, the bottom navigation becomes a left side rail from 768px, and checkout switches to two columns with the order summary sticky on the right. Touch targets are at least 44px. Bottom bars respect safe-area insets on iOS and gesture navigation on Android. Maps and galleries keep aspect ratios and scale smoothly. The admin dashboard becomes a table-based two-pane layout on desktop, with the order queue on the left and details on the right. Images are lazy loaded, resized by device and compressed to keep catalog and checkout loading under 2 seconds.",
+  "accessibility": "All text meets WCAG 2.1 AA contrast (4.5:1 for body text). White text on the rose primary is used only at 16px semibold or larger. Every icon button has an accessible label, for example 'Add Blush Garden Peonies to cart'. Status is never shown by colour alone: chips always carry text and the timeline uses labelled steps. Touch targets are at least 44 by 44 px. Form fields have persistent labels or placeholders with programmatic labels and clear, specific error messages such as 'Card number is incomplete'. Screen reader order follows visual order, and map content has a text alternative with the current status and ETA. Dynamic type is supported up to 200% without clipping. Reduced motion settings disable pulse and parallax effects. Out-of-stock products announce 'Unavailable' to screen readers and expose a disabled state. Images include descriptive alt text.",
+  "animations": "Motion is restrained and purposeful. Screen transitions use a native 250ms slide with the back gesture supported. Buttons scale to 0.98 on press in 100ms. Adding to the cart animates a small thumbnail flying to the sticky cart bar over 300ms, and the bar slides up. The heart toggle uses a 200ms scale bounce. Bottom sheets slide up in 280ms with ease-out. The timeline's current step has a slow 1.5s pulse, and the courier marker glides between positions over 1s. Skeleton shimmer placeholders appear while the catalog loads. Success after payment plays a 600ms check mark draw. Error banners fade and slide down in 200ms. All non-essential animation is disabled when reduced motion is on.",
+  "icons": "A single line-icon set with 2px strokes and rounded caps is used at 24px, with 20px in chips and rows. Only these names are used: home, search, user, settings, bell, bookmark, heart, filter, plus, edit, trash, share. Mapping: home for the catalog tab, search for search fields and the Search tab, bell for notifications and order updates, heart for Saved and favorite toggles, user for Profile and account, settings for account preferences and privacy, filter for the filter sheet, plus for add to cart, add address and add product, edit for changing addresses, messages and products, trash for removing cart items and products, share for sharing products and tracking links, bookmark is reserved for saving collections. Active icons are rose, inactive are grey (#8A7A80). Back navigation uses a text chevron. No emojis are used anywhere. Product, user and map imagery is photographic, with rounded corners matching the cards."
+}

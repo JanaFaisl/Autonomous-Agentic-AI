@@ -1,0 +1,185 @@
+{
+  "plan_name": "Real-Time Inventory Management Tool MVP Plan",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Design and provision PostgreSQL schema (users, products, inventory, stock_movements, notifications tables with indexes and FK constraints)",
+      "assigned_agent": "DBA",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": []
+    },
+    {
+      "id": "T2",
+      "title": "Implement JWT-based user authentication API (register, login, token refresh, role-based middleware) with bcrypt password hashing",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Build Login screen and Settings & User Management screen (role assignment, add/edit user, sign out) with role-restricted UI sections",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T2"
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "Implement barcode scanning REST API endpoint (product lookup by barcode, create new product flow) and integrate QuaggaJS/ZXing on frontend",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1",
+        "T2"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Build Barcode Scanner screen (camera viewfinder, scan status, manual entry toggle, unknown barcode modal, recent scans list)",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T4"
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Implement real-time inventory tracking API (stock movement CRUD, inventory quantity updates) with WebSocket broadcast on every stock change",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T1",
+        "T2"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Build Dashboard screen (KPI stats row, live stock feed via WebSocket, low stock alerts list, quick scan FAB, bottom navigation, real-time sync indicator)",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F2",
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Build Inventory List screen (search, filter chips, product list with stock badges, swipe actions, add product FAB) and Product Detail screen (stock widget, adjust stock panel, threshold setting, movement history)",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F2",
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Implement low stock alert engine (server-side threshold check on inventory update, notification record creation, WebSocket push to manager sessions within 30 seconds)",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Implement reports and analytics API (stock movement by date range, inventory valuation calculation, top moving products aggregation)",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1",
+        "T2",
+        "T6"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Build Reports & Analytics screen (date range picker, report type tabs, valuation summary card, stock movement bar chart, top products list, export button)",
+      "assigned_agent": "Designer",
+      "priority": "low",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T10"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "PWA configuration, responsive layout (bottom nav mobile / side rail desktop), accessibility audit (WCAG 2.1 AA), and end-to-end integration testing across all features",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T3",
+        "T5",
+        "T7",
+        "T8",
+        "T9",
+        "T11"
+      ]
+    }
+  ],
+  "risks": [
+    "WebSocket scalability under 50 concurrent users may require load testing and potential switch to a managed real-time service (e.g., Ably or Pusher) if self-hosted Node.js shows latency beyond the 2-second SLA.",
+    "Barcode scanning accuracy on low-end mobile cameras using QuaggaJS may be unreliable; fallback to ZXing or a native device API may be needed, adding unplanned integration effort.",
+    "JWT token refresh logic and role-based middleware complexity could introduce security gaps if not thoroughly tested, risking unauthorized access to restricted endpoints.",
+    "Report generation queries over large stock_movements datasets without proper indexing and pagination may cause slow response times, requiring query optimization before launch.",
+    "Single-developer or small-team bandwidth may compress testing cycles, increasing the risk of regressions when integrating real-time WebSocket updates with barcode scan and notification flows simultaneously."
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database",
+    "MVP Plan"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Register Screen captures Name field with no schema support",
+      "message": "The Register Screen design includes a NameInput component, but the users table has no name or display_name column, creating a mismatch between the UI and the database schema."
+    },
+    {
+      "severity": "Medium",
+      "item": "Soft delete in schema not reflected in requirements or design",
+      "message": "The tasks table implements soft delete via a deleted_at column, but F3 (Task Deletion) specifies permanent removal and no design component filters out soft-deleted records, risking deleted tasks reappearing in the task list."
+    },
+    {
+      "severity": "Medium",
+      "item": "Timestamp columns lack timezone awareness specification",
+      "message": "The users and tasks tables define created_at, updated_at, and deleted_at as type timestamp rather than timestamptz, which can cause incorrect time handling for GDPR compliance and multi-timezone users."
+    },
+    {
+      "severity": "Medium",
+      "item": "Task Detail Screen lists F1 but Add Task Screen owns task creation",
+      "message": "Feature F1 (Task Creation) is assigned to both the Task Detail Screen and the Add Task Screen; the Task Detail Screen has no creation components, making the F1 assignment on that screen misleading and inconsistent across artifacts."
+    }
+  ],
+  "required_fixes": [
+    "Add a display_name or name column (varchar, nullable) to the users table to support the Name field captured on the Register Screen, or remove the NameInput component from the Register Screen design.",
+    "Align the deletion strategy across all artifacts: either update F3 acceptance criteria and the design to acknowledge soft delete behavior (filtering deleted_at IS NULL in all queries), or remove the deleted_at column and implement hard delete as the requirements currently specify.",
+    "Change all timestamp columns (created_at, updated_at, deleted_at) in both the users and tasks tables to timestamptz (timestamp with time zone) to ensure correct temporal data handling and GDPR compliance.",
+    "Remove F1 from the Task Detail Screen's feature_ids list so that feature-to-screen traceability is accurate and unambiguous across the design artifact."
+  ],
+  "recommendations": [
+    "Add an index on tasks.deleted_at (or a partial index WHERE deleted_at IS NULL) to optimize the common query pattern of fetching only active tasks for the dashboard.",
+    "Consider adding a rate-limiting or account-lockout NFR for failed login attempts to strengthen the security posture beyond the existing bcrypt password hashing requirement.",
+    "Define an explicit ON DELETE CASCADE constraint in the schema DDL for tasks.user_id to enforce the referential integrity noted in the relationship notes and prevent orphaned task records if a user account is removed."
+  ]
+}

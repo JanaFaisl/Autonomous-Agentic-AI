@@ -1,0 +1,732 @@
+{
+  "project_name": "Hospital Appointment Booking System",
+  "features": [
+    {
+      "id": "F1",
+      "name": "Patient Registration",
+      "description": "Patients can create and manage their accounts with personal and medical information.",
+      "priority": "High",
+      "user_stories": [
+        "As a patient, I can register an account so that I can book appointments with doctors.",
+        "As a patient, I can update my profile information so that my records are current."
+      ],
+      "acceptance_criteria": [
+        "Given a new patient, When they complete the registration form, Then an account is created and confirmation email is sent.",
+        "Given a registered patient, When they update their profile, Then changes are saved and reflected immediately."
+      ]
+    },
+    {
+      "id": "F2",
+      "name": "Appointment Scheduling",
+      "description": "Patients can view available time slots and book appointments with specific doctors.",
+      "priority": "High",
+      "user_stories": [
+        "As a patient, I can view available appointment slots so that I can choose a convenient time.",
+        "As a patient, I can book an appointment with a specific doctor so that I can receive medical care."
+      ],
+      "acceptance_criteria": [
+        "Given available doctors, When a patient searches by specialty or name, Then matching doctors and their slots are displayed.",
+        "Given an available time slot, When a patient confirms booking, Then the appointment is reserved and confirmation is sent."
+      ]
+    },
+    {
+      "id": "F3",
+      "name": "Appointment Management",
+      "description": "Patients and doctors can view, reschedule, or cancel existing appointments.",
+      "priority": "High",
+      "user_stories": [
+        "As a patient, I can cancel my appointment so that the slot becomes available for others.",
+        "As a doctor, I can view my appointment schedule so that I can prepare for patient visits."
+      ],
+      "acceptance_criteria": [
+        "Given a booked appointment, When a patient cancels at least 24 hours in advance, Then the slot is freed and notification is sent.",
+        "Given a doctor login, When they access their dashboard, Then all scheduled appointments for the day are displayed."
+      ]
+    },
+    {
+      "id": "F4",
+      "name": "Doctor Availability Management",
+      "description": "Doctors can set and update their available time slots for patient appointments.",
+      "priority": "Medium",
+      "user_stories": [
+        "As a doctor, I can set my available hours so that patients can book during those times.",
+        "As a doctor, I can block time slots so that I can manage personal or emergency commitments."
+      ],
+      "acceptance_criteria": [
+        "Given a doctor account, When they set availability, Then those slots appear in the patient booking interface.",
+        "Given existing availability, When a doctor blocks a slot, Then it becomes unavailable for new bookings immediately."
+      ]
+    },
+    {
+      "id": "F5",
+      "name": "Notifications and Reminders",
+      "description": "System sends automated reminders and notifications about appointments to patients and doctors.",
+      "priority": "Medium",
+      "user_stories": [
+        "As a patient, I can receive appointment reminders so that I don't miss my scheduled visit.",
+        "As a doctor, I can receive notifications of new bookings so that I stay informed of my schedule."
+      ],
+      "acceptance_criteria": [
+        "Given an upcoming appointment, When it is 24 hours away, Then an email and SMS reminder is sent to the patient.",
+        "Given a new booking, When a patient confirms an appointment, Then the doctor receives an instant notification."
+      ]
+    }
+  ],
+  "technical_requirements": {
+    "platform": [
+      "Web",
+      "Mobile"
+    ],
+    "technologies": [
+      "React",
+      "Node.js",
+      "Express",
+      "JWT Authentication",
+      "Twilio SMS API",
+      "SendGrid Email API"
+    ],
+    "database": "PostgreSQL"
+  },
+  "non_functional_requirements": [
+    {
+      "category": "Performance",
+      "requirement": "The system must load appointment search results in under 2 seconds with up to 500 concurrent users."
+    },
+    {
+      "category": "Security",
+      "requirement": "All patient data must be encrypted at rest and in transit using AES-256 and TLS 1.3 protocols."
+    },
+    {
+      "category": "Availability",
+      "requirement": "The system must maintain 99.5% uptime during business hours (8 AM to 8 PM) across all time zones."
+    },
+    {
+      "category": "Usability",
+      "requirement": "Patients must be able to complete appointment booking in 3 clicks or less from the search results page."
+    },
+    {
+      "category": "Compliance",
+      "requirement": "The system must comply with HIPAA regulations for handling protected health information (PHI)."
+    }
+  ],
+  "user_roles": [
+    "Patient",
+    "Doctor",
+    "Administrator",
+    "Receptionist"
+  ],
+  "database_schema": {
+    "tables": [
+      {
+        "name": "users",
+        "purpose": "Store all system users including patients, doctors, and administrators",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Unique email for login"
+          },
+          {
+            "name": "password_hash",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Hashed password"
+          },
+          {
+            "name": "role",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "User role: patient, doctor, admin, receptionist"
+          },
+          {
+            "name": "first_name",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "last_name",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "phone",
+            "type": "VARCHAR(20)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Contact phone number"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": null
+          },
+          {
+            "name": "updated_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": null
+          }
+        ],
+        "indexes": [
+          "email",
+          "role"
+        ],
+        "relationships": []
+      },
+      {
+        "name": "patients",
+        "purpose": "Store patient-specific information and medical details",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Foreign key to users table"
+          },
+          {
+            "name": "date_of_birth",
+            "type": "DATE",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "gender",
+            "type": "VARCHAR(20)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "address",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "emergency_contact",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "emergency_phone",
+            "type": "VARCHAR(20)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "medical_history",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Brief medical history"
+          },
+          {
+            "name": "allergies",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": null
+          }
+        ],
+        "indexes": [
+          "user_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Each patient links to one user account"
+          }
+        ]
+      },
+      {
+        "name": "doctors",
+        "purpose": "Store doctor-specific information including specialties and credentials",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Foreign key to users table"
+          },
+          {
+            "name": "specialty",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Medical specialty"
+          },
+          {
+            "name": "license_number",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Medical license number"
+          },
+          {
+            "name": "qualification",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Educational qualifications"
+          },
+          {
+            "name": "experience_years",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "consultation_fee",
+            "type": "DECIMAL(10,2)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Fee per consultation"
+          },
+          {
+            "name": "bio",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Doctor biography"
+          }
+        ],
+        "indexes": [
+          "user_id",
+          "specialty"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Each doctor links to one user account"
+          }
+        ]
+      },
+      {
+        "name": "availability",
+        "purpose": "Store doctor availability schedules and time slots",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "doctor_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to doctors table"
+          },
+          {
+            "name": "day_of_week",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "0=Sunday, 6=Saturday"
+          },
+          {
+            "name": "start_time",
+            "type": "TIME",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Availability start time"
+          },
+          {
+            "name": "end_time",
+            "type": "TIME",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Availability end time"
+          },
+          {
+            "name": "slot_duration",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "30",
+            "notes": "Duration in minutes"
+          },
+          {
+            "name": "is_active",
+            "type": "BOOLEAN",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "true",
+            "notes": "Whether this availability is active"
+          }
+        ],
+        "indexes": [
+          "doctor_id",
+          "day_of_week"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "doctors",
+            "fk": "doctor_id",
+            "ref": "id",
+            "notes": "Each availability slot belongs to one doctor"
+          }
+        ]
+      },
+      {
+        "name": "appointments",
+        "purpose": "Store all appointment bookings between patients and doctors",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "patient_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to patients table"
+          },
+          {
+            "name": "doctor_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to doctors table"
+          },
+          {
+            "name": "appointment_date",
+            "type": "DATE",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Date of appointment"
+          },
+          {
+            "name": "start_time",
+            "type": "TIME",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Appointment start time"
+          },
+          {
+            "name": "end_time",
+            "type": "TIME",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Appointment end time"
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "scheduled",
+            "notes": "scheduled, completed, cancelled, no-show"
+          },
+          {
+            "name": "reason",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Reason for visit"
+          },
+          {
+            "name": "notes",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Additional notes"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": null
+          },
+          {
+            "name": "updated_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": null
+          }
+        ],
+        "indexes": [
+          "patient_id",
+          "doctor_id",
+          "appointment_date",
+          "status"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "patients",
+            "fk": "patient_id",
+            "ref": "id",
+            "notes": "Each appointment belongs to one patient"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "doctors",
+            "fk": "doctor_id",
+            "ref": "id",
+            "notes": "Each appointment belongs to one doctor"
+          }
+        ]
+      },
+      {
+        "name": "notifications",
+        "purpose": "Store notification and reminder records sent to users",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to users table"
+          },
+          {
+            "name": "appointment_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to appointments table"
+          },
+          {
+            "name": "type",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "email, sms, push"
+          },
+          {
+            "name": "subject",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Notification subject"
+          },
+          {
+            "name": "message",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Notification content"
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "pending",
+            "notes": "pending, sent, failed"
+          },
+          {
+            "name": "sent_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "When notification was sent"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": null
+          }
+        ],
+        "indexes": [
+          "user_id",
+          "appointment_id",
+          "status"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Each notification is sent to one user"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "appointments",
+            "fk": "appointment_id",
+            "ref": "id",
+            "notes": "Notification may relate to an appointment"
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "Appointment slots are 30 minutes by default but can be customized per doctor",
+      "Patients can only book one appointment per doctor per day",
+      "Cancellations must be made at least 24 hours in advance to avoid penalties",
+      "The system operates in a single timezone initially, with multi-timezone support planned for future",
+      "Email and SMS notifications are sent for appointment confirmations, reminders, and cancellations",
+      "Doctor availability repeats weekly unless specifically blocked",
+      "User authentication uses JWT tokens with 24-hour expiration"
+    ]
+  },
+  "model_used": "CrewAI",
+  "timestamp": "2026-11-22 17:39:18"
+}

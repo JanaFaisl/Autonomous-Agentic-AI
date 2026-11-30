@@ -1,0 +1,97 @@
+{
+  "gate_decision": "FAIL",
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": false,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Design vs Database: user name",
+      "message": "The Create Account screen collects an optional Name, and the Profile screen shows 'Alex Morgan' and initials 'AM'. The users table has no name or display_name column, so this data cannot be stored or shown. The requirements for registration only mention email and password."
+    },
+    {
+      "severity": "High",
+      "item": "Design vs Requirements/Database: due date and overdue status",
+      "message": "The design shows a 'Due soon' badge on task cards and an 'overdue' (red) variant of the Status Badge. No requirement defines due dates. The tasks table has no due_date column, so the badges have no data source. Either add the feature to requirements and schema or remove the badges."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Database: task reminders preference",
+      "message": "The Profile screen has a 'Task reminders' toggle that 'saves immediately'. There is no requirement for notifications or reminders, and no column or table stores user preferences. The toggle cannot persist."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements: Administrator role",
+      "message": "user_roles lists 'Administrator', and the schema models roles and user_roles. No feature, user story, acceptance criterion or design screen describes administrator capabilities. The role is undefined and untestable, and the roles tables add complexity without a requirement behind them."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs NFR (Usability)",
+      "message": "The NFR says a task can be created in no more than 2 interactions from the main screen. The design describes three steps (tap the floating button, type a title, tap 'Add Task'). The claim of 'two interactions' is ambiguous. Define what counts as an interaction, or allow Enter to submit and state that clearly."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design: features beyond requirements",
+      "message": "The design adds an Edit task flow, task Search, a Share action, a password strength meter, an 'Add another' toggle, a Forgot Password link and settings placeholders. None of these are in the requirements. Edit, search and share have no acceptance criteria. Only edit is backed by schema fields (title, description, updated_at). Scope is unclear and testing is incomplete."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements: database_schema field",
+      "message": "The requirements artifact has database_schema set to null while the schema was produced separately. Traceability between requirements and the schema is therefore not recorded."
+    },
+    {
+      "severity": "Low",
+      "item": "Design vs Database: description length",
+      "message": "The UI limits the description to 500 characters ('0/500'). The database column is unbounded text. The title limit is 255 in the schema, but the UI does not define a title limit. Align the limits in the UI, API validation and DB."
+    },
+    {
+      "severity": "Low",
+      "item": "Database: email uniqueness",
+      "message": "Case-insensitive uniqueness depends on the application lowercasing the email. Use citext or a unique index on lower(email) to enforce this at the database level."
+    },
+    {
+      "severity": "Low",
+      "item": "Database: redundant indexes",
+      "message": "Separate indexes on users.email and roles.name duplicate the indexes implied by their unique constraints."
+    },
+    {
+      "severity": "Low",
+      "item": "Database: data integrity",
+      "message": "No CHECK constraint ties is_completed to completed_at. Timestamps use 'timestamp' without time zone while the notes say UTC. updated_at has no defined trigger."
+    },
+    {
+      "severity": "Low",
+      "item": "Design: label and flow inconsistencies",
+      "message": "Active tasks are labelled 'Active' in the filter but 'In progress' in the status badge. Tapping the progress card sets the Active filter, which is not obvious. Delete on My Tasks is reachable only by swipe (no keyboard or desktop alternative) apart from the Details screen. The Create Account footer is named 'Terms' but has no terms link. The Forgot Password link is a dead end."
+    },
+    {
+      "severity": "Low",
+      "item": "Requirements: NFR coverage",
+      "message": "The NFRs are measurable for performance, security, availability and usability. Password policy (minimum length), login rate limiting, browser support and accessibility targets are not in the requirements. The design states WCAG 2.1 AA and an 8-character password hint without a requirement behind them."
+    }
+  ],
+  "required_fixes": [
+    "Resolve the user name mismatch: add a nullable name (display_name) column to users and add it to the requirements, or remove the Name field and the name and initials display from the design.",
+    "Resolve due dates: either add a due-date feature to requirements with a tasks.due_date column and overdue logic, or remove the 'Due soon' badge and the overdue badge variant from the design.",
+    "Resolve task reminders: either add a notifications requirement with a storage field (e.g. a user_preferences table or users.reminders_enabled), or remove the toggle from the Profile screen.",
+    "Define the Administrator role: add user stories and acceptance criteria, and design screens for it, or remove the role from the requirements and the roles and user_roles tables.",
+    "Clarify the 'two interactions' creation NFR and make the design match it (for example, count the floating button tap plus Enter-to-submit, or revise the NFR).",
+    "Add requirements and acceptance criteria for edit, search and share, or mark them as out of scope and remove them from the MVP design.",
+    "Populate the requirements database_schema reference or explicitly state that the schema is delivered separately."
+  ],
+  "recommendations": [
+    "Add a requirements-to-design-to-schema traceability matrix so every UI element, such as name, due date, reminders and search, maps to a requirement and to a stored field or API.",
+    "Harden the database: use timestamptz, add CHECK ((is_completed AND completed_at IS NOT NULL) OR (NOT is_completed AND completed_at IS NULL)), enforce lowercase email via citext or a lower(email) unique index, and drop the redundant single-column indexes.",
+    "Add NFRs for password policy, login rate limiting and brute-force protection, JWT expiry and refresh strategy, browser support and the accessibility target (WCAG 2.1 AA).",
+    "Keep the MVP lean by removing or deferring placeholder items (settings list, Forgot Password, Share, unused icon names such as bookmark and heart) until they have requirements.",
+    "Provide a non-swipe delete path on the My Tasks list for keyboard and desktop users, and align the status wording (Active vs In progress) across the filter, badge and stats."
+  ]
+}

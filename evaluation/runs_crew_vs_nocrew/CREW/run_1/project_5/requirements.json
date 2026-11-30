@@ -1,0 +1,516 @@
+{
+  "project_name": "Real-Time Inventory Management Tool for Small Retail Stores",
+  "features": [
+    {
+      "id": "F1",
+      "name": "Barcode Scanning & Product Lookup",
+      "description": "Allows staff to scan product barcodes to instantly retrieve and update inventory records.",
+      "priority": "High",
+      "user_stories": [
+        "As a store clerk, I can scan a product barcode so that I can quickly retrieve product details without manual entry.",
+        "As a store manager, I can scan barcodes during stock intake so that inventory counts are updated in real time."
+      ],
+      "acceptance_criteria": [
+        "Given a valid barcode is scanned, When the scan is processed, Then the product details appear within 1 second.",
+        "Given an unknown barcode is scanned, When the scan is processed, Then the system prompts the user to create a new product entry."
+      ]
+    },
+    {
+      "id": "F2",
+      "name": "Real-Time Inventory Tracking",
+      "description": "Tracks stock levels in real time and reflects changes immediately across all sessions.",
+      "priority": "High",
+      "user_stories": [
+        "As a store manager, I can view live stock levels so that I can make informed purchasing decisions.",
+        "As a store clerk, I can see updated inventory counts after each sale or restock so that records stay accurate."
+      ],
+      "acceptance_criteria": [
+        "Given a product is sold or restocked, When the transaction is saved, Then the inventory count updates within 2 seconds for all active users.",
+        "Given multiple users are logged in, When one user updates stock, Then all other users see the updated count without refreshing."
+      ]
+    },
+    {
+      "id": "F3",
+      "name": "Low Stock Alerts & Notifications",
+      "description": "Automatically notifies managers when product stock falls below a configurable threshold.",
+      "priority": "High",
+      "user_stories": [
+        "As a store manager, I can set minimum stock thresholds per product so that I am alerted before running out.",
+        "As a store manager, I can receive real-time notifications when stock is low so that I can reorder promptly."
+      ],
+      "acceptance_criteria": [
+        "Given a product's stock falls at or below its threshold, When the update is saved, Then a notification is sent to the manager within 30 seconds.",
+        "Given a manager sets a threshold for a product, When the threshold is saved, Then the system uses that value for future low-stock checks."
+      ]
+    },
+    {
+      "id": "F4",
+      "name": "Inventory Reports & Analytics",
+      "description": "Generates reports on stock movement, sales trends, and inventory valuation for decision-making.",
+      "priority": "Medium",
+      "user_stories": [
+        "As a store manager, I can generate a stock movement report so that I can identify fast and slow-moving products.",
+        "As a store owner, I can view inventory valuation reports so that I can assess the financial value of current stock."
+      ],
+      "acceptance_criteria": [
+        "Given a date range is selected, When the report is generated, Then it displays stock movement data for all products within that period.",
+        "Given the manager requests an inventory valuation, When the report loads, Then it shows total stock value calculated from current quantities and costs."
+      ]
+    },
+    {
+      "id": "F5",
+      "name": "User Authentication & Role Management",
+      "description": "Provides secure login and role-based access control to restrict features by user type.",
+      "priority": "High",
+      "user_stories": [
+        "As a store owner, I can assign roles to staff members so that access to sensitive features is appropriately restricted.",
+        "As a store clerk, I can log in with my credentials so that my actions are tracked and attributed to my account."
+      ],
+      "acceptance_criteria": [
+        "Given a user submits valid credentials, When login is processed, Then the user is granted access to features permitted by their role only.",
+        "Given an unauthorized user attempts to access a restricted page, When the request is made, Then the system redirects them with an access-denied message."
+      ]
+    }
+  ],
+  "technical_requirements": {
+    "platform": [
+      "Web",
+      "Mobile (PWA)"
+    ],
+    "technologies": [
+      "React",
+      "Node.js",
+      "Express",
+      "WebSockets",
+      "REST API",
+      "JWT Authentication",
+      "Barcode scanning library (QuaggaJS or ZXing)"
+    ],
+    "database": "PostgreSQL"
+  },
+  "non_functional_requirements": [
+    {
+      "category": "Performance",
+      "requirement": "Inventory updates triggered by barcode scans must reflect across all active sessions within 2 seconds under 50 concurrent users."
+    },
+    {
+      "category": "Availability",
+      "requirement": "The system must maintain 99.5% uptime during store operating hours (6 AM to 11 PM local time)."
+    },
+    {
+      "category": "Security",
+      "requirement": "All API endpoints must require JWT authentication; tokens must expire after 8 hours and be refreshed securely."
+    },
+    {
+      "category": "Usability",
+      "requirement": "Core workflows (scan, update stock, view alerts) must be completable in 3 steps or fewer on both desktop and mobile screens."
+    },
+    {
+      "category": "Compliance",
+      "requirement": "All user data and inventory records must be retained for a minimum of 3 years to comply with standard retail audit requirements."
+    }
+  ],
+  "user_roles": [
+    "Store Owner",
+    "Store Manager",
+    "Store Clerk"
+  ],
+  "database_schema": {
+    "tables": [
+      {
+        "name": "users",
+        "purpose": "Stores user accounts and authentication details.",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "name",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Full name of the user"
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR(150)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Login email"
+          },
+          {
+            "name": "password_hash",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Bcrypt hashed password"
+          },
+          {
+            "name": "role",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "clerk",
+            "notes": "One of: owner, manager, clerk"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "NOW()",
+            "notes": null
+          }
+        ],
+        "indexes": [
+          "idx_users_email"
+        ],
+        "relationships": []
+      },
+      {
+        "name": "products",
+        "purpose": "Stores product catalog including barcode and pricing information.",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "name",
+            "type": "VARCHAR(200)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Product name"
+          },
+          {
+            "name": "barcode",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Scanned barcode value"
+          },
+          {
+            "name": "sku",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": true,
+            "unique": true,
+            "default": null,
+            "notes": "Stock keeping unit"
+          },
+          {
+            "name": "cost_price",
+            "type": "NUMERIC(10,2)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "0.00",
+            "notes": "Purchase cost per unit"
+          },
+          {
+            "name": "sell_price",
+            "type": "NUMERIC(10,2)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "0.00",
+            "notes": "Retail selling price"
+          },
+          {
+            "name": "low_stock_threshold",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "5",
+            "notes": "Alert trigger level"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "NOW()",
+            "notes": null
+          }
+        ],
+        "indexes": [
+          "idx_products_barcode",
+          "idx_products_sku"
+        ],
+        "relationships": [
+          {
+            "type": "one-to-many",
+            "to_table": "inventory",
+            "fk": "id",
+            "ref": "product_id",
+            "notes": "A product has one inventory record"
+          },
+          {
+            "type": "one-to-many",
+            "to_table": "stock_movements",
+            "fk": "id",
+            "ref": "product_id",
+            "notes": "A product has many stock movement entries"
+          }
+        ]
+      },
+      {
+        "name": "inventory",
+        "purpose": "Tracks current stock quantity for each product.",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "product_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "FK to products"
+          },
+          {
+            "name": "quantity",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "0",
+            "notes": "Current stock level"
+          },
+          {
+            "name": "updated_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "NOW()",
+            "notes": "Last update timestamp"
+          }
+        ],
+        "indexes": [
+          "idx_inventory_product_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "products",
+            "fk": "product_id",
+            "ref": "id",
+            "notes": "Each inventory record belongs to one product"
+          }
+        ]
+      },
+      {
+        "name": "stock_movements",
+        "purpose": "Logs all stock changes including sales, restocks, and adjustments.",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "product_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "FK to products"
+          },
+          {
+            "name": "user_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "FK to users who made the change"
+          },
+          {
+            "name": "movement_type",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "One of: sale, restock, adjustment"
+          },
+          {
+            "name": "quantity_change",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Positive for additions, negative for reductions"
+          },
+          {
+            "name": "notes",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Optional reason or reference"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "NOW()",
+            "notes": null
+          }
+        ],
+        "indexes": [
+          "idx_stock_movements_product_id",
+          "idx_stock_movements_created_at"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "products",
+            "fk": "product_id",
+            "ref": "id",
+            "notes": null
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": null
+          }
+        ]
+      },
+      {
+        "name": "notifications",
+        "purpose": "Stores low-stock and system alerts sent to managers.",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "FK to recipient user"
+          },
+          {
+            "name": "product_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "FK to related product if applicable"
+          },
+          {
+            "name": "message",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Notification message content"
+          },
+          {
+            "name": "is_read",
+            "type": "BOOLEAN",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "false",
+            "notes": "Whether the user has read the notification"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "NOW()",
+            "notes": null
+          }
+        ],
+        "indexes": [
+          "idx_notifications_user_id",
+          "idx_notifications_is_read"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": null
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "products",
+            "fk": "product_id",
+            "ref": "id",
+            "notes": null
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "Each product has exactly one inventory record tracking its current quantity.",
+      "Stock movements are immutable audit logs; corrections are made via new adjustment entries.",
+      "Notifications are generated server-side when inventory quantity drops to or below the product threshold.",
+      "The system supports a single store location; multi-store support is out of scope.",
+      "Barcodes are assumed to be unique per product across the catalog."
+    ]
+  },
+  "model_used": "CrewAI",
+  "timestamp": "2026-11-23 22:55:42"
+}

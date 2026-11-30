@@ -1,0 +1,213 @@
+{
+  "plan_name": "Simple Task Manager App - MVP Execution Plan",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Design and provision PostgreSQL schema (users and tasks tables with indexes)",
+      "assigned_agent": "DBA",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 2,
+      "depends_on": []
+    },
+    {
+      "id": "T2",
+      "title": "Implement JWT-based user registration and login API endpoints (POST /auth/register, POST /auth/login) with bcrypt password hashing",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Build JWT authentication middleware and apply to all protected API routes with per-user data isolation",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 2,
+      "depends_on": [
+        "T2"
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "Implement Task CRUD REST API endpoints (POST /tasks, GET /tasks, PATCH /tasks/:id, DELETE /tasks/:id) with user-scoped queries",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T3"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Design Login and Register screen UI components (inputs, buttons, error banner, navigation links) using CSS Modules and Inter font",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": []
+    },
+    {
+      "id": "T6",
+      "title": "Implement React Login and Register screens with form validation, JWT storage, and navigation to Task List on success",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T2",
+        "T5"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Design Task List screen UI including task cards, filter pill tabs, summary banner, FAB, empty state, and delete confirmation modal",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "estimate": 3,
+      "depends_on": []
+    },
+    {
+      "id": "T8",
+      "title": "Implement React Task List screen with API integration: fetch tasks, filter by status (All/Active/Completed), toggle completion, delete with confirmation modal",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T4",
+        "T6",
+        "T7"
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Design Add Task screen UI (title input, description textarea, character counter, validation error, save button, cancel navigation)",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 2,
+      "depends_on": []
+    },
+    {
+      "id": "T10",
+      "title": "Implement React Add Task screen with title validation, optional description, API call to create task, and return to Task List on success",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T4",
+        "T8",
+        "T9"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Design and implement Task Detail screen showing full task info, status badge, mark complete/reopen button, delete button with confirmation modal",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2",
+        "F3"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T8"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Design and implement Profile screen with user avatar, stats card, account info, and logout action that clears JWT and redirects to Login",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 2,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "Apply responsive layout, animations (checkbox fill, card slide-in, modal fade, delete slide-left), accessibility attributes (aria-labels, focus trap, WCAG AA contrast), and icon set across all screens",
+      "assigned_agent": "Designer",
+      "priority": "low",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T10",
+        "T11",
+        "T12"
+      ]
+    },
+    {
+      "id": "T14",
+      "title": "End-to-end testing: user registration, login, task creation, completion toggle, deletion, filter, and logout flows; verify performance under 2s load and 99.5% uptime baseline",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T13"
+      ]
+    }
+  ],
+  "risks": [
+    "JWT token management on the client (storage in localStorage vs httpOnly cookies) may introduce XSS or CSRF vulnerabilities if not carefully implemented.",
+    "PostgreSQL UUID primary key generation and per-user row-level data isolation must be rigorously enforced at the API layer to prevent cross-user data leakage.",
+    "bcrypt hashing with cost factor 10 may introduce latency on registration/login under concurrent load; needs performance validation against the 2-second page load NFR.",
+    "Scope creep risk: Admin and Guest user roles are defined in requirements but not covered by MVP features; unclear expectations could delay delivery if stakeholders request them mid-sprint.",
+    "Single-developer bandwidth may cause bottlenecks when backend API tasks (T4) and frontend screens (T8, T10) have tight sequential dependencies, risking timeline slippage."
+  ]
+}

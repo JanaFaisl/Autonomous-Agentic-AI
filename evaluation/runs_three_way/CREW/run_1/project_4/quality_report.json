@@ -1,0 +1,46 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema - ratings table",
+      "message": "The ratings table lacks a unique constraint on (note_id, user_id) to enforce the requirement that one user can rate a note only once, despite assumptions stating this constraint exists."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema - group_members table",
+      "message": "The group_members table lacks a unique constraint on (group_id, user_id) to prevent duplicate memberships, which is critical for enforcing max_members limits and preventing data inconsistency."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design - User Profile screen",
+      "message": "The User Profile screen shows user stats including 'Downloads: 45' but the database schema only tracks download_count per note, not per user, creating a mismatch between design and data model."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements - F2 acceptance criteria",
+      "message": "Feature F2 acceptance criterion mentions 'approval' for joining groups, but neither requirements nor database schema define an approval workflow or status field for pending memberships."
+    }
+  ],
+  "required_fixes": [
+    "Add UNIQUE constraint on (note_id, user_id) to ratings table to enforce one rating per user per note",
+    "Add UNIQUE constraint on (group_id, user_id) to group_members table to prevent duplicate memberships",
+    "Either add user-level download tracking to database or clarify that User Profile 'Downloads' stat aggregates from notes table",
+    "Clarify group joining workflow: define if approval is required and add necessary status fields to group_members table if needed"
+  ],
+  "recommendations": [
+    "Consider adding a 'status' field to group_members table (e.g., 'pending', 'approved', 'rejected') to support moderated group access if approval workflow is intended",
+    "Add database triggers or application-level logic to automatically update notes.average_rating when ratings are inserted, updated, or deleted to maintain data consistency",
+    "Consider adding soft delete functionality (e.g., deleted_at timestamp fields) to preserve data history and support potential audit or recovery requirements"
+  ]
+}

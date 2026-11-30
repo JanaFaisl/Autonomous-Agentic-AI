@@ -1,0 +1,51 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database",
+      "message": "The database schema lacks a table to track note downloads, making it impossible to enforce the acceptance criterion 'Given notes in search results, When sorted by rating, Then highest-rated notes appear first' alongside download tracking, and the download_count column in notes table has no mechanism to increment when users download files."
+    },
+    {
+      "severity": "High",
+      "item": "Database",
+      "message": "The ratings table allows multiple ratings per user per note (no unique constraint on user_id + note_id), violating the implicit requirement that users rate notes once, and the average_rating update mechanism is undefined despite being critical for F4 acceptance criteria."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database",
+      "message": "The Upload Note screen shows a 'Tags Input' component for comma-separated tags, but the database uses a topics table with note_topics junction table requiring structured topic records, creating a mismatch in how tags are entered versus stored."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Requirements",
+      "message": "The Group Detail screen shows only a Chat tab and Members tab, but F5 acceptance criteria require offline users to 'receive a notification upon login' for new messages, which is not reflected in the notifications table schema or design flow."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database",
+      "message": "The User Profile feature (F3) acceptance criterion states profiles must display 'notes uploaded' and 'groups joined', but the database has no efficient way to query this without counting across multiple tables, and no indexes support this common query pattern."
+    }
+  ],
+  "required_fixes": [
+    "Add unique constraint on ratings table (user_id, note_id) and define trigger or application logic to update notes.average_rating and notes.total_ratings when ratings are inserted or updated",
+    "Create a downloads tracking table or add application-level logic to increment notes.download_count when files are accessed, ensuring the count reflects actual user downloads",
+    "Add database trigger or application logic to create notifications records when new chat_messages are inserted for offline study group members, supporting F5 notification requirement",
+    "Align the tags input mechanism by either changing the design to use a topic picker/autocomplete or modifying the database to support free-form tag strings in a simpler structure"
+  ],
+  "recommendations": [
+    "Add composite indexes on (user_id, created_at) for notes and (user_id, joined_at) for study_group_members to optimize User Profile queries showing contribution history",
+    "Consider adding a last_activity timestamp to study_groups table to support the 'Active Study Groups' section on Home Feed and enable sorting by recent activity",
+    "Implement full-text search indexes on notes.title and notes.description in PostgreSQL using GIN or GiST indexes to meet the 1-second search performance requirement for 10,000 notes"
+  ]
+}

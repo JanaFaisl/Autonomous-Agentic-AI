@@ -1,0 +1,51 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The database schema lacks a saved_payment_methods table to support F5 acceptance criteria requiring users to save multiple payment methods for future orders, yet the Account screen design shows a Payment Methods section with multiple saved cards."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The products table has no size/variant support (e.g., Small/Medium/Large) required by the Product Detail screen's Size Selector component and the cart/order items that reference size selections."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Requirements Alignment",
+      "message": "The Design includes a promo code input in the Cart screen, but Requirements do not specify a promotional code or discount feature in any user story or acceptance criteria."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database Schema",
+      "message": "The order_status_history table tracks status changes but the notifications table does not reference it, making it unclear how F4's acceptance criterion for automatic notifications on status changes would be implemented consistently."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database Alignment",
+      "message": "The Order Tracking screen shows a driver photo and rating (4.9 stars), but the users table has no fields for driver profile photos or ratings, preventing this feature from being implemented as designed."
+    }
+  ],
+  "required_fixes": [
+    "Add a saved_payment_methods table with columns for user_id, payment_provider_token, card_last_four, card_type, expiry_month, expiry_year, is_default, created_at to support saving multiple payment methods per F5 requirements",
+    "Add product_variants table with columns for product_id, size_name, price_adjustment, sku_suffix to support size selection shown in Product Detail screen, or add size-related columns directly to products table",
+    "Add profile_image_url and rating columns to users table to support driver information display in Order Tracking screen",
+    "Add a promo_codes table and applied_promo_code_id column to orders table if promotional codes are intended, or remove the promo code input from Cart screen design to match requirements"
+  ],
+  "recommendations": [
+    "Consider adding a user_preferences table to store notification preferences, language, and currency settings referenced in the Account screen's Preferences section for better data normalization",
+    "Add indexes on frequently queried timestamp columns (orders.created_at, deliveries.delivered_at) to support performance requirements for catalog loading and order history retrieval under 500 concurrent users",
+    "Document the soft-delete or archival strategy for the 7-year data retention requirement mentioned in Privacy non-functional requirements, as the current schema uses hard deletes"
+  ]
+}

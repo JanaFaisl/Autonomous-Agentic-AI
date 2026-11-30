@@ -105,6 +105,11 @@ class PipelineResult:
     # run that repaired nothing is not read as evidence that repair does not
     # help. Empty for every arm that has no cycle.
     cycles: Dict[str, Any] = field(default_factory=dict)
+    # Condition CREWAI only: which crews were kicked off, in order, and what
+    # the gate did. In that arm the unit of work is the crew rather than the
+    # task, so without this the metrics cannot show that the Flow orchestrated
+    # several crews rather than wrapping one.
+    crews: Dict[str, Any] = field(default_factory=dict)
     manager_degraded: bool = False
     errors: Dict[str, str] = field(default_factory=dict)
     total_latency_s: float = 0.0
@@ -439,6 +444,66 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
     for key in missing:
         res.errors[key] = "task produced no output"
 
+    return res
+
+
+def run_org_pipeline(project: Dict[str, Any], api_key: str,
+                     condition: Optional[str] = None,
+                     memory: bool = True,
+                     state_id: Optional[str] = None) -> PipelineResult:
+    """Condition CREWAI: the framework applied at both layers, as one system.
+
+    A Flow orchestrates three hierarchical crews, a quality gate decides, a
+    bounded repair cycle runs, state persists, and memory is on. This is the
+    arm the thesis compares against NOCREW; the earlier CREW, CREW_FULL, FLOW
+    and FLOW_CYCLES arms remain runnable, but each exercises only part of the
+    framework and none of them is this composition. See agents/org_flow.py.
+    """
+    from agents.org_flow import OrgFlowPipeline
+    from evaluation.usage_probe import snapshot as usage_snapshot
+
+    res = PipelineResult(
+        condition=condition or "CREWAI",
+        project_id=project["id"],
+        domain=project["domain"],
+        complexity=project["complexity"],
+        user_input=project["input"],
+    )
+    pipeline = OrgFlowPipeline(api_key, usage_at=usage_snapshot,
+                              memory=memory, state_id=state_id)
+    if not pipeline.available:
+        res.errors["crewai"] = "CrewAI Flow unavailable"
+        return res
+
+    outcome = pipeline.run(project["input"])
+    res.latency_s = outcome.get("latency_s", {})
+    res.total_latency_s = outcome.get("total_latency_s", 0.0)
+    res.token_counters.update(outcome.get("tokens", {}))
+    # Read before the error check, as in run_crew_pipeline: a run that failed
+    # is the one that most needs to say how it was shaped.
+    if outcome.get("tools") is not None:
+        res.tool_usage = outcome["tools"]
+    if outcome.get("usage_per_task"):
+        res.usage_per_task = outcome["usage_per_task"]
+    if outcome.get("crews"):
+        res.crews = outcome["crews"]
+        # A kickoff that fell back to CrewAI's unbounded manager is not the
+        # configuration this arm claims, so it is flagged the same way the
+        # single-kickoff arm flags it.
+        if any("MANAGER DEGRADED" in h
+               for h in (outcome["crews"].get("history") or [])):
+            res.manager_degraded = True
+
+    for key, artifact in (outcome.get("artifacts") or {}).items():
+        if not _is_error(artifact):
+            res.artifacts[key] = artifact
+    if outcome.get("error"):
+        res.errors["crewai"] = outcome["error"]
+        return res
+
+    missing = [k for k in ARTIFACT_FILES if k not in res.artifacts]
+    for key in missing:
+        res.errors[key] = "no crew produced this artifact"
     return res
 
 

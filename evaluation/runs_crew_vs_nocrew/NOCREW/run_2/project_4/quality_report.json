@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Missing unique constraints in database schema",
+      "message": "The assumptions mention UNIQUE constraints on (user_id, note_id) in note_ratings, (user_id, note_id) in note_bookmarks, (study_group_id, user_id) in study_group_members, and (study_group_id, note_id) in group_notes, but none of these constraints are declared in the actual table column or index definitions, meaning duplicate ratings, bookmarks, and memberships can be inserted at the DB level."
+    },
+    {
+      "severity": "High",
+      "item": "No user profile bio field in the database",
+      "message": "The Profile Setup screen (Design) and F3 acceptance criteria require students to save a bio, and the Profile & Settings screen displays it, but the users table has no bio or about_me column, so this data cannot be persisted."
+    },
+    {
+      "severity": "Medium",
+      "item": "Group Admin role not fully supported in users.role enum",
+      "message": "The requirements list 'Group Admin' as a distinct user role, but users.role only enumerates 'student' and 'platform_moderator'; group-admin status is tracked only in study_group_members.role, which is undocumented in the requirements and may confuse role-based access control logic."
+    },
+    {
+      "severity": "Medium",
+      "item": "No notification or unread-message tracking table",
+      "message": "The Home screen design shows a bell icon with a red badge for notifications and group cards show unread message badges (F4), but there is no notifications table or unread_message_count/last_read_at column in study_group_members to support these UI states."
+    },
+    {
+      "severity": "Medium",
+      "item": "University email domain validation limited to .edu only in design",
+      "message": "The Onboarding screen validates only '.edu' domains, but the universities table stores arbitrary email_domain values (e.g. 'mit.edu', 'ox.ac.uk'), so non-.edu international university students would be incorrectly rejected by the front-end validation logic."
+    },
+    {
+      "severity": "Medium",
+      "item": "No GDPR/FERPA hard-delete or anonymisation mechanism modelled",
+      "message": "The Privacy NFR requires data deletion on account closure, but the schema only sets users.is_active=false (soft delete) with no cascade strategy or anonymisation for the user's notes, messages, and ratings, leaving PII in related tables after closure."
+    }
+  ],
+  "required_fixes": [
+    "Add explicit UNIQUE constraints (or composite unique indexes) on note_ratings(user_id, note_id), note_bookmarks(user_id, note_id), study_group_members(study_group_id, user_id), and group_notes(study_group_id, note_id) directly in the table definitions, not only in assumptions.",
+    "Add a bio (or about_me) text column to the users table to persist the profile bio collected on the Profile Setup screen.",
+    "Add a notifications table (or a last_read_at column on study_group_members) to support the notification badge and unread message count shown in the Home and Group screens.",
+    "Update the Onboarding screen email validation to match against the university's email_domain value from the database rather than hard-coding a '.edu' suffix check, to support international universities."
+  ],
+  "recommendations": [
+    "Define a clear data-retention and anonymisation policy in the schema (e.g. a scheduled job that nullifies sender PII in group_messages and replaces uploader_id references with an anonymous sentinel user) to fully satisfy the GDPR/FERPA deletion NFR.",
+    "Consider adding a composite index on group_messages(study_group_id, created_at) as a covering index for the real-time message feed query, which will be the highest-frequency read path under load.",
+    "Introduce a dedicated user_profiles table (or expand users) to hold optional profile fields (bio, social links, year of study) so the users table stays focused on authentication concerns and profile data can evolve independently."
+  ]
+}

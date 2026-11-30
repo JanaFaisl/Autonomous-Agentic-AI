@@ -1,0 +1,163 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores registered user accounts with authentication credentials for the personal task manager.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key, generated UUID"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Unique email used for login and registration"
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "bcrypt-hashed password with minimum cost factor of 12"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Timestamp when the account was created"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Timestamp when the account was last updated"
+        }
+      ],
+      "indexes": [
+        "email"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "tasks",
+      "purpose": "Stores all tasks created by registered users, including title, description, completion status, and ownership.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key, generated UUID"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Foreign key referencing the owning user; enforces per-user data isolation"
+        },
+        {
+          "name": "title",
+          "type": "varchar(500)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Required short title of the task"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional detailed description of the task"
+        },
+        {
+          "name": "is_complete",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "Tracks completion state; toggled by mark/unmark actions"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Timestamp when the task was last marked complete; null if incomplete"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Used for default ordering of the task list (F4)"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Timestamp when the task record was last modified"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "is_complete",
+        "created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each task belongs to exactly one registered user; prevents cross-user data access"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "Guest users (unauthenticated) have no persistent data stored in the database; the guest role is handled entirely at the application layer.",
+    "UUIDs are used as primary keys throughout for security (non-enumerable IDs) and compatibility across web and mobile platforms.",
+    "Passwords are stored exclusively as bcrypt hashes (never plaintext); the cost factor enforcement is an application-layer concern.",
+    "Session/token management (e.g., JWTs or refresh tokens) is handled at the application/API layer and does not require a dedicated sessions table in this minimal schema.",
+    "Task deletion is a hard delete (permanent removal from the database), consistent with the acceptance criteria in F3.",
+    "The 'completed_at' timestamp is set when 'is_complete' is toggled to true and cleared (set to null) when toggled back to false.",
+    "Task list ordering defaults to 'created_at' ascending, as specified in F4 acceptance criteria.",
+    "Filtering by status (F4) is performed via a query predicate on 'is_complete' and does not require a separate status/enum table given only two states exist.",
+    "There are no task categories, tags, or labels in scope; no junction tables are needed beyond the two core tables.",
+    "The 'updated_at' column on both tables should be maintained via a database trigger or ORM hook on every UPDATE operation."
+  ]
+}

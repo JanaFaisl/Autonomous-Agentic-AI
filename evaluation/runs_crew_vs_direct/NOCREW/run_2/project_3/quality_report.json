@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The database lacks a table or mechanism to store doctor ratings and reviews, which are displayed throughout the design (Doctor Profile screen shows '4.8 stars (127 reviews)', Doctor Search shows rating stars, and Reviews Preview section exists) but have no supporting schema."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The database has no table to store user profile images/avatars, yet the design extensively uses doctor photos and patient avatars across multiple screens (Home Dashboard Profile Summary Card, Doctor Search cards, Doctor Profile header, Appointment cards, Profile header)."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The database lacks a hospitals/locations table to store hospital addresses and location data, but the design shows hospital information in Doctor Profile, Appointment Details with 'Get Directions' functionality, and Appointment Info Card displays location with address."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database Mismatch",
+      "message": "The design shows a 'Bookmark' feature in Doctor Profile to save doctors to favorites, but the database has no table or column to store patient favorite doctors or bookmarked providers."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database Mismatch",
+      "message": "The Notifications screen design shows different notification types (reminders, updates, booking confirmations) with color-coded borders and specific icons, but the notifications table lacks fields to store visual presentation metadata like border color or icon type."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements-Database Gap",
+      "message": "Feature F5 requires admins to configure reminder timing, but while notification_settings stores per-user preferences and system_settings exists for global config, there's no clear schema design showing how admin-configured default reminder schedules are stored and applied."
+    }
+  ],
+  "required_fixes": [
+    "Add a 'reviews' table with columns: id, doctor_id, patient_id, rating (1-5), comment, created_at to support doctor ratings and reviews displayed throughout the UI",
+    "Add a 'media' or 'user_images' table to store profile photos and avatars with columns: id, user_id, image_url, image_type (avatar/profile), uploaded_at",
+    "Add a 'hospitals' table with columns: id, name, address, city, state, zip_code, phone, latitude, longitude to support location features and 'Get Directions' functionality",
+    "Add a 'patient_favorites' junction table with columns: id, patient_id, doctor_id, created_at to support the bookmark/favorites feature shown in Doctor Profile screen"
+  ],
+  "recommendations": [
+    "Consider adding a 'notification_templates' table to store reusable message templates for different notification types, improving maintainability and allowing admins to customize notification content",
+    "Add indexes on frequently queried timestamp fields (appointments.appointment_date, notifications.sent_at) to support the performance requirement of loading search results within 2 seconds for 500 concurrent users",
+    "Consider adding a 'doctor_unavailability' table to handle exceptions to recurring schedules (vacations, holidays, emergency closures) which would complement the doctor_schedules table for more realistic availability management"
+  ]
+}

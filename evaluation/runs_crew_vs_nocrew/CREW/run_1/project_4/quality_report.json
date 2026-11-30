@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Rating constraint not enforced in requirements-aligned schema",
+      "message": "The requirements schema (database_schema in REQUIREMENTS) does not declare the unique constraint on (note_id, user_id) in note_ratings as an actual constraint \u2014 it is only mentioned in assumptions \u2014 meaning a user could submit multiple ratings for the same note, breaking the acceptance criterion that the average rating updates correctly."
+    },
+    {
+      "severity": "Medium",
+      "item": "notes.course_tag nullable vs. filter requirement",
+      "message": "F1 acceptance criteria require filtering notes by course name, but course_tag is nullable in both schemas with no fallback enforcement, meaning notes uploaded without a course_tag will be invisible to course-based filtering and cannot satisfy the acceptance criterion."
+    },
+    {
+      "severity": "Medium",
+      "item": "No profile photo / avatar storage column in users table",
+      "message": "The Design specifies a profile avatar on the Profile screen and in chat bubbles (Group Detail, Note Detail), but neither the requirements schema nor the database schema includes an avatar_url or profile_photo column in the users table, making the avatar feature unsupported by the data model."
+    },
+    {
+      "severity": "Medium",
+      "item": "Forgot Password flow referenced in Design but absent from Requirements and Database",
+      "message": "The Login screen design includes a 'Forgot password?' link that opens a password reset flow, but no corresponding feature, user story, acceptance criterion, or password_reset_tokens table exists in the requirements or database schema."
+    },
+    {
+      "severity": "Medium",
+      "item": "note_ratings.rating type inconsistency between schemas",
+      "message": "The requirements database_schema defines note_ratings.rating as SMALLINT, while the separate DATABASE SCHEMA artifact defines it as INT, creating a type mismatch that could cause migration or validation discrepancies."
+    },
+    {
+      "severity": "Medium",
+      "item": "users.role enum does not include Group Admin",
+      "message": "The user_roles list in requirements includes 'Group Admin', but users.role only enumerates 'Student, Moderator, Platform Administrator' \u2014 Group Admin is scoped to group_members.role, yet this split is not documented in the requirements, risking role-check logic errors at the application layer."
+    }
+  ],
+  "required_fixes": [
+    "Add an explicit UNIQUE constraint definition (not just an assumption) on note_ratings(note_id, user_id) in the requirements database schema to enforce one rating per user per note.",
+    "Add an avatar_url column (TEXT, nullable) to the users table in both schemas to support the profile photo and chat avatar UI elements shown in the design.",
+    "Clarify and document the Group Admin role split: update users.role notes in requirements to explicitly state that Group Admin is stored in group_members.role and is not a global role, to prevent implementation ambiguity.",
+    "Either add a password_reset_tokens table and a corresponding requirement/user story for the Forgot Password flow, or remove the 'Forgot password?' link from the Login screen design to keep artifacts consistent."
+  ],
+  "recommendations": [
+    "Consider replacing the free-text course_tag with a mandatory foreign key to the courses table (or at minimum requiring one of course_id or course_tag to be non-null) to make course-based filtering reliable and consistent across notes and study groups.",
+    "Add a CHECK constraint on note_ratings.rating to enforce the 1\u20135 range at the database level rather than relying solely on application-layer validation, improving data integrity.",
+    "Document the real-time notification delivery contract more explicitly in the non-functional requirements (e.g., specifying Socket.io event names or fallback polling behavior) to give developers a clear implementation target for the 30-second announcement delivery SLA in F5."
+  ]
+}

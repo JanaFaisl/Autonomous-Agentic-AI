@@ -1,0 +1,846 @@
+{
+  "design_overview": "Simple Task Manager is a clean, touch-friendly productivity app with an indigo-led visual identity, card-based task lists and clear primary actions. A task can be created in two interactions from the main screen: tap the floating 'New Task' button, type a title, then tap 'Add Task'. Completing, reopening and deleting happen inline or on the detail screen, and deletion always requires confirmation. Filter tabs (All, Active, Completed) give instant focus. Authentication screens are minimal and use generic error messages for security. The layout is mobile-first with a bottom navigation bar and scales to a centered column with a side rail on desktop web.",
+  "color_scheme": {
+    "primary": "#4F46E5",
+    "secondary": "#64748B",
+    "accent": "#06B6D4",
+    "surface": "#FFFFFF",
+    "background": "#F5F7FB",
+    "text_primary": "#111827",
+    "error": "#DC2626",
+    "success": "#16A34A",
+    "warning": "#D97706"
+  },
+  "typography": {
+    "font_family": "Inter, -apple-system, Roboto, Segoe UI, sans-serif",
+    "heading_font": "Inter SemiBold",
+    "body_font": "Inter Regular",
+    "sizes": {
+      "small": "12-13px (timestamps, helper text, badges)",
+      "medium": "15-16px (body text, task titles, inputs, buttons)",
+      "large": "20-22px (section headings, screen titles)",
+      "xlarge": "28-32px (auth headings, progress summary)"
+    },
+    "weights": {
+      "normal": "400",
+      "bold": "600-700"
+    }
+  },
+  "navigation": {
+    "type": "bottom",
+    "items": [
+      "Tasks",
+      "New Task",
+      "Profile"
+    ]
+  },
+  "screens": [
+    {
+      "name": "Sign In",
+      "purpose": "Let returning users log in securely to reach their private task list.",
+      "key_components": [
+        {
+          "name": "App Logo Mark",
+          "type": "Image",
+          "position": "top",
+          "size": "medium",
+          "styling": "56px rounded-square (16px radius) indigo gradient tile with a white checkmark glyph, centered, with 'Simple Task Manager' wordmark in semibold 20px below it",
+          "interaction": "Static brand element, not tappable",
+          "icon": null,
+          "has_image": true,
+          "image_type": "content"
+        },
+        {
+          "name": "Welcome Heading",
+          "type": "Header",
+          "position": "top",
+          "size": "large",
+          "styling": "Left-aligned 28px bold 'Welcome back' with 15px secondary-gray subtitle 'Sign in to see your tasks'",
+          "interaction": "None",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Email Input",
+          "type": "Input",
+          "position": "center",
+          "size": "large",
+          "styling": "52px tall white field, 12px radius, 1px #E2E8F0 border, 16px padding, placeholder 'you@example.com', label 'Email' above. Focus state: 2px indigo border with soft indigo glow",
+          "interaction": "Tap to focus and open email keyboard; validates format on blur and shows an inline error in red",
+          "icon": "user",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Password Input",
+          "type": "Input",
+          "position": "center",
+          "size": "large",
+          "styling": "52px tall white field, same styling as email, placeholder 'Enter your password', masked characters, 'Show' text toggle aligned right inside the field",
+          "interaction": "Tap 'Show' to reveal or hide the password; Enter key submits the form",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Generic Error Banner",
+          "type": "Alert",
+          "position": "center",
+          "size": "medium",
+          "styling": "Hidden by default. Appears above the button as a 12px-radius card with light red (#FEE2E2) fill, 1px red border and 14px red text: 'Incorrect email or password.'",
+          "interaction": "Appears after a failed login attempt and clears when the user edits either field. Never reveals which field was wrong",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Sign In Button",
+          "type": "Button",
+          "position": "center",
+          "size": "large",
+          "styling": "Full-width 52px primary button with subtle indigo gradient (#4F46E5 to #6366F1), white 16px semibold label 'Sign In', 12px radius, soft indigo shadow. Pressed state darkens and scales to 0.98",
+          "interaction": "Submits credentials to the login endpoint, shows an inline spinner and disables the button, then navigates to My Tasks on success",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Forgot Password Link",
+          "type": "Button",
+          "position": "center",
+          "size": "small",
+          "styling": "Text-only link in indigo, 14px medium weight, right-aligned under the password field, 44px touch target",
+          "interaction": "Opens a password reset help message (out of MVP scope, shows toast 'Reset link coming soon')",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Divider With Label",
+          "type": "Divider",
+          "position": "bottom",
+          "size": "small",
+          "styling": "1px #E2E8F0 line with centered 13px gray text 'New here?'",
+          "interaction": "None",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Create Account Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width 52px secondary outlined button: white fill, 1.5px indigo border, indigo 16px semibold label 'Create an Account'",
+          "interaction": "Navigates to the Create Account screen",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Entry point for unauthenticated users. Successful sign in goes to My Tasks. 'Create an Account' goes to Create Account. A failed attempt keeps the user here with a generic error."
+    },
+    {
+      "name": "Create Account",
+      "purpose": "Register new users with email and password so their tasks are private, then log them in automatically.",
+      "key_components": [
+        {
+          "name": "Back Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "56px top bar with a text 'Back' button on the left in indigo, centered 17px semibold title 'Create Account', white background with 1px bottom border",
+          "interaction": "Tapping 'Back' returns to Sign In",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Intro Text",
+          "type": "Text",
+          "position": "top",
+          "size": "medium",
+          "styling": "22px bold 'Start organizing your day' with 15px gray helper text 'Free account. Your tasks stay private.'",
+          "interaction": "None",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Full Name Input",
+          "type": "Input",
+          "position": "center",
+          "size": "large",
+          "styling": "52px white field, 12px radius, 1px border, label 'Name', placeholder 'Alex Morgan'",
+          "interaction": "Tap to focus; optional field, no validation error if empty",
+          "icon": "user",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Email Input",
+          "type": "Input",
+          "position": "center",
+          "size": "large",
+          "styling": "52px white field with label 'Email', placeholder 'you@example.com', red border and 13px red message below on invalid format",
+          "interaction": "Validates format on blur; shows 'Enter a valid email address' if invalid",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Password Input",
+          "type": "Input",
+          "position": "center",
+          "size": "large",
+          "styling": "52px white field with label 'Password', placeholder 'At least 8 characters', 'Show' toggle at right",
+          "interaction": "Typing updates the strength meter in real time",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Password Strength Meter",
+          "type": "Progress",
+          "position": "center",
+          "size": "small",
+          "styling": "Four 4px-high rounded segments under the password field that fill red, orange, then green, with 12px caption 'Weak', 'Okay' or 'Strong'",
+          "interaction": "Updates live as the user types; informational only",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Confirm Password Input",
+          "type": "Input",
+          "position": "center",
+          "size": "large",
+          "styling": "52px white field with label 'Confirm password', placeholder 'Re-enter your password'; shows red helper text 'Passwords do not match' on mismatch",
+          "interaction": "Validates match on blur and on submit",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Create Account Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width 52px primary gradient button with white label 'Create Account'. Disabled state is 50% opacity until email and passwords are valid",
+          "interaction": "Submits registration, shows a spinner, then logs the user in and goes to My Tasks, with a success toast 'Account created'",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Terms And Sign In Footer",
+          "type": "Footer",
+          "position": "bottom",
+          "size": "small",
+          "styling": "Centered 13px gray text 'Already have an account?' followed by an indigo semibold 'Sign In' link",
+          "interaction": "Tapping 'Sign In' returns to the Sign In screen",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Reached from Sign In. On success the user is logged in and lands on My Tasks. 'Back' or 'Sign In' returns to the Sign In screen."
+    },
+    {
+      "name": "My Tasks",
+      "purpose": "Main home screen where users view their tasks (newest first), filter by status, complete or reopen tasks inline, and start creating a new task in one tap.",
+      "key_components": [
+        {
+          "name": "Greeting Header",
+          "type": "Header",
+          "position": "top",
+          "size": "large",
+          "styling": "Indigo gradient header (#4F46E5 to #6366F1) with 20px bottom radius. White 24px bold 'My Tasks', 14px white 80% opacity date line, and a round 40px translucent white avatar button on the right",
+          "interaction": "Avatar tap opens the Profile screen",
+          "icon": "user",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Progress Summary Card",
+          "type": "Card",
+          "position": "top",
+          "size": "medium",
+          "styling": "White card overlapping the header by 24px, 16px radius, soft shadow. Shows '3 of 8 completed' in 18px semibold, a 8px rounded green progress bar at 38%, and 13px gray caption 'Keep going, 5 tasks left'",
+          "interaction": "Tapping the card sets the filter to Active",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Search Field",
+          "type": "Input",
+          "position": "top",
+          "size": "medium",
+          "styling": "44px rounded 12px light-gray (#EEF2F7) field with placeholder 'Search tasks', leading search icon, no border until focused",
+          "interaction": "Filters the visible list live by title text",
+          "icon": "search",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Filter Segmented Tabs",
+          "type": "Tabs",
+          "position": "top",
+          "size": "medium",
+          "styling": "Three pill segments 'All 8', 'Active 5', 'Completed 3' in a light-gray container with 12px radius. Selected segment is white with indigo semibold text and a subtle shadow; unselected are gray",
+          "interaction": "Tapping a segment refreshes the list to show only matching tasks with a 150ms cross-fade",
+          "icon": "filter",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Task Card - Active",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "White 16px-radius card, 1px #EEF2F7 border, soft shadow, 16px padding. Left: 26px round empty checkbox with 2px indigo border. Center: 16px semibold title 'Prepare Q3 budget review' and 14px gray one-line description 'Gather numbers from finance'. Right: 12px gray 'Today, 9:15 AM' timestamp",
+          "interaction": "Tapping the checkbox marks it complete with a check animation and a toast with an Undo action; tapping the card body opens Task Details",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Task Card - Second Active",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Same card styling. Title 'Book dentist appointment' with no description, so the card is shorter. Small amber 'Due soon' badge (12px, light amber fill) beside the timestamp",
+          "interaction": "Checkbox completes the task; card body opens Task Details",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Task Card - Completed",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Same card with 70% opacity content. Checkbox is filled green with a white check. Title 'Send invoice to Acme Co.' is struck through in gray. Caption in green 13px 'Completed Nov 8, 4:42 PM'",
+          "interaction": "Tapping the filled checkbox reopens the task (returns to active); tapping the card opens Task Details",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Swipe Delete Action",
+          "type": "Action",
+          "position": "center",
+          "size": "small",
+          "styling": "Red (#DC2626) 80px action revealed behind a task card on left swipe, white trash icon and 12px label 'Delete', rounded to match the card",
+          "interaction": "Tapping opens the Delete Confirmation modal; the task is not removed until confirmed",
+          "icon": "trash",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Empty State",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Shown when a filter has no results. Centered 120px soft indigo illustration of a clipboard, 18px semibold 'No tasks here yet', 14px gray helper text, and an indigo text button 'Add your first task'",
+          "interaction": "The button opens the New Task sheet",
+          "icon": "plus",
+          "has_image": true,
+          "image_type": "content"
+        },
+        {
+          "name": "Floating Add Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "56px circular indigo gradient floating action button, white plus icon, 20px above the bottom nav at the right, shadow 0 8px 20px rgba(79,70,229,0.35)",
+          "interaction": "Tapping opens the New Task bottom sheet with the title field auto-focused, so a task can be created in two interactions",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Bottom Navigation Bar",
+          "type": "Navigation",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "64px white bar with a top border and safe-area padding. Three items: Tasks (home icon), New Task (plus icon), Profile (user icon). Active item is indigo with a 12px semibold label; inactive items are slate-gray",
+          "interaction": "Tapping switches between Tasks, the New Task sheet and Profile",
+          "icon": "home",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Landing screen after sign in. From here users create a task (floating button opens New Task), open a task (card opens Task Details), complete or reopen tasks inline, delete via swipe, or go to Profile through the avatar or bottom nav."
+    },
+    {
+      "name": "New Task",
+      "purpose": "Fast bottom-sheet form for creating a task with a required title and optional description, including clear validation.",
+      "key_components": [
+        {
+          "name": "Dimmed Backdrop",
+          "type": "Overlay",
+          "position": "top",
+          "size": "large",
+          "styling": "Semi-transparent 40% black scrim over My Tasks",
+          "interaction": "Tapping the backdrop dismisses the sheet (asks to discard if the user has typed anything)",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Sheet Container",
+          "type": "Modal",
+          "position": "bottom",
+          "size": "large",
+          "styling": "White bottom sheet with 24px top radius, 20px padding, a 40x4px gray drag handle at the top, and a slide-up shadow",
+          "interaction": "Can be dragged down to dismiss; moves above the keyboard when it opens",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Sheet Title",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "20px bold 'New Task' on the left, with a 'Cancel' text button in gray on the right",
+          "interaction": "'Cancel' closes the sheet without saving",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Title Input",
+          "type": "Input",
+          "position": "center",
+          "size": "large",
+          "styling": "56px field, 12px radius, 1.5px indigo border when focused, 16px text, label 'Title' with a red asterisk, placeholder 'What do you need to do?', auto-focused when the sheet opens",
+          "interaction": "Typing enables the 'Add Task' button; the Enter key submits",
+          "icon": "edit",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Title Validation Message",
+          "type": "Text",
+          "position": "center",
+          "size": "small",
+          "styling": "13px red text under the title field: 'Please enter a title for your task.' The field border turns red and the field gently shakes once",
+          "interaction": "Appears when 'Add Task' is tapped with an empty or whitespace-only title; no task is created",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Description Input",
+          "type": "Input",
+          "position": "center",
+          "size": "large",
+          "styling": "96px multiline textarea, 12px radius, 1px border, label 'Description (optional)', placeholder 'Add details, links or notes', character counter '0/500' in 12px gray at bottom right",
+          "interaction": "Tap to focus; grows up to 5 lines then scrolls",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Add Task Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width 52px primary gradient button, white semibold label 'Add Task', 12px radius, disabled at 50% opacity until a title is entered",
+          "interaction": "Validates the title; on success closes the sheet, inserts the new task at the top of My Tasks as incomplete with a slide-in highlight, and shows a success toast 'Task added'",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Add Another Toggle",
+          "type": "Toggle",
+          "position": "bottom",
+          "size": "small",
+          "styling": "Row with a 14px label 'Add another after saving' and a 44x26px switch that is indigo when on",
+          "interaction": "When on, the sheet stays open after saving and clears the fields for quick entry",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Success Toast",
+          "type": "Toast",
+          "position": "bottom",
+          "size": "small",
+          "styling": "Dark slate pill with 14px white text 'Task added' and a green dot, floating above the bottom nav, auto-dismisses in 3 seconds",
+          "interaction": "Shows after a successful save; swipe to dismiss",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Opened from the floating Add button or bottom nav 'New Task'. Saving or cancelling returns to My Tasks. Empty-title submit keeps the sheet open with a validation error."
+    },
+    {
+      "name": "Task Details",
+      "purpose": "Show the full task information and let the user edit, complete, reopen, or delete it with confirmation.",
+      "key_components": [
+        {
+          "name": "Detail Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "56px white top bar with a text 'Back' button in indigo on the left, 17px semibold title 'Task Details' centered, and an 'Edit' icon button on the right",
+          "interaction": "'Back' returns to My Tasks; the edit icon makes the title and description editable inline with a 'Save' button",
+          "icon": "edit",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Status Badge",
+          "type": "Badge",
+          "position": "top",
+          "size": "small",
+          "styling": "Pill badge, 13px semibold. Active: light amber fill and amber text 'In progress'. Completed: light green fill and green text 'Completed'",
+          "interaction": "Updates immediately when the status changes",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Task Title",
+          "type": "Text",
+          "position": "top",
+          "size": "large",
+          "styling": "24px bold text 'Prepare Q3 budget review' on the background, wrapping up to three lines. Struck through and gray when completed",
+          "interaction": "Becomes an editable input in edit mode",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Description Card",
+          "type": "Card",
+          "position": "center",
+          "size": "large",
+          "styling": "White 16px-radius card with soft shadow and 16px padding. Small gray uppercase label 'DESCRIPTION', then 16px body text with 1.5 line height: 'Gather numbers from finance and draft the summary slides.' Shows a gray italic 'No description added' if empty",
+          "interaction": "Tap to enter edit mode",
+          "icon": "edit",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Timeline Card",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "White card with two rows of 14px label and value pairs: 'Created' with 'Nov 9, 9:15 AM', and 'Completed' with 'Nov 9, 2:40 PM' (shown in green; shows '-' when active)",
+          "interaction": "Informational; the Completed row appears with a timestamp once the task is marked complete",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Mark Complete Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width 52px primary gradient button with white label 'Mark as Complete'. When the task is completed it becomes an outlined indigo button 'Reopen Task'",
+          "interaction": "Marks the task complete and records a timestamp, or reopens it as incomplete. Shows a toast and updates the badge and timeline",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Delete Task Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width 48px outlined button with 1.5px red border, red 16px semibold label 'Delete Task', trash icon on the left, white fill",
+          "interaction": "Opens the Delete Confirmation modal",
+          "icon": "trash",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Share Action",
+          "type": "Button",
+          "position": "top",
+          "size": "small",
+          "styling": "40px circular ghost icon button with a light gray background, placed beside the edit icon",
+          "interaction": "Opens the browser share sheet with the task title",
+          "icon": "share",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Delete Confirmation Modal",
+          "type": "Modal",
+          "position": "center",
+          "size": "medium",
+          "styling": "Centered white dialog, 20px radius, 24px padding, over a 50% black scrim. Title 'Delete this task?' in 18px bold, body 15px gray 'This will permanently remove it. You cannot undo this.' Two stacked full-width buttons: red filled 'Delete' and gray text 'Cancel'",
+          "interaction": "'Delete' removes the task, returns to My Tasks and shows a toast 'Task deleted'. 'Cancel' or tapping the scrim closes the dialog and leaves the task unchanged",
+          "icon": "trash",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Reached by tapping a task card on My Tasks. Users complete, reopen, edit or delete here. Back, a successful delete or a cancelled delete returns to My Tasks or stays on the details."
+    },
+    {
+      "name": "Profile",
+      "purpose": "Show account info and task stats, and let the user log out securely.",
+      "key_components": [
+        {
+          "name": "Profile Header",
+          "type": "Header",
+          "position": "top",
+          "size": "large",
+          "styling": "Indigo gradient header with 20px bottom radius and a white 24px bold 'Profile' title",
+          "interaction": "None",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "User Avatar",
+          "type": "Image",
+          "position": "top",
+          "size": "large",
+          "styling": "88px circular avatar with 4px white ring overlapping the header, showing a user photo or an indigo initials fallback 'AM'",
+          "interaction": "Static in the MVP",
+          "icon": "user",
+          "has_image": true,
+          "image_type": "user"
+        },
+        {
+          "name": "User Identity",
+          "type": "Text",
+          "position": "top",
+          "size": "medium",
+          "styling": "Centered 20px bold name 'Alex Morgan' and 14px gray email 'alex@example.com'",
+          "interaction": "None",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Stats Row",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "White 16px-radius card split into three equal columns separated by thin dividers: 'Total 8', 'Active 5' and 'Done 3'. Numbers are 24px bold in indigo, green for Done; labels are 12px gray",
+          "interaction": "Tapping a stat opens My Tasks with the matching filter applied",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Account Settings List",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "styling": "White grouped list with 16px radius and 56px rows separated by hairlines. Rows: 'Account details', 'Notifications', 'Privacy and security', each with a 16px label and a trailing chevron",
+          "interaction": "Each row opens its settings page (placeholder in MVP)",
+          "icon": "settings",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Notifications Row Toggle",
+          "type": "Toggle",
+          "position": "center",
+          "size": "small",
+          "styling": "Row with a label 'Task reminders' and a 44x26px switch, indigo when on",
+          "interaction": "Toggles reminders on or off and saves immediately",
+          "icon": "bell",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Log Out Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width 52px white button with a 1.5px red border and red semibold label 'Log Out', 12px radius",
+          "interaction": "Opens a confirmation dialog 'Log out of Simple Task Manager?'. Confirming clears the JWT session and navigates to Sign In",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "App Version Caption",
+          "type": "Text",
+          "position": "bottom",
+          "size": "small",
+          "styling": "Centered 12px gray text 'Simple Task Manager v1.0'",
+          "interaction": "None",
+          "icon": null,
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Bottom Navigation Bar",
+          "type": "Navigation",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Same bottom bar as My Tasks with the Profile item active in indigo",
+          "interaction": "Tapping Tasks returns to My Tasks",
+          "icon": "user",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Reached through the bottom nav or the avatar on My Tasks. Log out returns to Sign In; the bottom nav returns to My Tasks."
+    }
+  ],
+  "ui_components": [
+    {
+      "name": "Primary Button",
+      "type": "Button",
+      "position": "bottom",
+      "size": "large",
+      "styling": "52px tall, full width on mobile, 12px radius, indigo gradient (#4F46E5 to #6366F1), white 16px semibold label, soft indigo shadow; disabled at 50% opacity",
+      "interaction": "Hover lifts 1px, pressed scales to 0.98, loading shows an inline spinner",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Secondary Outline Button",
+      "type": "Button",
+      "position": "bottom",
+      "size": "large",
+      "styling": "52px tall, white fill, 1.5px indigo border, indigo semibold label, 12px radius",
+      "interaction": "Pressed state tints the fill to light indigo (#EEF2FF)",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Destructive Button",
+      "type": "Button",
+      "position": "bottom",
+      "size": "large",
+      "styling": "Outlined red variant for entry points, solid red (#DC2626) variant with white text inside confirmation dialogs",
+      "interaction": "Always leads to a confirmation step before any irreversible action",
+      "icon": "trash",
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Text Input",
+      "type": "Input",
+      "position": "center",
+      "size": "large",
+      "styling": "52px tall white field, 12px radius, 1px #E2E8F0 border, 16px text, 14px label above, gray placeholder; focus uses a 2px indigo border and glow, error uses a red border and 13px message beneath",
+      "interaction": "Tap to focus, validates on blur and on submit",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Task Card",
+      "type": "Card",
+      "position": "center",
+      "size": "medium",
+      "styling": "White 16px-radius card, 1px #EEF2F7 border, shadow 0 2px 8px rgba(17,24,39,0.06), 16px padding, round checkbox on the left, title and description in the center, timestamp on the right",
+      "interaction": "Card body opens details, checkbox toggles completion, left swipe reveals delete",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Round Checkbox",
+      "type": "Checkbox",
+      "position": "center",
+      "size": "small",
+      "styling": "26px circle with a 2px indigo border (unchecked) or a green fill with a white check (checked); 44px invisible touch area",
+      "interaction": "Tap toggles complete or reopen with a 200ms scale and check animation",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Segmented Filter Tabs",
+      "type": "Tabs",
+      "position": "top",
+      "size": "medium",
+      "styling": "Pill container in light gray with three segments and counts; selected segment is white with indigo text and a subtle shadow",
+      "interaction": "Tap switches filter All, Active or Completed",
+      "icon": "filter",
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Floating Action Button",
+      "type": "Button",
+      "position": "bottom",
+      "size": "large",
+      "styling": "56px circle, indigo gradient, white plus icon, elevated shadow",
+      "interaction": "Opens the New Task bottom sheet",
+      "icon": "plus",
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Bottom Sheet",
+      "type": "Modal",
+      "position": "bottom",
+      "size": "large",
+      "styling": "White container with 24px top radius, drag handle, 20px padding, over a 40% black scrim",
+      "interaction": "Slides up, dismisses by drag-down, scrim tap or Cancel",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Confirmation Dialog",
+      "type": "Modal",
+      "position": "center",
+      "size": "medium",
+      "styling": "White 20px-radius dialog, bold title, gray body, stacked primary action and text cancel",
+      "interaction": "Confirm performs the action; Cancel or scrim tap dismisses with no change",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Status Badge",
+      "type": "Badge",
+      "position": "top",
+      "size": "small",
+      "styling": "Pill with 13px semibold text; amber for in progress, green for completed, red for overdue",
+      "interaction": "Informational only",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Toast Notification",
+      "type": "Toast",
+      "position": "bottom",
+      "size": "small",
+      "styling": "Dark slate (#1F2937) pill with white 14px text and an optional indigo 'Undo' action, floating above the bottom navigation",
+      "interaction": "Auto-dismisses after 3 seconds; Undo reverses the last action",
+      "icon": null,
+      "has_image": false,
+      "image_type": "none"
+    },
+    {
+      "name": "Bottom Navigation Bar",
+      "type": "Navigation",
+      "position": "bottom",
+      "size": "medium",
+      "styling": "64px white bar with a top hairline, three items with icons and 12px labels, indigo for active and slate for inactive",
+      "interaction": "Switches between Tasks, New Task and Profile",
+      "icon": "home",
+      "has_image": false,
+      "image_type": "none"
+    }
+  ],
+  "responsive_design": "Mobile-first, designed from 360px width. Below 640px: single-column layout, bottom navigation, full-width buttons and a bottom-sheet New Task form. From 640px to 1024px: content centers in a 640px column, the sheet becomes a centered modal and cards keep their size. Above 1024px: bottom navigation moves to a 240px left side rail (Tasks, New Task, Profile), the task list sits in a centered 720px column, and Task Details opens in a right-hand panel beside the list. All touch targets stay at least 44x44px, and the layout respects safe-area insets and avoids horizontal scrolling.",
+  "accessibility": "Text and interactive elements meet WCAG 2.1 AA contrast (indigo #4F46E5 on white is above 4.5:1). Status is never conveyed by color alone: completed tasks also use strikethrough, a filled check and the label 'Completed'. All inputs have visible labels and programmatic associations, and errors are announced via aria-live. Focus rings are 2px indigo with 2px offset, with full keyboard support (Tab, Enter to submit, Esc to close modals) and focus trapping in dialogs. Checkboxes and icon buttons have descriptive aria-labels such as 'Mark Prepare Q3 budget review as complete'. The UI supports text scaling to 200% and respects prefers-reduced-motion. Login errors are generic for security.",
+  "animations": "Subtle and purposeful, 150-300ms with ease-out curves. Checkbox completion uses a 200ms scale-and-draw check with the title strike-through fading in. New tasks slide in at the top of the list with a brief indigo highlight that fades after 1s. The bottom sheet slides up in 250ms while the scrim fades in. Filter changes cross-fade the list in 150ms. The empty title field shakes once (200ms). Buttons scale to 0.98 on press and show an inline spinner when loading. Deleted cards collapse in height over 200ms. Toasts slide up and fade out. Animations are disabled or reduced when prefers-reduced-motion is set.",
+  "icons": "A single consistent outline icon set with 2px stroke, 24px default size (20px inside inputs) and rounded line caps, using only these names: home, search, user, settings, bell, bookmark, heart, filter, plus, edit, trash, share. Usage: home for the Tasks tab, plus for adding tasks, search inside the search field, filter on the filter tabs, edit for editing task content, trash for deleting, share for sharing, user for the profile and avatar, settings for account settings and bell for reminders. Active navigation icons use indigo and inactive icons use slate gray. No emojis are used; the completion check is a drawn checkbox graphic, not an icon from the set."
+}

@@ -1,0 +1,646 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "columns": [
+        {
+          "name": "user_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "email",
+          "type": "VARCHAR(255)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "password_hash",
+          "type": "VARCHAR(255)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "user_type",
+          "type": "ENUM('patient','doctor','admin')",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMP",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "last_login",
+          "type": "TIMESTAMP",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "is_active",
+          "type": "BOOLEAN",
+          "pk": false,
+          "nullable": false
+        }
+      ],
+      "relationships": [
+        "One user can be one patient (one-to-one with patients table)",
+        "One user can be one doctor (one-to-one with doctors table)",
+        "One user can be one admin (one-to-one with admins table)"
+      ]
+    },
+    {
+      "name": "patients",
+      "columns": [
+        {
+          "name": "patient_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "first_name",
+          "type": "VARCHAR(100)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "last_name",
+          "type": "VARCHAR(100)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "date_of_birth",
+          "type": "DATE",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "gender",
+          "type": "ENUM('male','female','other')",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "phone_number",
+          "type": "VARCHAR(20)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "address",
+          "type": "TEXT",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "emergency_contact",
+          "type": "VARCHAR(100)",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "emergency_phone",
+          "type": "VARCHAR(20)",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "blood_group",
+          "type": "VARCHAR(5)",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "allergies",
+          "type": "TEXT",
+          "pk": false,
+          "nullable": true
+        }
+      ],
+      "relationships": [
+        "Foreign key user_id references users(user_id)",
+        "One patient can have many appointments (one-to-many with appointments table)",
+        "One patient can have many medical records (one-to-many with medical_records table)"
+      ]
+    },
+    {
+      "name": "doctors",
+      "columns": [
+        {
+          "name": "doctor_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "first_name",
+          "type": "VARCHAR(100)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "last_name",
+          "type": "VARCHAR(100)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "specialty_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "license_number",
+          "type": "VARCHAR(50)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "phone_number",
+          "type": "VARCHAR(20)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "qualification",
+          "type": "TEXT",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "experience_years",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "bio",
+          "type": "TEXT",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "photo_url",
+          "type": "VARCHAR(500)",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "consultation_fee",
+          "type": "DECIMAL(10,2)",
+          "pk": false,
+          "nullable": true
+        }
+      ],
+      "relationships": [
+        "Foreign key user_id references users(user_id)",
+        "Foreign key specialty_id references specialties(specialty_id)",
+        "One doctor can have many appointments (one-to-many with appointments table)",
+        "One doctor can have many schedules (one-to-many with doctor_schedules table)",
+        "One doctor can have many medical records (one-to-many with medical_records table)"
+      ]
+    },
+    {
+      "name": "admins",
+      "columns": [
+        {
+          "name": "admin_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "first_name",
+          "type": "VARCHAR(100)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "last_name",
+          "type": "VARCHAR(100)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "phone_number",
+          "type": "VARCHAR(20)",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "role",
+          "type": "VARCHAR(50)",
+          "pk": false,
+          "nullable": true
+        }
+      ],
+      "relationships": [
+        "Foreign key user_id references users(user_id)"
+      ]
+    },
+    {
+      "name": "specialties",
+      "columns": [
+        {
+          "name": "specialty_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "VARCHAR(100)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "TEXT",
+          "pk": false,
+          "nullable": true
+        }
+      ],
+      "relationships": [
+        "One specialty can have many doctors (one-to-many with doctors table)"
+      ]
+    },
+    {
+      "name": "appointments",
+      "columns": [
+        {
+          "name": "appointment_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "patient_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "doctor_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "appointment_date",
+          "type": "DATE",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "appointment_time",
+          "type": "TIME",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "duration_minutes",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "ENUM('scheduled','completed','cancelled','no_show')",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "reason",
+          "type": "TEXT",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "notes",
+          "type": "TEXT",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMP",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "updated_at",
+          "type": "TIMESTAMP",
+          "pk": false,
+          "nullable": true
+        }
+      ],
+      "relationships": [
+        "Foreign key patient_id references patients(patient_id)",
+        "Foreign key doctor_id references doctors(doctor_id)",
+        "One appointment can have one medical record (one-to-one with medical_records table)",
+        "One appointment can have many notifications (one-to-many with notifications table)"
+      ]
+    },
+    {
+      "name": "doctor_schedules",
+      "columns": [
+        {
+          "name": "schedule_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "doctor_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "day_of_week",
+          "type": "ENUM('monday','tuesday','wednesday','thursday','friday','saturday','sunday')",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "start_time",
+          "type": "TIME",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "end_time",
+          "type": "TIME",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "is_available",
+          "type": "BOOLEAN",
+          "pk": false,
+          "nullable": false
+        }
+      ],
+      "relationships": [
+        "Foreign key doctor_id references doctors(doctor_id)"
+      ]
+    },
+    {
+      "name": "schedule_exceptions",
+      "columns": [
+        {
+          "name": "exception_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "doctor_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "exception_date",
+          "type": "DATE",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "start_time",
+          "type": "TIME",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "end_time",
+          "type": "TIME",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "is_available",
+          "type": "BOOLEAN",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "reason",
+          "type": "VARCHAR(255)",
+          "pk": false,
+          "nullable": true
+        }
+      ],
+      "relationships": [
+        "Foreign key doctor_id references doctors(doctor_id)"
+      ]
+    },
+    {
+      "name": "medical_records",
+      "columns": [
+        {
+          "name": "record_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "appointment_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "patient_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "doctor_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "diagnosis",
+          "type": "TEXT",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "prescription",
+          "type": "TEXT",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "notes",
+          "type": "TEXT",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMP",
+          "pk": false,
+          "nullable": false
+        }
+      ],
+      "relationships": [
+        "Foreign key appointment_id references appointments(appointment_id)",
+        "Foreign key patient_id references patients(patient_id)",
+        "Foreign key doctor_id references doctors(doctor_id)"
+      ]
+    },
+    {
+      "name": "notifications",
+      "columns": [
+        {
+          "name": "notification_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "appointment_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "type",
+          "type": "ENUM('email','sms','push')",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "subject",
+          "type": "VARCHAR(255)",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "message",
+          "type": "TEXT",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "ENUM('pending','sent','failed')",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "sent_at",
+          "type": "TIMESTAMP",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMP",
+          "pk": false,
+          "nullable": false
+        }
+      ],
+      "relationships": [
+        "Foreign key user_id references users(user_id)",
+        "Foreign key appointment_id references appointments(appointment_id)"
+      ]
+    },
+    {
+      "name": "audit_logs",
+      "columns": [
+        {
+          "name": "log_id",
+          "type": "INTEGER",
+          "pk": true,
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "action",
+          "type": "VARCHAR(100)",
+          "pk": false,
+          "nullable": false
+        },
+        {
+          "name": "table_name",
+          "type": "VARCHAR(50)",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "record_id",
+          "type": "INTEGER",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "old_values",
+          "type": "JSON",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "new_values",
+          "type": "JSON",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "ip_address",
+          "type": "VARCHAR(45)",
+          "pk": false,
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "TIMESTAMP",
+          "pk": false,
+          "nullable": false
+        }
+      ],
+      "relationships": [
+        "Foreign key user_id references users(user_id)"
+      ]
+    }
+  ]
+}

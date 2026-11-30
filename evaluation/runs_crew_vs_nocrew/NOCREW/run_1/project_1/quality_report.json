@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Delivery Driver role has no dedicated screens or flows in the Design",
+      "message": "The Requirements define 'Delivery Driver' as a user role and the database assigns orders a driver_id, but the Design contains zero screens or UI flows for drivers to accept, view, or update their assigned deliveries, making the driver-side of order fulfillment non-functional."
+    },
+    {
+      "severity": "High",
+      "item": "Product variants (size/price tiers) are not supported by the database schema",
+      "message": "The Product Detail screen includes a Size/Variant Selector ('Small $29', 'Medium $49', 'Large $79') that changes the displayed price, but the products table stores only a single base price with no product_variants or product_options table, so variant-level pricing and stock tracking cannot be persisted."
+    },
+    {
+      "severity": "Medium",
+      "item": "Promo/discount codes referenced in Cart screen have no database table",
+      "message": "The Cart screen includes a Promo Code Input with an 'Apply' button that shows a discount line in the order summary, but there is no promo_codes or discounts table in the schema, and the orders table has no discount_amount column to record applied discounts."
+    },
+    {
+      "severity": "Medium",
+      "item": "Wishlist feature designed and referenced in Profile but has no database support",
+      "message": "The Product Detail screen has a Wishlist Button and the Profile screen has a 'My Wishlist' row, but no wishlists or wishlist_items table exists in the schema to persist saved products per user."
+    },
+    {
+      "severity": "Medium",
+      "item": "password_hash column is marked NOT NULL but notes say it should be null for OAuth-only users",
+      "message": "The users.password_hash column is defined as nullable: false, directly contradicting its own notes field which states 'null for OAuth-only users', creating a schema constraint that will reject any OAuth-based registration flow if one is added."
+    },
+    {
+      "severity": "Medium",
+      "item": "Cart screen shows a Delivery Fee line but no delivery fee logic or rules table exists",
+      "message": "The Cart's Order Summary Card displays a Delivery Fee row and the orders table has a delivery_fee column, but there is no delivery_zones, fee_rules, or similar table to define how the fee is calculated, leaving the business logic entirely unspecified and unenforceable at the data layer."
+    }
+  ],
+  "required_fixes": [
+    "Add a product_variants table (with columns for size label, price, and stock_quantity) linked to products, and update cart_items and order_items to reference the selected variant.",
+    "Add a Delivery Driver interface to the Design (screens for viewing assigned orders, updating status to 'Out for Delivery' / 'Delivered', and live location sharing) to make the driver role functional end-to-end.",
+    "Add a promo_codes table (code, discount type, value, expiry, usage limits) and a discount_amount column to the orders table to support the Cart screen's promo code feature.",
+    "Add a wishlist_items table (id, user_id FK, product_id FK, created_at) to persist the wishlist functionality shown in the Product Detail and Profile screens."
+  ],
+  "recommendations": [
+    "Consider adding a delivery_fee_rules or delivery_zones table to encode fee calculation logic (e.g., flat fee, distance-based tiers, free-delivery thresholds) so the delivery fee shown in the Cart is deterministic and auditable.",
+    "Make users.password_hash nullable (nullable: true) now and add an oauth_provider / oauth_provider_id column pair to cleanly support future social login (Google, Apple) without schema changes.",
+    "Add a driver_location table (driver_id, latitude, longitude, recorded_at) or use a real-time channel (e.g., Firebase Realtime Database) to support the live map driver-pin animation shown on the Order Tracking screen, as PostgreSQL alone is not well-suited for high-frequency location streaming."
+  ]
+}

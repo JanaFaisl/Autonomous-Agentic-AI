@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Guest User Role \u2014 No Design or DB Coverage",
+      "message": "Requirements define a 'Guest User' role but neither the design (all screens require login) nor the database schema (assumption explicitly excludes guest persistence) provide any guest-accessible flow or feature mapping for that role."
+    },
+    {
+      "severity": "Medium",
+      "item": "Edit Task Screen \u2014 Missing Feature ID F2 Mapping",
+      "message": "The Edit Task Screen only maps to F1 (Task Creation), but it also serves as the primary editing path for tasks that may need their completion state changed, and the screen has no 'Mark Complete' toggle, creating a gap with F2 (Task Completion) for users who arrive via the edit flow."
+    },
+    {
+      "severity": "Medium",
+      "item": "Register Screen \u2014 Email Input Uses Wrong Icon",
+      "message": "The Register Screen's Email Input component specifies a 'search' icon on the left, which is semantically incorrect and inconsistent with the Login Screen's email input and the design's own icon set (no 'email' or 'mail' icon is defined in the icon list)."
+    },
+    {
+      "severity": "Medium",
+      "item": "users Table \u2014 Missing full_name Column",
+      "message": "The Register Screen collects a 'Full Name' field and the Profile Screen displays the user's full name, but the users table has no column to store this value, making the profile display and registration flow unsupported by the schema."
+    },
+    {
+      "severity": "Medium",
+      "item": "Edit Task Screen \u2014 No Validation Error Component",
+      "message": "The Create Task Screen includes a 'Validation Error Label' component for empty title submission, but the Edit Task Screen (which also requires a non-empty title) has no equivalent error component, creating an inconsistent and incomplete validation UX."
+    },
+    {
+      "severity": "Medium",
+      "item": "tasks Table \u2014 Title Column Max Length Mismatches Design Character Limit",
+      "message": "The Create Task Screen enforces a 500-character limit on the description field via a character counter, but the tasks.title column is defined as varchar(500), which is unusually large for a title and likely intended for the description; no explicit title length constraint is defined in requirements or design."
+    }
+  ],
+  "required_fixes": [
+    "Add a 'full_name' (or equivalent) column to the users table to support the Register Screen's Full Name input and the Profile Screen's name display.",
+    "Clarify or implement the Guest User role: either define guest-accessible screens/features in the design or remove 'Guest User' from the requirements user_roles list.",
+    "Fix the Register Screen Email Input icon from 'search' to a semantically correct icon (e.g., 'mail') consistent with the design icon set.",
+    "Add a Validation Error Label component to the Edit Task Screen to match the title-required validation behavior defined in the Create Task Screen."
+  ],
+  "recommendations": [
+    "Consider adding a 'Forgot Password' screen to the design since the Login Screen already includes a 'Forgot password?' link that currently routes to a 'future screen', and the feature is implicitly expected by users.",
+    "Define an explicit maximum length for tasks.title in both the requirements and the database schema (e.g., varchar(255)) to avoid ambiguity and align with typical UX title field conventions.",
+    "Add a composite index on (user_id, is_complete, created_at) in the tasks table to optimize the most common query pattern \u2014 filtered, ordered task lists per user \u2014 supporting the performance NFR at scale."
+  ]
+}

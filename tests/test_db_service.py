@@ -62,11 +62,16 @@ def use_memory_db(monkeypatch):
     monkeypatch.setattr(db_mod, "SQLALCHEMY_AVAILABLE", False, raising=False)
     monkeypatch.setattr(db_mod, "sqlite3", _sqlite3, raising=False)
     monkeypatch.setattr(db_mod, "_sqlite_conn", conn, raising=False)
+    # The portfolio tables are created once per process and remembered in a
+    # module global. The database here is fresh per test, so that memory has
+    # to be cleared too or the second test finds no tables.
+    monkeypatch.setattr(db_mod, "_portfolio_ready", False, raising=False)
 
     yield
 
     conn.close()
     db_mod._sqlite_conn = None
+    db_mod._portfolio_ready = False
 
 
 @pytest.fixture
@@ -258,3 +263,114 @@ def test_drop_domain_tables_never_drops_system_tables():
     assert db_mod.drop_domain_tables(["old_stuff", "sessions", "artifacts", "no_such_table"]) == 1
     assert "old_stuff" not in db_mod.list_domain_tables()
     assert db_mod.list_project_tables("anything") == []
+
+
+# ---------------------------------------------------------------------------
+# Portfolio: customers, projects, and the sessions attached to them
+# ---------------------------------------------------------------------------
+
+class TestPortfolio:
+    """A session is not a customer.
+
+    These cover the part that turns a reachable session history into a
+    portfolio: who the work is for, which project it belongs to, and what the
+    project's current state is across all of its sessions.
+    """
+
+    def test_customer_requires_a_name(self):
+        from db.db_service import add_customer, list_customers
+        assert add_customer("") is None
+        assert add_customer("   ") is None
+        assert list_customers() == []
+
+    def test_customer_counts_its_projects(self):
+        from db.db_service import add_customer, add_project, list_customers
+        cid = add_customer("Nadeen Clinics", "ops@example.test")
+        assert cid
+        add_project(cid, "Booking portal")
+        add_project(cid, "Website refresh")
+        rows = list_customers()
+        assert len(rows) == 1
+        assert rows[0]["name"] == "Nadeen Clinics"
+        assert rows[0]["project_count"] == 2
+
+    def test_project_needs_a_customer_and_a_name(self):
+        from db.db_service import add_customer, add_project
+        cid = add_customer("Acme")
+        assert add_project(cid, "") is None
+        assert add_project("", "Portal") is None
+
+    def test_unknown_status_falls_back_on_create_and_is_rejected_on_update(self):
+        from db.db_service import (add_customer, add_project, list_projects,
+                                   set_project_status)
+        cid = add_customer("Acme")
+        pid = add_project(cid, "Portal", status="banana")
+        assert list_projects()[0]["status"] == "enquiry"
+        assert set_project_status(pid, "banana") is False
+        assert set_project_status(pid, "delivered") is True
+        assert list_projects()[0]["status"] == "delivered"
+
+    def test_linking_a_session_is_idempotent(self):
+        from db.db_service import (add_customer, add_project, list_projects,
+                                   link_session_to_project, project_sessions)
+        cid = add_customer("Acme")
+        pid = add_project(cid, "Portal")
+        assert link_session_to_project(pid, "sess-A") is True
+        assert link_session_to_project(pid, "sess-A") is True
+        assert project_sessions(pid) == ["sess-A"]
+        assert list_projects()[0]["session_count"] == 1
+
+    def test_link_rejects_empty_ids(self):
+        from db.db_service import link_session_to_project
+        assert link_session_to_project("", "sess-A") is False
+        assert link_session_to_project("prj_x", "") is False
+
+    def test_project_state_is_the_newest_artifact_of_each_kind(self):
+        """Across sessions, and regardless of the order they were attached in.
+
+        Link order is not work order: a session attached later may hold older
+        work, so recency comes from the artifact rows themselves.
+        """
+        from db.db_service import (add_customer, add_project, save_artifact,
+                                   link_session_to_project,
+                                   project_latest_artifacts)
+        cid = add_customer("Acme")
+        pid = add_project(cid, "Portal")
+        save_artifact("sess-old", "requirements", {"project_name": "old"})
+        save_artifact("sess-old", "design", {"design_overview": "only here"})
+        save_artifact("sess-new", "requirements", {"project_name": "new"})
+        # the session holding the newer work is attached FIRST
+        link_session_to_project(pid, "sess-new")
+        link_session_to_project(pid, "sess-old")
+
+        latest = project_latest_artifacts(pid)
+        assert latest["requirements"]["project_name"] == "new"
+        # a kind only one session has is still part of the project's state
+        assert latest["design"]["design_overview"] == "only here"
+
+    def test_project_state_resolves_the_plan_alias(self):
+        from db.db_service import (add_customer, add_project, save_artifact,
+                                   link_session_to_project,
+                                   project_latest_artifacts)
+        cid = add_customer("Acme")
+        pid = add_project(cid, "Portal")
+        save_artifact("sess-A", "plan", {"plan_name": "sprint 1"})
+        link_session_to_project(pid, "sess-A")
+        latest = project_latest_artifacts(pid)
+        assert latest["cycle_plan"]["plan_name"] == "sprint 1"
+
+    def test_unknown_project_is_empty_not_an_error(self):
+        from db.db_service import project_latest_artifacts, project_sessions
+        assert project_latest_artifacts("prj_nosuch") == {}
+        assert project_sessions("prj_nosuch") == []
+
+    def test_projects_can_be_filtered_by_customer(self):
+        from db.db_service import add_customer, add_project, list_projects
+        a = add_customer("Acme")
+        b = add_customer("Globex")
+        add_project(a, "Portal")
+        add_project(b, "Shop")
+        assert [p["name"] for p in list_projects(a)] == ["Portal"]
+        assert [p["name"] for p in list_projects(b)] == ["Shop"]
+        assert len(list_projects()) == 2
+        assert list_projects(a)[0]["customer_name"] == "Acme"

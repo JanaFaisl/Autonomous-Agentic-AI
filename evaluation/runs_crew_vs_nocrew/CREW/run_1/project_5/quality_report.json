@@ -1,0 +1,50 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Password Input icon inconsistency",
+      "message": "The Login screen Password Input uses icon 'settings' instead of a semantically appropriate icon such as 'lock', creating a misleading affordance for users."
+    },
+    {
+      "severity": "Medium",
+      "item": "Role enforcement not surfaced in design for Clerk users",
+      "message": "The Settings & User Management screen states role-restricted sections are 'hidden for Clerks', but no design component or conditional rendering rule is specified to prevent Clerks from accessing the Add User or Team Members sections, leaving F5 role-based access partially unverified in the UI."
+    },
+    {
+      "severity": "Medium",
+      "item": "Inventory quantity non-negative constraint undocumented in schema",
+      "message": "The database schema notes that inventory.quantity 'must not go below 0' but no CHECK constraint is defined on the column, meaning the enforcement relies solely on application logic and could be bypassed by direct DB writes."
+    },
+    {
+      "severity": "Medium",
+      "item": "movement_type lacks a CHECK constraint in the database schema",
+      "message": "The stock_movements.movement_type column documents allowed values ('sale', 'restock', 'adjustment') in notes only; no CHECK constraint or enum type is defined, so invalid values can be inserted without a schema-level guard."
+    },
+    {
+      "severity": "Medium",
+      "item": "Notification preferences table missing from database schema",
+      "message": "The Settings screen includes a 'Notification Preferences' component with per-user toggles for 'Low Stock Alerts' and 'Daily Summary', but no corresponding table or column exists in the database schema to persist these preferences."
+    }
+  ],
+  "required_fixes": [
+    "Change the Password Input icon on the Login screen from 'settings' to 'lock' (or equivalent) to correctly represent the field's purpose.",
+    "Add a CHECK constraint on inventory.quantity (e.g., CHECK (quantity >= 0)) to enforce the non-negative stock rule at the database layer.",
+    "Add a CHECK constraint on stock_movements.movement_type (e.g., CHECK (movement_type IN ('sale','restock','adjustment'))) to enforce valid values at the database layer.",
+    "Add a user_notification_preferences table (or a JSONB preferences column on users) to persist per-user notification toggle settings required by the Settings screen design."
+  ],
+  "recommendations": [
+    "Consider converting role, movement_type, notification_type, and scan_result columns to PostgreSQL native ENUM types for stronger type safety and self-documenting schemas.",
+    "Add explicit role-guard documentation or a design annotation specifying which UI sections render conditionally per role (Owner/Manager/Clerk) to make F5 access-control behaviour unambiguous for developers."
+  ]
+}

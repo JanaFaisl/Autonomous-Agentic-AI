@@ -1,0 +1,51 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The note_ratings table lacks a unique constraint on (note_id, user_id) to enforce the acceptance criteria that users can rate each note only once, which is critical for F4 rating integrity."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The notes table has no tags/topics storage mechanism beyond a single 'topic' varchar field, but the Upload Note screen design includes a tags input that creates multiple tag chips, making the tagging feature unsupported."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database Mismatch",
+      "message": "The User Profile screen displays a user's major field prominently in the Profile Info Card, but the users table has no 'major' column to store this information."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements-Database Gap",
+      "message": "F1 acceptance criteria requires notes to appear in the course library within 5 seconds of upload, but there is no 'status' or 'published' field in the notes table to support moderation workflows or delayed visibility."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database Mismatch",
+      "message": "The Search Notes screen includes filter functionality (filter icon in header opens Filter Modal), but the database schema provides no filtering fields beyond course_id and topic, missing support for date ranges, file types, or rating thresholds."
+    }
+  ],
+  "required_fixes": [
+    "Add unique constraint on (note_id, user_id) in note_ratings table to prevent duplicate ratings per user",
+    "Create a note_tags table (id, note_id, tag_name) to support multiple tags per note as shown in Upload Note screen",
+    "Add 'major' varchar(100) column to users table to support profile display requirements",
+    "Add 'status' varchar(50) column to notes table with values like 'pending', 'published', 'rejected' to support moderation and visibility control"
+  ],
+  "recommendations": [
+    "Consider adding a bookmarks table (user_id, note_id, created_at) to persist the bookmark functionality shown in the Note Detail screen's bookmark icon",
+    "Add composite indexes on frequently queried combinations like (course_id, average_rating DESC, created_at DESC) in notes table to optimize search and sorting performance for the 500 concurrent users requirement",
+    "Implement a read replica strategy for the PostgreSQL database to support the 99.5% uptime requirement and distribute read-heavy operations like note searches and profile views"
+  ]
+}

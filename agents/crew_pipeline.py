@@ -26,6 +26,7 @@ strategies can be run and compared on identical inputs.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import signal
@@ -498,6 +499,10 @@ class UnifiedCrewPipeline:
         usage_at: Optional[Callable[[], Dict[str, Any]]] = None,
         memory: Optional[bool] = None,
         memory_dir: Optional[str] = None,
+        keys: Optional[List[str]] = None,
+        seed: Optional[Dict[str, Any]] = None,
+        extra_instruction: str = "",
+        instruction_for: Optional[str] = None,
     ) -> None:
         self.api_key = api_key
         self.full = full
@@ -550,13 +555,30 @@ class UnifiedCrewPipeline:
         # True only if we had to let CrewAI build the unbounded manager.
         self.manager_degraded = False
 
+        # Which of the six this crew owns, and the artifacts it is handed from
+        # outside. A Flow that orchestrates several crews needs both: each
+        # crew builds only its own tasks, and a dependency that lives in an
+        # earlier crew arrives as a finished artifact instead of as a
+        # ``context`` task object. Defaults keep the single-kickoff arms byte
+        # for byte unchanged -- every key, nothing seeded.
+        self.keys: List[str] = [k for k in STEP_KEYS if k in set(keys)] if keys else list(STEP_KEYS)
+        self.seed: Dict[str, Any] = dict(seed or {})
+        self.extra_instruction = extra_instruction or ""
+        # Which task the extra instruction is for. A repair crew holds the
+        # artifact being rewritten AND the reviewer that re-checks it, and the
+        # reviewer must not be handed the list of fixes: it would then be
+        # grading against a different prompt than the first review used, and
+        # the gate's two verdicts would not be comparable. None means every
+        # task in the crew gets it, which is what a single-task repair wants.
+        self.instruction_for = instruction_for
+
         if not CREWAI_AVAILABLE:
             return
 
         # The manager and the planner are not one of the six, so they take the
         # default configuration. Each specialist gets its own LLM below.
         llm = get_llm()
-        specs = _agent_specs()
+        specs = [sp for sp in _agent_specs() if sp["key"] in set(self.keys)]
         task_specs = _task_specs()
 
         # 1. Build every agent first -- a crew's roster is its address book, so
@@ -630,11 +652,28 @@ class UnifiedCrewPipeline:
         for spec in specs:
             key = spec["key"]
             tspec = task_specs[key]
+            # A dependency this crew owns travels through CrewAI's own
+            # `context`; one owned by an earlier crew cannot, because its Task
+            # object belongs to a crew that has already finished. Those arrive
+            # as text appended to the description -- the same artifact, by the
+            # only route a separate kickoff leaves open.
+            description = tspec["description"]
+            handed = [dep for dep in tspec["context"]
+                      if dep not in self.tasks and dep in self.seed]
+            for dep in handed:
+                description += (
+                    f"\n\n### {dep} (produced earlier in this project; "
+                    f"treat as given)\n```json\n"
+                    f"{json.dumps(self.seed[dep], ensure_ascii=False)[:20000]}\n```"
+                )
+            if self.extra_instruction and (self.instruction_for in (None, key)):
+                description += f"\n\n### Required fixes\n{self.extra_instruction[:4000]}"
             kwargs = {
                 "name": key,
-                "description": tspec["description"],
+                "description": description,
                 "expected_output": tspec["expected_output"],
-                "context": [self.tasks[dep] for dep in tspec["context"]],
+                "context": [self.tasks[dep] for dep in tspec["context"]
+                            if dep in self.tasks],
             }
             if not full:
                 # Sequential only, and required there: Crew.validate_tasks
@@ -796,8 +835,8 @@ class UnifiedCrewPipeline:
         parsed = parse_json_from_text(raw) if raw else {}
         return parsed if isinstance(parsed, dict) else {"error": "unparseable task output"}
 
-    def run(self, user_input: str) -> Dict[str, Any]:
-        """Execute the whole chain in one kickoff.
+    def run(self, user_input: str, reset: bool = True) -> Dict[str, Any]:
+        """Execute this crew's tasks in one kickoff.
 
         Returns a dict with ``artifacts`` (keyed by STEP_KEYS), ``latency_s``
         per task, ``total_latency_s``, ``tokens``, and ``error`` when the
@@ -859,8 +898,18 @@ class UnifiedCrewPipeline:
                     # against. Published in both arms for the second.
                     publish_artifact(self._task_order[index], got)
 
-        # One run must not read another's artifacts.
-        reset_artifacts()
+        # One run must not read another's artifacts. `reset=False` is for a
+        # Flow that kicks off several crews in one run: the second crew's
+        # tools and guardrails need what the first one produced, so clearing
+        # the store between kickoffs would blind them. The caller then owns
+        # the reset, once, at the start of the run.
+        if reset:
+            reset_artifacts()
+        # Whatever this crew was handed from an earlier one is published too,
+        # so `read_artifact` and the cross-checking guardrails see the whole
+        # project and not just this crew's share of it.
+        for _key, _value in self.seed.items():
+            publish_artifact(_key, _value)
         self.crew.task_callback = _on_task_done
 
         try:

@@ -1,0 +1,99 @@
+{
+  "gate_decision": "FAIL",
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": false,
+    "design_consistent": false,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Design - Doctor role coverage (F2, F4)",
+      "message": "Requirement F2 says doctors set their own weekly availability, and F4 says doctors are notified of new and cancelled bookings. The design has no doctor-facing screens: no availability editor, no doctor schedule or bookings view, and no doctor alerts. The only route is an admin 'schedule editor' mentioned in a single interaction note on the Doctor List Item. The Doctor role is not usable as designed."
+    },
+    {
+      "severity": "High",
+      "item": "Design vs Database - Doctor profile data",
+      "message": "The design shows doctor photos, ratings, patients served, a consultation fee, and sorting by rating. The database has no photo_url, rating or reviews, patient count or consultation_fee columns on doctors. The Doctor Profile and Doctor Search screens cannot be populated from the schema."
+    },
+    {
+      "severity": "High",
+      "item": "Design vs Database - Appointment status vocabulary",
+      "message": "The UI status chips are Confirmed, Pending, Completed and Cancelled. The database allows Booked, Completed, Cancelled, No-Show and Rescheduled. 'Confirmed' and 'Pending' have no database equivalent. No mapping is defined for No-Show and Rescheduled appointments in the Upcoming, Past and Cancelled tabs. Requirement F3 only specifies the Cancelled status."
+    },
+    {
+      "severity": "High",
+      "item": "Design vs Database - Alerts and notification state",
+      "message": "The design has an 'Alerts' tab, a bell with an unread count, and an Alerts list. No Alerts screen is specified. The notifications table only models Email/SMS delivery (channel limited to Email or SMS) and has no read/unread flag (is_read or read_at) or in-app channel. The unread-count badge and Alerts list cannot be supported."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Database - Admin Add Doctor form",
+      "message": "The Add Doctor form collects Name, Specialty, Department and Email. The doctors table requires license_number (NOT NULL, unique), a user_id (a users row with the Doctor role, which needs a password_hash) and separate first and last names. The form does not collect a license number, and no account-invitation flow is defined. The profile cannot be created as designed. F5 also requires department management, but the design has no department management UI."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements - Receptionist role",
+      "message": "Receptionist is listed in user_roles and the database supports it (roles, booked_by_user_id). No feature, user story, acceptance criterion or screen covers it. Its permissions are undefined."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements - Missing acceptance criteria and flows",
+      "message": "Rescheduling, which is part of F3, has no acceptance criteria. There is no criterion for the password reset flow or for the cancellation behaviour inside 24 hours. It is not defined who marks appointments as Completed or No-Show, although F5 reports no-show rates. Email verification enforcement before login is not stated. A password policy is not defined; the design assumes a minimum of 8 characters."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Database - Reminder preferences, location, favorites",
+      "message": "The design has a per-appointment 'Remind me by SMS and email' toggle, an appointment location ('Heart Center, Floor 3'), and favorite or saved doctors. The database has no reminder preference column, no location or room field on departments or doctors, and no favorites table. These features cannot be persisted."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design - Undefined screens",
+      "message": "The Profile tab, the Alerts tab, the admin Reports and Settings tabs, the Doctor Profile editing screen, and the logout and session-timeout flows are referenced in navigation but have no screen definitions. The admin bell mentions 'new doctor requests', which has no corresponding requirement or data."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database - Slot and appointment state integrity",
+      "message": "Slot availability is held in both time_slots.status and appointments.status. The partial unique index only covers status = 'Booked', so a Completed or No-Show appointment could be followed by another booking on the same slot unless application logic prevents it. No transaction or row-locking strategy is documented for the 'check slot still free, then reserve' step in Confirm Booking."
+    },
+    {
+      "severity": "Low",
+      "item": "Database - Data types and constraints",
+      "message": "Timestamps use 'timestamp' where timestamptz is safer for UTC storage. audit_logs.details uses 'json' where jsonb is preferable. The CHECK constraints for status, channel and day_of_week and the end-after-start constraints are only described in notes and assumptions, not declared in the column definitions. users.phone is nullable although registration requires a phone number. Registration collects a single 'Full name' while patients stores first_name and last_name, so the split rule needs to be defined."
+    },
+    {
+      "severity": "Low",
+      "item": "Database - Auth and audit",
+      "message": "JWT is stateless with no refresh-token or revocation store, so logout, forced deactivation and session timeouts are hard to enforce. audit_logs is described as immutable, but no mechanism (revoked UPDATE/DELETE grants or triggers) is specified."
+    },
+    {
+      "severity": "Low",
+      "item": "Requirements - NFR gaps",
+      "message": "The four NFRs are measurable. Backup and recovery (RPO/RTO), browser support, scalability beyond 500 concurrent users, and notification delivery SLAs beyond the 1-minute doctor alert are not specified."
+    }
+  ],
+  "required_fixes": [
+    "Add doctor-facing design: a weekly availability editor (F2), a doctor schedule and bookings view, and doctor notifications for new and cancelled bookings (F4).",
+    "Add database support for the design data (photo URL, consultation fee, rating or review source, patient count, location or room, favorite doctors), or remove those elements from the design.",
+    "Align appointment statuses between design and database: define the UI-to-database status mapping (Booked shown as Confirmed, and what Pending means) and the tab placement of No-Show and Rescheduled. Add Pending if it is intended.",
+    "Add an in-app notification model (is_read or read_at, an in-app channel) and define the Alerts, Profile and admin Reports and Settings screens.",
+    "Align the Admin Add Doctor flow with the schema: add license number and first and last name fields, define how the doctor's user account and password are created or invited, and add department management UI per F5.",
+    "Define Receptionist requirements (user stories, acceptance criteria and screens) or remove the role from scope.",
+    "Add acceptance criteria for rescheduling, password reset and email verification enforcement. Define who marks Completed and No-Show appointments.",
+    "Add a persistence field for the per-appointment reminder preference, or drop the toggle from the design.",
+    "Document the slot-booking concurrency approach (transactional SELECT FOR UPDATE on time_slots), and declare the CHECK constraints in the schema."
+  ],
+  "recommendations": [
+    "Create a traceability matrix mapping each feature and acceptance criterion to screens and tables, to catch gaps such as the doctor-facing UI and the missing data fields.",
+    "Use timestamptz and jsonb in PostgreSQL, declare CHECK constraints and enum-like values explicitly, and derive the UI status labels from a single shared status enum.",
+    "Add a refresh-token or token-revocation strategy, and restrict UPDATE and DELETE on audit_logs through database privileges to make it tamper-resistant.",
+    "Extend the NFRs with backup/RPO/RTO targets, supported browsers and a notification delivery SLA. Add a retry and dead-letter policy for notifications to meet the 1-minute doctor alert.",
+    "Consider generating time_slots for a rolling window (for example 60 days) with a scheduled job, and define how slots are regenerated or blocked when availability changes or a doctor is deactivated."
+  ]
+}

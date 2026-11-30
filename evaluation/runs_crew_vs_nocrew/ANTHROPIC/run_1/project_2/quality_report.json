@@ -1,0 +1,45 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Full Name field in Register screen has no database column",
+      "message": "The Register screen collects a 'Full Name' input, but the users table has no name or display_name column, so the value cannot be persisted or shown on the Profile screen."
+    },
+    {
+      "severity": "Medium",
+      "item": "Edit Task feature is untracked in requirements",
+      "message": "The Design includes a dedicated Edit Task screen (linked from Task Detail) that allows updating title and description, but no corresponding feature, user story, or acceptance criterion exists in the Requirements for editing an existing task."
+    },
+    {
+      "severity": "Medium",
+      "item": "Task List sort order relies on created_at but filter index is missing",
+      "message": "The requirements and design specify filtering by status and sorting by creation date, and the schema notes a recommended composite index on (user_id, is_completed), but this index is not present in the defined indexes array, risking slow filtered queries at the stated 500-task / 100-concurrent-user performance target."
+    },
+    {
+      "severity": "Medium",
+      "item": "Guest role has no defined design path beyond the Welcome screen",
+      "message": "The Requirements list 'Guest' as a user role, but the Design provides no screen or flow for guests to interact with the app beyond being routed to Register or Login, leaving the role functionally undefined."
+    }
+  ],
+  "required_fixes": [
+    "Add a display_name (or full_name) column to the users table to persist the value collected on the Register screen, or remove the Full Name field from the Register form.",
+    "Add an Edit Task feature (F6 or extend F1) to the Requirements with at least one user story and acceptance criteria covering updating title and description.",
+    "Add the composite index on (user_id, is_completed) to the tasks table indexes array in the schema to support the performance NFR for filtered list queries."
+  ],
+  "recommendations": [
+    "Clarify the Guest role: either define what guests can see or do (e.g., a read-only demo mode) or remove it from the user_roles list to avoid ambiguity in future development.",
+    "Consider adding a password-strength rule to the Register screen's acceptance criteria (the NFR mandates bcrypt cost \u2265 10 but no minimum password complexity is specified, which is a common security gap).",
+    "Add a composite index on (user_id, created_at) in addition to the per-column indexes to efficiently support the default sort-by-creation-date query on the Task List."
+  ]
+}

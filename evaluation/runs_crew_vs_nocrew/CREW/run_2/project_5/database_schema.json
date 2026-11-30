@@ -1,0 +1,496 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores user accounts and role assignments for authentication and access control.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Full name of the user"
+        },
+        {
+          "name": "email",
+          "type": "varchar(150)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Login email, must be unique"
+        },
+        {
+          "name": "password_hash",
+          "type": "text",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Bcrypt or similar hashed password"
+        },
+        {
+          "name": "role",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "clerk",
+          "notes": "One of: owner, manager, clerk"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Account creation timestamp"
+        }
+      ],
+      "indexes": [
+        "idx_users_email"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "products",
+      "purpose": "Stores product catalog including barcode, name, category, pricing, and reorder threshold.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "barcode",
+          "type": "varchar(50)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Scanned barcode value, unique per product"
+        },
+        {
+          "name": "name",
+          "type": "varchar(150)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Product display name"
+        },
+        {
+          "name": "category",
+          "type": "varchar(80)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Product category for filtering in reports"
+        },
+        {
+          "name": "unit_price",
+          "type": "numeric(10,2)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "0.00",
+          "notes": "Selling price per unit"
+        },
+        {
+          "name": "reorder_threshold",
+          "type": "int",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "5",
+          "notes": "Stock level at or below which a low-stock alert is triggered"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Product creation timestamp"
+        }
+      ],
+      "indexes": [
+        "idx_products_barcode",
+        "idx_products_category"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "inventory",
+          "fk": "product_id",
+          "ref": "id",
+          "notes": "A product has one inventory record (single-location store); FK product_id resides in the inventory table"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "stock_movements",
+          "fk": "product_id",
+          "ref": "id",
+          "notes": "A product has many stock movement events; FK product_id resides in the stock_movements table"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "alerts",
+          "fk": "product_id",
+          "ref": "id",
+          "notes": "A product can have many alerts; FK product_id resides in the alerts table"
+        }
+      ]
+    },
+    {
+      "name": "inventory",
+      "purpose": "Tracks current stock quantity for each product in real time.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "FK to products.id; unique enforces one inventory record per product"
+        },
+        {
+          "name": "quantity",
+          "type": "int",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "0",
+          "notes": "Current stock count; 0 means out-of-stock"
+        },
+        {
+          "name": "last_updated",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Timestamp of the most recent stock update"
+        }
+      ],
+      "indexes": [
+        "idx_inventory_product_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "products",
+          "fk": "product_id",
+          "ref": "id",
+          "notes": "Each inventory record belongs to one product"
+        }
+      ]
+    },
+    {
+      "name": "stock_movements",
+      "purpose": "Logs every stock change event for audit trail, real-time tracking, and reporting purposes.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to products.id"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id; nullable for system-generated events"
+        },
+        {
+          "name": "movement_type",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "One of: sale, restock, adjustment, return"
+        },
+        {
+          "name": "quantity_change",
+          "type": "int",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Positive for stock additions, negative for deductions"
+        },
+        {
+          "name": "notes",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional free-text note about the movement"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Timestamp when the movement was recorded"
+        }
+      ],
+      "indexes": [
+        "idx_stock_movements_product_id",
+        "idx_stock_movements_user_id",
+        "idx_stock_movements_created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "products",
+          "fk": "product_id",
+          "ref": "id",
+          "notes": "Each movement is associated with one product"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each movement is optionally attributed to a user"
+        }
+      ]
+    },
+    {
+      "name": "alerts",
+      "purpose": "Records low-stock and other system alerts generated for manager review and notification.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to products.id that triggered the alert"
+        },
+        {
+          "name": "alert_type",
+          "type": "varchar(30)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "low_stock",
+          "notes": "Type of alert, e.g. low_stock, out_of_stock"
+        },
+        {
+          "name": "triggered_quantity",
+          "type": "int",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Stock quantity at the time the alert was triggered"
+        },
+        {
+          "name": "is_resolved",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "Whether the alert has been acknowledged or resolved"
+        },
+        {
+          "name": "resolved_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Timestamp when the alert was resolved"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Timestamp when the alert was created"
+        }
+      ],
+      "indexes": [
+        "idx_alerts_product_id",
+        "idx_alerts_is_resolved",
+        "idx_alerts_created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "products",
+          "fk": "product_id",
+          "ref": "id",
+          "notes": "Each alert is associated with one product"
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "purpose": "Tracks in-app and email notifications sent to users for alerts and system events.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id who receives the notification"
+        },
+        {
+          "name": "alert_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "FK to alerts.id that triggered this notification; nullable for non-alert notifications"
+        },
+        {
+          "name": "channel",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "in_app",
+          "notes": "Delivery channel: in_app or email"
+        },
+        {
+          "name": "message",
+          "type": "text",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Notification message content"
+        },
+        {
+          "name": "is_read",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "Whether the user has read the notification"
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "NOW()",
+          "notes": "Timestamp when the notification was sent"
+        }
+      ],
+      "indexes": [
+        "idx_notifications_user_id",
+        "idx_notifications_alert_id",
+        "idx_notifications_is_read"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each notification is sent to one user"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "alerts",
+          "fk": "alert_id",
+          "ref": "id",
+          "notes": "Notification may be linked to a specific alert"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "Each product has exactly one inventory record, assuming a single-location retail store with no multi-warehouse support.",
+    "Barcodes are unique per product and pre-assigned by the manufacturer or store staff.",
+    "User roles are limited to three fixed values: owner, manager, and clerk; no custom roles are supported.",
+    "Alerts are generated server-side whenever inventory quantity falls at or below the product's reorder_threshold.",
+    "Stock movements cover all inventory change events: sales, restocks, manual adjustments, and returns.",
+    "The notifications table tracks both in-app and email notification delivery per user, linked optionally to an alert.",
+    "JWT tokens are managed at the application layer and are not stored in the database; token expiry is handled by the auth service.",
+    "The triggered_quantity column in alerts captures the stock level at the moment the alert fired for historical reference.",
+    "resolved_at in alerts is set by the application when is_resolved is toggled to true.",
+    "All timestamps are stored in UTC to support compliance with data protection regulations and multi-timezone access.",
+    "No many-to-many relationships exist in this schema; all relationships are one-to-many or many-to-one.",
+    "Product categories are stored as free-text strings on the product record; a separate categories table is not required for this scope.",
+    "Relationships listed on the products table are logical one-to-many references only; the physical foreign key column product_id resides in the child tables (inventory, stock_movements, alerts) and references products.id."
+  ]
+}

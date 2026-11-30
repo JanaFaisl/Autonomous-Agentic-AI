@@ -1,0 +1,50 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "note_ratings unique constraint missing from schema",
+      "message": "The database schema does not declare a unique constraint on (note_id, user_id) in note_ratings; it is only mentioned in assumptions, meaning the database will not enforce one-rating-per-user-per-note and duplicate ratings could corrupt the cached average_rating on notes."
+    },
+    {
+      "severity": "High",
+      "item": "study_group_members unique constraint missing from schema",
+      "message": "The unique constraint on (study_group_id, user_id) in study_group_members is listed only as an assumption and not defined in the table columns or indexes, so duplicate memberships are not prevented at the database level, which would break the member_count cached counter and group access logic."
+    },
+    {
+      "severity": "Medium",
+      "item": "F3 acceptance criteria requires .edu email; schema enforces domain via universities table only",
+      "message": "The register screen design validates a .edu domain client-side, but the schema stores allowed domains in the universities table and relies on application-layer matching; non-.edu university domains (e.g. .ac.uk) would be rejected by the UI but are valid per the schema, creating a mismatch between the design validation rule and the data model intent."
+    },
+    {
+      "severity": "Medium",
+      "item": "Group messaging 2-second delivery SLA has no schema or design support for read receipts or delivery confirmation",
+      "message": "F5 acceptance criteria specifies messages must appear for all members within 2 seconds, but neither the group_messages table nor the design includes a delivery-status or read-receipt mechanism, making it impossible to verify or surface compliance with this SLA in the UI."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design shows comment appearing at top of list but requirement specifies chronological order",
+      "message": "The Note Detail screen comment input bar description states a new comment 'appears at top of list', which contradicts F4 acceptance criteria requiring comments to appear 'in chronological order' (oldest first)."
+    }
+  ],
+  "required_fixes": [
+    "Add a UNIQUE constraint on (note_id, user_id) in the note_ratings table definition, not just in assumptions.",
+    "Add a UNIQUE constraint on (study_group_id, user_id) in the study_group_members table definition, not just in assumptions.",
+    "Align the Note Detail design so that newly posted comments append to the bottom of the chronological list, matching the F4 acceptance criterion.",
+    "Clarify the university email validation rule across all artifacts: either update the design to accept any domain present in universities.domain, or restrict the universities table to .edu domains only."
+  ],
+  "recommendations": [
+    "Add a composite index on (note_id, created_at) to note_comments and consider a full-text search index on notes.title and subjects.name to support the real-time search and filter performance required by the 2-second page load NFR.",
+    "Introduce a message_deliveries or group_message_reads table to track per-member read state for group messages, which would allow the platform to verify the F5 2-second delivery SLA and support future unread-count badges in the UI."
+  ]
+}

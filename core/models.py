@@ -181,6 +181,28 @@ if PYDANTIC_AVAILABLE:
         run_instructions: List[str] = []
         entry_point: Optional[str] = None
 
+    class DeploymentOutputModel(BaseModel):
+        """How to run the generated application, as files rather than prose.
+
+        The objective names deployment as an organizational function, and it
+        was the only named one with nothing behind it at all. Like
+        ImplementationOutputModel this is checkable rather than judgeable: a
+        compose file either parses or it does not, a Dockerfile either names a
+        base image that exists or it does not, and the ports either line up
+        with what the generated server listens on or they do not.
+
+        `target` is the deployment shape (containers, a process manager, a
+        platform), kept as a field because the stack decides it and the UI has
+        to say which one was produced.
+        """
+
+        target: str
+        files: List[SourceFileModel] = []
+        services: List[str] = []
+        run_instructions: List[str] = []
+        urls: Dict[str, str] = {}
+        notes: List[str] = []
+
     class PipelinePlanOutputModel(BaseModel):
         steps: List[str] = []
         reason: Optional[str] = None
@@ -193,3 +215,4 @@ else:
     QualityReportOutputModel = None
     SupportGovernanceOutputModel = None
     PipelinePlanOutputModel = None
+    DeploymentOutputModel = None

@@ -1,0 +1,613 @@
+{
+  "project_name": "Flower Delivery App",
+  "features": [
+    {
+      "id": "F1",
+      "name": "Flower Catalog Browsing",
+      "description": "Customers can browse available flowers with images, descriptions, and prices.",
+      "priority": "High",
+      "user_stories": [
+        "As a customer, I can browse flowers by category so that I can find the perfect arrangement.",
+        "As a customer, I can view detailed flower information so that I can make an informed purchase decision."
+      ],
+      "acceptance_criteria": [
+        "Given I am on the catalog page, When I select a category, Then I see all flowers in that category.",
+        "Given I click on a flower, When the detail page loads, Then I see image, price, description, and availability."
+      ]
+    },
+    {
+      "id": "F2",
+      "name": "Shopping Cart Management",
+      "description": "Customers can add flowers to cart, modify quantities, and proceed to checkout.",
+      "priority": "High",
+      "user_stories": [
+        "As a customer, I can add flowers to my cart so that I can purchase multiple items at once.",
+        "As a customer, I can update cart quantities so that I can adjust my order before checkout."
+      ],
+      "acceptance_criteria": [
+        "Given I am viewing a flower, When I click add to cart, Then the item appears in my cart with correct details.",
+        "Given I have items in cart, When I change quantity, Then the cart total updates immediately."
+      ]
+    },
+    {
+      "id": "F3",
+      "name": "Order Placement and Payment",
+      "description": "Customers can complete checkout with delivery details and payment processing.",
+      "priority": "High",
+      "user_stories": [
+        "As a customer, I can enter delivery address so that flowers are sent to the correct location.",
+        "As a customer, I can pay securely online so that I can complete my flower order."
+      ],
+      "acceptance_criteria": [
+        "Given I am at checkout, When I enter valid delivery details, Then I can proceed to payment.",
+        "Given I submit payment, When transaction succeeds, Then I receive an order confirmation with tracking number."
+      ]
+    },
+    {
+      "id": "F4",
+      "name": "Order Tracking",
+      "description": "Customers can track their order status from preparation to delivery.",
+      "priority": "Medium",
+      "user_stories": [
+        "As a customer, I can view my order status so that I know when to expect delivery.",
+        "As a customer, I can receive notifications so that I am updated on delivery progress."
+      ],
+      "acceptance_criteria": [
+        "Given I have placed an order, When I check order status, Then I see current stage and estimated delivery time.",
+        "Given my order status changes, When an update occurs, Then I receive an email or SMS notification."
+      ]
+    },
+    {
+      "id": "F5",
+      "name": "Admin Order Management",
+      "description": "Administrators can view, update, and manage customer orders and inventory.",
+      "priority": "Medium",
+      "user_stories": [
+        "As an admin, I can view all orders so that I can manage fulfillment efficiently.",
+        "As an admin, I can update order status so that customers receive accurate tracking information."
+      ],
+      "acceptance_criteria": [
+        "Given I am logged in as admin, When I access the orders dashboard, Then I see all pending and completed orders.",
+        "Given I select an order, When I update its status, Then the customer sees the updated status in real-time."
+      ]
+    }
+  ],
+  "technical_requirements": {
+    "platform": [
+      "Web",
+      "Mobile"
+    ],
+    "technologies": [
+      "React",
+      "Node.js",
+      "Express",
+      "Stripe API",
+      "SendGrid",
+      "AWS S3"
+    ],
+    "database": "PostgreSQL"
+  },
+  "non_functional_requirements": [
+    {
+      "category": "Performance",
+      "requirement": "Catalog pages load in under 2 seconds with 500 concurrent users."
+    },
+    {
+      "category": "Security",
+      "requirement": "All payment transactions encrypted with TLS 1.3 and PCI DSS compliant."
+    },
+    {
+      "category": "Availability",
+      "requirement": "System maintains 99.9% uptime during business hours (6 AM to 10 PM)."
+    },
+    {
+      "category": "Usability",
+      "requirement": "Checkout process completable in 3 steps or fewer with 95% success rate."
+    },
+    {
+      "category": "Privacy",
+      "requirement": "Customer data stored with encryption at rest and GDPR compliant data handling."
+    }
+  ],
+  "user_roles": [
+    "Customer",
+    "Administrator",
+    "Delivery Driver"
+  ],
+  "database_schema": {
+    "tables": [
+      {
+        "name": "users",
+        "purpose": "Store customer and admin user accounts",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "User email for login"
+          },
+          {
+            "name": "password_hash",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Hashed password"
+          },
+          {
+            "name": "role",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "customer",
+            "notes": "User role: customer, admin, driver"
+          },
+          {
+            "name": "first_name",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "last_name",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "phone",
+            "type": "VARCHAR(20)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": null
+          }
+        ],
+        "indexes": [
+          "email",
+          "role"
+        ],
+        "relationships": []
+      },
+      {
+        "name": "flowers",
+        "purpose": "Store flower product catalog",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "name",
+            "type": "VARCHAR(200)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Flower arrangement name"
+          },
+          {
+            "name": "description",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "category",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "e.g., roses, tulips, mixed"
+          },
+          {
+            "name": "price",
+            "type": "DECIMAL(10,2)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Price in dollars"
+          },
+          {
+            "name": "image_url",
+            "type": "VARCHAR(500)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "S3 URL for flower image"
+          },
+          {
+            "name": "stock_quantity",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "0",
+            "notes": "Available inventory"
+          },
+          {
+            "name": "is_active",
+            "type": "BOOLEAN",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "true",
+            "notes": "Whether product is available"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": null
+          }
+        ],
+        "indexes": [
+          "category",
+          "is_active"
+        ],
+        "relationships": []
+      },
+      {
+        "name": "orders",
+        "purpose": "Store customer orders",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to users"
+          },
+          {
+            "name": "order_number",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Unique order tracking number"
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "pending",
+            "notes": "pending, processing, shipped, delivered, cancelled"
+          },
+          {
+            "name": "total_amount",
+            "type": "DECIMAL(10,2)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Total order cost"
+          },
+          {
+            "name": "delivery_address",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Full delivery address"
+          },
+          {
+            "name": "delivery_city",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "delivery_zip",
+            "type": "VARCHAR(20)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "delivery_instructions",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": null
+          },
+          {
+            "name": "payment_status",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "pending",
+            "notes": "pending, completed, failed, refunded"
+          },
+          {
+            "name": "payment_method",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "credit_card, paypal, etc"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": null
+          },
+          {
+            "name": "updated_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": null
+          }
+        ],
+        "indexes": [
+          "user_id",
+          "order_number",
+          "status"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Each order belongs to one user"
+          }
+        ]
+      },
+      {
+        "name": "order_items",
+        "purpose": "Store individual items within each order",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "order_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to orders"
+          },
+          {
+            "name": "flower_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to flowers"
+          },
+          {
+            "name": "quantity",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "1",
+            "notes": "Number of items ordered"
+          },
+          {
+            "name": "unit_price",
+            "type": "DECIMAL(10,2)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Price at time of order"
+          },
+          {
+            "name": "subtotal",
+            "type": "DECIMAL(10,2)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "quantity * unit_price"
+          }
+        ],
+        "indexes": [
+          "order_id",
+          "flower_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "orders",
+            "fk": "order_id",
+            "ref": "id",
+            "notes": "Each item belongs to one order"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "flowers",
+            "fk": "flower_id",
+            "ref": "id",
+            "notes": "Each item references one flower product"
+          }
+        ]
+      },
+      {
+        "name": "deliveries",
+        "purpose": "Track delivery status and driver assignments",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "order_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "Foreign key to orders"
+          },
+          {
+            "name": "driver_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to users (driver role)"
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "pending",
+            "notes": "pending, assigned, in_transit, delivered, failed"
+          },
+          {
+            "name": "scheduled_date",
+            "type": "DATE",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Requested delivery date"
+          },
+          {
+            "name": "delivered_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Actual delivery timestamp"
+          },
+          {
+            "name": "notes",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Delivery notes or issues"
+          }
+        ],
+        "indexes": [
+          "order_id",
+          "driver_id",
+          "status"
+        ],
+        "relationships": [
+          {
+            "type": "one-to-one",
+            "to_table": "orders",
+            "fk": "order_id",
+            "ref": "id",
+            "notes": "Each delivery corresponds to one order"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "driver_id",
+            "ref": "id",
+            "notes": "Each delivery assigned to one driver"
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "Payment processing handled via third-party API (Stripe) with transaction records stored externally",
+      "User authentication uses JWT tokens with refresh mechanism",
+      "Flower images stored in AWS S3 with CDN for fast delivery",
+      "Email notifications sent via SendGrid for order confirmations and status updates",
+      "Delivery zones and pricing calculated based on zip code lookup table (not shown)",
+      "Shopping cart stored in session/local storage, not persisted in database until checkout"
+    ]
+  },
+  "model_used": "CrewAI",
+  "timestamp": "2026-11-23 11:49:38"
+}

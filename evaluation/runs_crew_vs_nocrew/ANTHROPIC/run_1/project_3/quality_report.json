@@ -1,0 +1,51 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Consultation type (In-Person vs Video Call) not persisted in database",
+      "message": "The Doctor Profile & Availability screen and Booking Confirmation screen both expose a consultation type toggle, but the appointments table has no column to store this value, making it impossible to record or retrieve the selected consultation mode."
+    },
+    {
+      "severity": "Medium",
+      "item": "Doctor rating and review data has no database backing",
+      "message": "The Doctor Search and Doctor Profile screens display star ratings and review counts, but no reviews or ratings table exists in the schema, so these values cannot be stored, calculated, or queried."
+    },
+    {
+      "severity": "Medium",
+      "item": "Notification preferences set in UI have no persistence layer",
+      "message": "The Booking Confirmation screen and Patient Profile screen both allow toggling email and SMS reminder preferences per patient, but neither the patients table nor any settings table contains columns to store these preferences, so the toggles cannot be saved or honoured by the notification scheduler."
+    },
+    {
+      "severity": "Medium",
+      "item": "Admin role has no dedicated screens in the design",
+      "message": "The requirements list Admin as a user role and the login screen includes an Admin tab in the Role Selector, but no admin-facing screens (e.g. user management, reporting) are designed, leaving the Admin role functionally unsupported in the UI."
+    },
+    {
+      "severity": "Medium",
+      "item": "Doctor location and hospital name referenced in UI but absent from schema",
+      "message": "Doctor cards and the Appointment Detail screen display hospital name and location, but the doctors table contains no hospital_name, clinic_address, or location columns, so this data cannot be stored or returned by the API."
+    }
+  ],
+  "required_fixes": [
+    "Add a consultation_type column (enum: in_person, video_call) to the appointments table to persist the patient's selection from the booking flow.",
+    "Add a patient_notification_preferences table (or columns on patients) for email_reminders and sms_reminders booleans so the scheduler can honour per-patient reminder settings.",
+    "Add hospital_name and location (or a clinics/locations table with FK on doctors) to the doctors table to support the hospital and location display shown throughout the UI.",
+    "Add a doctor_ratings or reviews table (doctor_id, patient_id, rating, comment, created_at) to back the star-rating display on Doctor Search and Doctor Profile screens."
+  ],
+  "recommendations": [
+    "Define at least a minimal Admin dashboard screen covering user management and appointment oversight, since the Admin role is declared in requirements and exposed on the login screen but has no design coverage.",
+    "Consider adding a unique composite constraint on doctor_specialties (doctor_id, specialty_id) to prevent duplicate specialty associations, which the application layer currently has no guard against.",
+    "Add a consultation_fee display to the Doctor Profile and Booking Confirmation screens so patients see cost before confirming, given the field already exists on the doctors table."
+  ]
+}

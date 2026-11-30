@@ -1,0 +1,622 @@
+{
+  "project_name": "University Study Notes Sharing Platform",
+  "features": [
+    {
+      "id": "F1",
+      "name": "Note Upload and Sharing",
+      "description": "Students can upload, organize, and share study notes with other users.",
+      "priority": "High",
+      "user_stories": [
+        "As a student, I can upload my study notes so that other students can benefit from my work.",
+        "As a student, I can browse and download notes shared by others so that I can improve my understanding of subjects."
+      ],
+      "acceptance_criteria": [
+        "Given a logged-in student, When they upload a PDF or document, Then the note is saved and visible to other users.",
+        "Given available notes, When a student searches by subject or course, Then relevant notes are displayed with download options."
+      ]
+    },
+    {
+      "id": "F2",
+      "name": "Study Group Formation",
+      "description": "Students can create and join study groups for collaborative learning.",
+      "priority": "High",
+      "user_stories": [
+        "As a student, I can create a study group so that I can collaborate with peers on specific subjects.",
+        "As a student, I can search and join existing study groups so that I can participate in group discussions."
+      ],
+      "acceptance_criteria": [
+        "Given a logged-in student, When they create a group with name and subject, Then the group is created and they become admin.",
+        "Given existing groups, When a student requests to join, Then they receive access after admin approval or auto-join if public."
+      ]
+    },
+    {
+      "id": "F3",
+      "name": "User Authentication and Profiles",
+      "description": "Students can register, login, and manage their profiles with university verification.",
+      "priority": "High",
+      "user_stories": [
+        "As a new user, I can register with my university email so that I can access the platform securely.",
+        "As a registered user, I can update my profile with my major and year so that others can find relevant study partners."
+      ],
+      "acceptance_criteria": [
+        "Given a new user, When they register with a valid university email, Then they receive a verification email to activate account.",
+        "Given a logged-in user, When they update profile information, Then changes are saved and reflected immediately."
+      ]
+    },
+    {
+      "id": "F4",
+      "name": "Search and Filter",
+      "description": "Users can search notes and groups by subject, course, university, and keywords.",
+      "priority": "Medium",
+      "user_stories": [
+        "As a student, I can search for notes by course code so that I can quickly find relevant materials.",
+        "As a student, I can filter study groups by subject and university so that I can find the most relevant groups."
+      ],
+      "acceptance_criteria": [
+        "Given the search page, When a user enters a course code or keyword, Then matching notes are displayed within 2 seconds.",
+        "Given filter options, When a user selects subject and university, Then only matching groups are shown in results."
+      ]
+    },
+    {
+      "id": "F5",
+      "name": "Rating and Review System",
+      "description": "Students can rate and review shared notes to help others identify quality content.",
+      "priority": "Medium",
+      "user_stories": [
+        "As a student, I can rate notes from 1 to 5 stars so that I can provide feedback on their quality.",
+        "As a student, I can read reviews before downloading notes so that I can choose the most helpful materials."
+      ],
+      "acceptance_criteria": [
+        "Given a downloaded note, When a user submits a rating and optional comment, Then the rating is saved and average updated.",
+        "Given a note with reviews, When a user views the note details, Then all ratings and comments are displayed chronologically."
+      ]
+    }
+  ],
+  "technical_requirements": {
+    "platform": [
+      "Web",
+      "Mobile-Responsive"
+    ],
+    "technologies": [
+      "React",
+      "Node.js",
+      "Express",
+      "JWT Authentication",
+      "AWS S3",
+      "Socket.io"
+    ],
+    "database": "PostgreSQL"
+  },
+  "non_functional_requirements": [
+    {
+      "category": "Performance",
+      "requirement": "The platform must load pages in under 2 seconds with 500 concurrent users and handle file uploads up to 50MB."
+    },
+    {
+      "category": "Security",
+      "requirement": "All user passwords must be hashed using bcrypt with minimum 10 rounds and all API endpoints require JWT authentication."
+    },
+    {
+      "category": "Availability",
+      "requirement": "The system must maintain 99.5% uptime during academic semesters with automated failover and daily backups."
+    },
+    {
+      "category": "Usability",
+      "requirement": "New users must be able to register, verify email, and upload their first note within 5 minutes without assistance."
+    },
+    {
+      "category": "Privacy",
+      "requirement": "User data must comply with GDPR and FERPA regulations with options to delete account and all associated data within 30 days."
+    }
+  ],
+  "user_roles": [
+    "Student",
+    "Group Admin",
+    "Platform Administrator"
+  ],
+  "database_schema": {
+    "tables": [
+      {
+        "name": "users",
+        "purpose": "Stores student user accounts and profile information",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "email",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": true,
+            "default": null,
+            "notes": "University email address"
+          },
+          {
+            "name": "password_hash",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Bcrypt hashed password"
+          },
+          {
+            "name": "first_name",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "User first name"
+          },
+          {
+            "name": "last_name",
+            "type": "VARCHAR(100)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "User last name"
+          },
+          {
+            "name": "university",
+            "type": "VARCHAR(200)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "University name"
+          },
+          {
+            "name": "major",
+            "type": "VARCHAR(150)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Student major"
+          },
+          {
+            "name": "year",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Academic year"
+          },
+          {
+            "name": "is_verified",
+            "type": "BOOLEAN",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "false",
+            "notes": "Email verification status"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Account creation timestamp"
+          },
+          {
+            "name": "updated_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Last update timestamp"
+          }
+        ],
+        "indexes": [
+          "email",
+          "university"
+        ],
+        "relationships": []
+      },
+      {
+        "name": "notes",
+        "purpose": "Stores uploaded study notes and their metadata",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "user_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to users table"
+          },
+          {
+            "name": "title",
+            "type": "VARCHAR(255)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Note title"
+          },
+          {
+            "name": "description",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Note description"
+          },
+          {
+            "name": "subject",
+            "type": "VARCHAR(150)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Subject area"
+          },
+          {
+            "name": "course_code",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Course code"
+          },
+          {
+            "name": "file_url",
+            "type": "VARCHAR(500)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "S3 file URL"
+          },
+          {
+            "name": "file_type",
+            "type": "VARCHAR(50)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "File MIME type"
+          },
+          {
+            "name": "file_size",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "File size in bytes"
+          },
+          {
+            "name": "downloads",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "0",
+            "notes": "Download count"
+          },
+          {
+            "name": "average_rating",
+            "type": "DECIMAL(3,2)",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Average rating"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Upload timestamp"
+          }
+        ],
+        "indexes": [
+          "user_id",
+          "subject",
+          "course_code"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Note belongs to user"
+          }
+        ]
+      },
+      {
+        "name": "study_groups",
+        "purpose": "Stores study group information",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "name",
+            "type": "VARCHAR(200)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Group name"
+          },
+          {
+            "name": "description",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Group description"
+          },
+          {
+            "name": "subject",
+            "type": "VARCHAR(150)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Subject area"
+          },
+          {
+            "name": "university",
+            "type": "VARCHAR(200)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "University name"
+          },
+          {
+            "name": "admin_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Group admin user ID"
+          },
+          {
+            "name": "is_public",
+            "type": "BOOLEAN",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "true",
+            "notes": "Public or private group"
+          },
+          {
+            "name": "max_members",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Maximum member limit"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Creation timestamp"
+          }
+        ],
+        "indexes": [
+          "subject",
+          "university",
+          "admin_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "admin_id",
+            "ref": "id",
+            "notes": "Group has admin"
+          }
+        ]
+      },
+      {
+        "name": "group_members",
+        "purpose": "Junction table for study group memberships",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "group_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to study_groups"
+          },
+          {
+            "name": "user_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to users"
+          },
+          {
+            "name": "joined_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Join timestamp"
+          },
+          {
+            "name": "status",
+            "type": "VARCHAR(20)",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "active",
+            "notes": "Membership status"
+          }
+        ],
+        "indexes": [
+          "group_id",
+          "user_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "study_groups",
+            "fk": "group_id",
+            "ref": "id",
+            "notes": "Member belongs to group"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Member is a user"
+          }
+        ]
+      },
+      {
+        "name": "ratings",
+        "purpose": "Stores ratings and reviews for notes",
+        "columns": [
+          {
+            "name": "id",
+            "type": "UUID",
+            "pk": true,
+            "nullable": false,
+            "unique": true,
+            "default": "gen_random_uuid()",
+            "notes": "Primary key"
+          },
+          {
+            "name": "note_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to notes"
+          },
+          {
+            "name": "user_id",
+            "type": "UUID",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Foreign key to users"
+          },
+          {
+            "name": "rating",
+            "type": "INTEGER",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": null,
+            "notes": "Rating value 1-5"
+          },
+          {
+            "name": "comment",
+            "type": "TEXT",
+            "pk": false,
+            "nullable": true,
+            "unique": false,
+            "default": null,
+            "notes": "Optional review comment"
+          },
+          {
+            "name": "created_at",
+            "type": "TIMESTAMP",
+            "pk": false,
+            "nullable": false,
+            "unique": false,
+            "default": "CURRENT_TIMESTAMP",
+            "notes": "Rating timestamp"
+          }
+        ],
+        "indexes": [
+          "note_id",
+          "user_id"
+        ],
+        "relationships": [
+          {
+            "type": "many-to-one",
+            "to_table": "notes",
+            "fk": "note_id",
+            "ref": "id",
+            "notes": "Rating for note"
+          },
+          {
+            "type": "many-to-one",
+            "to_table": "users",
+            "fk": "user_id",
+            "ref": "id",
+            "notes": "Rating by user"
+          }
+        ]
+      }
+    ],
+    "assumptions": [
+      "University email verification is handled via external email service",
+      "File storage uses AWS S3 with presigned URLs for secure access",
+      "User passwords are hashed with bcrypt before storage",
+      "Soft deletes are not implemented; records are permanently deleted",
+      "Group chat functionality will use Socket.io with messages stored separately if needed",
+      "Rating values are constrained to 1-5 at application level",
+      "Cascade deletes are configured for user deletion to remove associated notes and ratings"
+    ]
+  },
+  "model_used": "CrewAI",
+  "timestamp": "2026-11-18 12:27:29"
+}

@@ -1,0 +1,51 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The database lacks a reviews/ratings table to support the doctor rating feature shown in Design (doctor profile displays 4.8 stars with 156 reviews) and Requirements F2 acceptance criteria requiring ratings display."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The appointments table does not support rescheduling history, making it impossible to track when appointments were rescheduled as required by F3 acceptance criteria and shown in the Appointment Details screen."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database Mismatch",
+      "message": "The Doctor Profile screen shows a 'Languages' field (English, Spanish) but the doctors table has no languages column to store this information."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database Mismatch",
+      "message": "The Appointment Details screen shows location information ('City Hospital, 123 Main St') but neither the doctors nor appointments tables have location/address fields to support this feature."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database Schema",
+      "message": "The notification_preferences table has a single reminder_hours_before field (default 24) but the Booking Confirmation screen shows separate toggles for email and SMS reminders, suggesting independent control rather than a single timing value."
+    }
+  ],
+  "required_fixes": [
+    "Add a doctor_reviews table with columns for patient_id, doctor_id, rating (1-5), review_text, and created_at to support the rating and review features shown throughout the design",
+    "Add an appointment_history table or modify appointments to track rescheduling events with previous_appointment_date, previous_start_time, and rescheduled_at timestamp",
+    "Add languages (text or array) and location/address fields to the doctors table to support information displayed in the Doctor Profile screen",
+    "Separate notification preferences into individual timing controls (email_reminder_hours, sms_reminder_hours) or clarify that all channels use the same timing"
+  ],
+  "recommendations": [
+    "Consider adding a doctor_locations table if doctors can work at multiple facilities, supporting the location feature more robustly",
+    "Add indexes on appointments(appointment_date, start_time, doctor_id) as a composite index to optimize the doctor schedule dashboard queries",
+    "Consider adding a consultation_duration field to appointments table to support variable appointment lengths beyond the schedule slot_duration_minutes default"
+  ]
+}

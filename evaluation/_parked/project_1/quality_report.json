@@ -1,0 +1,126 @@
+{
+  "gate_decision": "FAIL",
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": false,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database: erasure vs NOT NULL columns (Privacy NFR)",
+      "message": "The Privacy NFR requires deletion on request within 30 days. The schema assumptions say personal fields on orders are nulled or anonymised after an erasure request. However, orders.recipient_name, delivery_line1, delivery_city and delivery_postal_code, users.email, users.full_name and users.password_hash are all NOT NULL, so they cannot be nulled. The snapshot data in orders is not purged by any ON DELETE rule. Orders.florist_id, deliveries.courier_id and order_status_history.changed_by also default to RESTRICT, which blocks hard deletion of staff users. The erasure process is therefore not implementable as documented."
+    },
+    {
+      "severity": "High",
+      "item": "Database: encryption coverage (Privacy NFR)",
+      "message": "The NFR says customer addresses and contact details are encrypted at rest. The schema marks only some columns as encrypted (line1, line2, recipient name and phone). city, state, postal_code, latitude and longitude on addresses and orders are plaintext. These identify a delivery location. users.full_name is also plaintext. users.email is flagged 'encrypt at rest or apply column-level encryption', which is ambiguous and conflicts with its unique index and login lookup. Define one concrete approach, such as disk encryption plus pgcrypto or application-level encryption with a blind index for email."
+    },
+    {
+      "severity": "High",
+      "item": "Database vs Design: product sizes/variants",
+      "message": "Product Details offers Standard $64, Deluxe $84 and Premium $109, with the price and button label updating on selection. products has a single price_cents and no variant or size table. cart_items and order_items carry no size or variant reference, so the chosen size and its price cannot be stored, charged or reordered. Add a product_variants table (or equivalent) and reference variant_id in cart_items and order_items."
+    },
+    {
+      "severity": "High",
+      "item": "Database vs Design: order totals (taxes, discount, promo)",
+      "message": "The checkout Order Summary shows Subtotal, Delivery fee, Discount and Taxes, plus a Promo Code field. orders has only subtotal_cents, delivery_fee_cents and total_cents. There are no tax_cents, discount_cents, promo code or promotions tables. Totals cannot reconcile with the amount charged in payments. Either add the missing columns and tables, or remove promo and tax from the design (or from the scope)."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database vs Design: delivery time window, ETA, proof of delivery",
+      "message": "The design has Morning/Afternoon/Evening window selection, a delivery window ('2:00 - 4:00 PM'), an ETA chip, a delivery photo proof and a 'left with recipient' note. orders stores only delivery_date. deliveries stores no time window, ETA, proof photo URL or delivery note. Add delivery_window_start/end, eta_at, proof_photo_url and delivery_note."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database vs Design: Saved/favorites and other designed features without storage",
+      "message": "The design has a Saved tab and heart toggles, 'Notify me' back-in-stock alerts, notification preferences, in-app courier chat and support chat, courier rating, 'Report issue', and a Profile 'Payment' tab. None has a table: no favorites, stock_alerts, notification_preferences, messages, ratings or issue reports. The Payment tab conflicts with the 'never store card data' stance unless it uses Stripe payment-method references. Either add the tables or remove these features from the design."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements/Design/Database: guest checkout undefined",
+      "message": "carts.user_id is NOT NULL and UNIQUE, so only logged-in users can have a cart. The design lets anyone browse and tap the add button, shows a Guest Sign-in Card in Profile, and targets a first order in under 5 minutes. No artifact states whether guest checkout is supported. This needs a decision: either require login before add-to-cart (and say so in the design), or support guest carts and orders with a session-based cart and an email-only guest order."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design: missing screens for navigation tabs",
+      "message": "The bottom navigation has Home, Search, Orders, Saved and Profile. No screen is specified for Search (results and recent searches), Orders (list of active and past orders) or Saved. The tracking and product flows reference these screens as entry points. Login, registration and forgot-password are only described as forms inside the Guest Sign-in Card, with no screen or states defined."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Requirements: category filter missing",
+      "message": "F1 requires browsing and searching by category, price and occasion. The design filters only by occasion and price, and a Same-day filter is introduced. There is no category filter, although the categories table exists. Add a category filter or chips, and define how the Same-day available filter maps to data (no schema field supports it)."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design: touch target size contradicts accessibility statement",
+      "message": "The accessibility section says every touch target is at least 44x44 px. The design specifies a 32px circular add button on product cards, 36px favorite toggles, 36px filter and occasion chips, and a 20px timeline circle that is tappable. Enlarge the hit areas (at least 44px, using hit slop) or correct the accessibility statement."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design: contrast and minimum text size",
+      "message": "Inactive icons and labels use #8A7A80 on white, about 4.0:1, below the 4.5:1 AA threshold that the design claims to meet. These are 11px labels, below the stated 12px minimum size. Low-stock counts are shown in amber (#F59E0B) text on white, about 2:1. Darken the grey and use a darker amber text or an icon-plus-text treatment."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements traceability: features added without requirements",
+      "message": "The design and schema introduce favorites, promo codes, taxes, delivery fees, size options, back-in-stock alerts, in-app chat, courier ratings and share links. None appears in the requirements user stories. The requirements do not define delivery fee, tax or coverage-area rules either. Either add these to the requirements with acceptance criteria or remove them from scope."
+    },
+    {
+      "severity": "Low",
+      "item": "Design: filter behaviour inconsistent",
+      "message": "The filter sheet is described as a 'price range slider' with four fixed buckets, which is a mismatch. Occasion chips allow only one selection, but the sheet uses occasion checkboxes (multi-select) and the Filter Chip component says 'tap toggles'. The behaviour of combined filters is undefined."
+    },
+    {
+      "severity": "Low",
+      "item": "Design: typography scale not followed",
+      "message": "The typography scale defines 12, 15, 20 and 28px with weights 400 and 700. The components use 11, 13, 14, 16, 22, 24 and 26px and semibold (600). Add these sizes and weights to the scale or align the components."
+    },
+    {
+      "severity": "Low",
+      "item": "Design vs Database: status vocabulary mismatch",
+      "message": "The DB statuses (placed, preparing, ready_for_dispatch, out_for_delivery, delivered, cancelled) differ from the UI labels. Timeline: Order placed, Being arranged, Ready for pickup. Chips: New, Preparing, Ready, Out for delivery. The Status Chip component omits 'Ready'. Define one canonical mapping. Role permissions for each status transition (florist, courier, admin) are also not specified."
+    },
+    {
+      "severity": "Low",
+      "item": "Database: integrity constraints",
+      "message": "Status columns (orders, payments, devices) are free varchar with no CHECK or enum. There is no constraint that total_cents equals subtotal plus fee, or that line_total equals unit price times quantity. There is no partial unique index to enforce one default address per user. orders.delivered_at and deliveries.delivered_at duplicate the same fact. The 200-character gift message limit is not enforced (text column)."
+    },
+    {
+      "severity": "Low",
+      "item": "Database: timestamp type and index hygiene",
+      "message": "The schema uses 'timestamp' without time zone for delivery and tracking events, so timestamptz is preferable. Many listed indexes duplicate the implicit unique indexes (email, order_number, slug, token, stripe_payment_intent_id, carts.user_id, deliveries.order_id). The plain b-tree index on products.name does not support the search requirement (substring or fuzzy search)."
+    },
+    {
+      "severity": "Low",
+      "item": "Requirements: coverage gaps",
+      "message": "F1 has no acceptance criteria for search, F4 has none for registration or failed login, and push notifications (FCM) have no user story. The NFRs lack scalability or data growth targets, backup/recovery (RPO/RTO), browser/OS support, and courier location update frequency. The requirements artifact also carries database_schema as null; the schema is supplied separately and needs to be linked."
+    }
+  ],
+  "required_fixes": [
+    "Make erasure implementable: make order snapshot personal fields nullable or define a documented anonymisation overwrite, define ON DELETE or anonymise behaviour for florist_id, courier_id and changed_by, and document the 30-day purge job.",
+    "Extend encryption to all address and contact data, including city, postal code, lat/long and full_name, or justify and document the exclusion. Choose a concrete method for email (for example a blind index).",
+    "Add product variants/sizes to the schema (product_variants, with variant_id in cart_items and order_items), or remove the size selector from the design.",
+    "Add tax_cents, discount_cents and promo support (promo_codes table and applied code on orders), or remove promo and taxes from the checkout design. Ensure orders.total_cents reconciles with payments.amount_cents.",
+    "Add delivery window, ETA, proof-of-delivery photo URL and delivery note fields to orders or deliveries to support the tracking and checkout screens.",
+    "Resolve designed-but-unsupported features (Saved/favorites, Notify me, notification preferences, chat, ratings, Report issue, Payment tab): add tables or remove from the design.",
+    "Decide and document guest checkout; align carts.user_id and the design accordingly.",
+    "Specify the missing Search, Orders and Saved tab screens and the login, register and forgot-password flows.",
+    "Add a category filter to the catalog design to satisfy F1, and define the data behind the Same-day filter.",
+    "Fix accessibility inconsistencies: raise all tappable targets to at least 44px, fix the inactive grey and amber text contrast, and make minimum text size consistent.",
+    "Add CHECK or enum constraints for status fields and money consistency, and unify status naming between DB and UI."
+  ],
+  "recommendations": [
+    "Create a requirements-to-design-to-schema traceability matrix so each screen component maps to a feature ID and to the tables and columns that support it.",
+    "Use timestamptz for all event timestamps, add pg_trgm or tsvector full-text search for catalog search, and drop redundant indexes. Add a partial unique index for the default address and a CHECK constraint (stock_quantity >= 0) as already noted.",
+    "Add NFRs for scalability, backup/recovery targets, supported OS and browser versions, accessibility compliance (WCAG 2.1 AA) and courier GPS update frequency and retention. Define load-test and uptime-monitoring acceptance for the Valentine's Day peak.",
+    "Add a notifications log table for delivery of status pushes and confirmation emails, so the 30-second status update criterion and email delivery can be audited and tested.",
+    "Specify role permissions explicitly (a permission matrix for who can transition each order status and edit products) and reflect it in both the dashboard design and API authorization."
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Guest user role has no supported flow in Design or Database",
+      "message": "Requirements define a 'Guest' user role, but neither the design (no guest/unauthenticated screens or flows) nor the database schema (role column only supports 'registered_user' and 'admin') provides any support for guest access, making the Guest role effectively undefined and unimplementable."
+    },
+    {
+      "severity": "Medium",
+      "item": "Admin user role has no features, screens, or schema support",
+      "message": "Requirements list 'Admin' as a user role, but no features, acceptance criteria, design screens, or database tables define what an Admin can do, leaving this role completely unspecified across all artifacts."
+    },
+    {
+      "severity": "Medium",
+      "item": "Security NFR conflicts with unauthenticated endpoints needed for registration and login",
+      "message": "The Security NFR states 'all API endpoints must require JWT authentication', but the registration and login endpoints (F5) must be publicly accessible without a JWT token, creating a direct contradiction that would make account creation and login impossible if enforced literally."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design uses semantically incorrect icons for several interactions",
+      "message": "The design assigns a 'home' icon to the Back Button on the Register Screen, a 'settings' icon to the Password Input on the Login Screen, a 'heart' icon to the Mark Complete Button on Task Detail, and a 'bell' icon to the Created Date metadata field, all of which are semantically misleading and inconsistent with the icon legend defined in the design."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements schema missing explicit foreign key definition on users.relationships",
+      "message": "In the Requirements database schema, the users table relationship entry has 'fk: null' and 'ref: null', meaning the foreign key link from users to tasks is not formally declared on the owning side, while the Database schema artifact correctly defines it only on the tasks side; this inconsistency between the two schema artifacts could cause implementation confusion."
+    },
+    {
+      "severity": "Medium",
+      "item": "Task editing feature absent from requirements but implied by design icon usage",
+      "message": "The design uses an 'edit' icon on the Title Input and Description Input of the Add Task Screen, and the icon legend lists 'edit' for input fields, but no task-editing feature (F-Edit) is defined in requirements, and the Task Detail Screen has no edit capability, meaning users cannot modify a task after creation."
+    }
+  ],
+  "required_fixes": [
+    "Clarify the Security NFR to explicitly exempt the /auth/register and /auth/login endpoints from the JWT authentication requirement, or reword it to apply only to protected resource endpoints.",
+    "Either define the Guest and Admin roles with concrete features, acceptance criteria, and design screens, or remove them from the user_roles list in Requirements to eliminate unimplemented role declarations.",
+    "Correct the icon assignments in the Design: replace 'home' with 'arrow-left' (or equivalent back icon) on the Register Screen Back Button, replace 'settings' with 'lock' on the Password Input, replace 'heart' with 'check' on the Mark Complete Button, and replace 'bell' with 'clock' on the Created Date field.",
+    "Add a foreign key declaration (fk: 'id', ref: 'tasks.user_id') to the users table relationship entry in the Requirements schema to match the Database schema artifact and eliminate the inconsistency."
+  ],
+  "recommendations": [
+    "Consider adding a Task Edit feature (update title and description) in a future iteration, as the 'edit' icon usage in the design already implies this capability and users will expect it once they discover tasks cannot be modified after creation.",
+    "Add a composite index on (user_id, is_completed) in the tasks table to optimize the common query pattern of fetching filtered tasks for a specific user, which will improve performance as task counts grow.",
+    "Define a password complexity policy (minimum length, character requirements) in the requirements or NFRs to complement the existing bcrypt cost-factor requirement and provide complete security guidance for the authentication implementation."
+  ]
+}

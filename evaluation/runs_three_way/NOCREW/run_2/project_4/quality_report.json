@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": false,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The forums table creates a separate forum per course, but the design shows a single unified Forums screen with course filter chips, and acceptance criteria for F4 specify 'course-specific discussion threads' not separate forums, creating a structural mismatch that prevents the feature from working as designed."
+    },
+    {
+      "severity": "High",
+      "item": "Database Schema",
+      "message": "The note_ratings table has no constraint preventing users from rating notes they haven't downloaded, contradicting the assumption 'Users can only rate notes they have downloaded' and the design flow where rating appears after download."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design Completeness",
+      "message": "The registration and email verification flow required by F3 acceptance criteria ('receive a verification email to activate their account') has no corresponding screen design, leaving the onboarding user journey incomplete."
+    },
+    {
+      "severity": "Medium",
+      "item": "Database Schema",
+      "message": "The study_groups table tracks current_member_count but has no database constraint or trigger to keep it synchronized with the study_group_members junction table, risking data inconsistency for the member limit feature shown in Group Detail screen."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design-Database Mismatch",
+      "message": "The Note Detail screen shows 'uploader name with avatar' but the notes table only stores user_id requiring a join, while the design's Reviews List shows avatars for reviewers but note_ratings table has no avatar field, creating inconsistent data access patterns."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements-Design Gap",
+      "message": "F3 specifies moderator and administrator roles with distinct permissions, but the design provides no screens or UI components for moderation actions (pin/lock posts, manage users), leaving role-based features unimplemented in the interface."
+    }
+  ],
+  "required_fixes": [
+    "Restructure forums table to remove per-course forum separation and add course_id directly to forum_posts, or update design to show separate forum selection per course",
+    "Add unique constraint on note_ratings (note_id, user_id) and create note_downloads record requirement before allowing rating submission",
+    "Add registration/verification screens to design or document the email verification flow in user journey",
+    "Add database trigger or application-level logic to maintain study_groups.current_member_count consistency with study_group_members table"
+  ],
+  "recommendations": [
+    "Consider adding user avatar_url field to users table to support the avatar displays throughout the design without requiring placeholder generation on every render",
+    "Add indexes on frequently filtered fields like notes.created_at and forum_posts.created_at for the sort/filter operations shown in the design",
+    "Document the moderator and administrator UI flows or clarify if these roles only have backend permissions without dedicated interface elements"
+  ]
+}

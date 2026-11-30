@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Missing notifications table in Requirements schema vs. Database schema",
+      "message": "The database schema includes a 'notifications' table (supporting F3's email and in-app notification requirement) that is entirely absent from the database schema defined inside the Requirements artifact, creating a structural inconsistency that would break the notification delivery feature if the Requirements schema were used as the implementation reference."
+    },
+    {
+      "severity": "High",
+      "item": "Missing 'notes' column in Requirements stock_movements table",
+      "message": "The database schema defines a nullable 'notes' column on stock_movements for free-text movement context, but the Requirements artifact's schema omits this column, meaning implementations driven by the Requirements schema would lose audit-trail detail needed for the stock movement history shown in the Product Detail screen."
+    },
+    {
+      "severity": "Medium",
+      "item": "alerts table schema divergence between Requirements and Database artifacts",
+      "message": "The database schema adds 'triggered_quantity' and 'resolved_at' columns to the alerts table and an additional index 'idx_alerts_created_at', none of which appear in the Requirements artifact's alerts table definition, causing the two schemas to be out of sync."
+    },
+    {
+      "severity": "Medium",
+      "item": "stock_movements missing idx_stock_movements_user_id index in Requirements schema",
+      "message": "The database schema defines 'idx_stock_movements_user_id' on stock_movements to support user-attributed movement queries, but the Requirements artifact's schema lists only two indexes for that table, omitting this index and potentially causing slow queries when filtering movements by user."
+    },
+    {
+      "severity": "Medium",
+      "item": "User Management screen navigation not exposed in bottom navigation",
+      "message": "The design defines a User Management screen (F5) accessible only via Settings, but neither the bottom navigation bar (Home, Scan, Inventory, Alerts, Reports) nor any dashboard component includes a visible path to Settings, leaving the route to this screen undocumented in the navigation flow."
+    },
+    {
+      "severity": "Medium",
+      "item": "Password input uses 'settings' icon instead of a lock or eye icon",
+      "message": "The Login screen's Password Input component specifies icon 'settings', which is semantically incorrect for a password field and conflicts with the icon legend that assigns 'settings' to Threshold/Settings actions, creating a UI consistency issue."
+    }
+  ],
+  "required_fixes": [
+    "Synchronize the Requirements artifact's database schema to include the 'notifications' table with all columns, indexes, and relationships defined in the Database schema artifact.",
+    "Add the 'notes' (text, nullable) column to the stock_movements table in the Requirements artifact's schema to match the Database schema.",
+    "Update the Requirements artifact's alerts table to include 'triggered_quantity', 'resolved_at', and 'idx_alerts_created_at' to align with the Database schema.",
+    "Correct the Password Input icon on the Login screen from 'settings' to 'lock' (or 'eye' for the toggle), and document a navigation path to the User Management / Settings screen within the design's navigation flow."
+  ],
+  "recommendations": [
+    "Consider adding a 'categories' reference table in a future iteration to enforce consistent category values across products and improve filter reliability in reports, replacing the current free-text category string approach.",
+    "Define explicit role-based visibility rules in the design specification (e.g., which bottom-nav tabs and FAB actions are hidden for the Clerk role) to ensure the Role-Gated Wrapper component has unambiguous rendering logic across all screens.",
+    "Add a composite unique index on (product_id, is_resolved) to the alerts table to efficiently enforce business logic preventing duplicate unresolved alerts for the same product."
+  ]
+}

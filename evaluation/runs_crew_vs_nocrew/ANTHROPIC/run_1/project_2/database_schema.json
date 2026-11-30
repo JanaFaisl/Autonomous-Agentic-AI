@@ -1,0 +1,163 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores registered user accounts with authentication credentials.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Used as login identifier; must be unique across all users"
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "bcrypt hash with minimum cost factor of 10"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Account creation timestamp"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Last account update timestamp"
+        }
+      ],
+      "indexes": [
+        "email"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "tasks",
+      "purpose": "Stores individual tasks created by registered users, including completion state.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": true,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Foreign key referencing the owning user; enforces per-user data isolation"
+        },
+        {
+          "name": "title",
+          "type": "varchar(500)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Required short description of the task"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional detailed description; may be left blank on creation"
+        },
+        {
+          "name": "is_completed",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "Tracks completion state; toggled by complete/undo actions"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Timestamp when task was last marked complete; null if incomplete"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Used as default sort order in task list view"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Last modification timestamp"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "is_completed",
+        "created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each task belongs to exactly one user; deleting a user cascades to delete their tasks"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "Guest users are a UI-only role (unauthenticated visitors); they have no persistent data and therefore no corresponding table.",
+    "JWT tokens are stateless and managed at the application layer; no sessions or refresh token table is required unless token revocation becomes a requirement.",
+    "Soft deletion is not implemented; task deletion is permanent as stated in the acceptance criteria, so no deleted_at column is added.",
+    "completed_at is set by the application when is_completed transitions to true and cleared when it transitions back to false.",
+    "updated_at columns are maintained via application logic or a PostgreSQL trigger (e.g., using moddatetime extension).",
+    "User email is treated as case-insensitive and should be lowercased before storage and lookup at the application layer.",
+    "No password reset or email verification flow is modeled; those features are out of scope for the listed requirements.",
+    "There are no tags, categories, or priorities on tasks based on the provided requirements, so no additional classification tables are needed.",
+    "A composite index on (user_id, is_completed) would be beneficial for the filtered task list view and should be added as a query optimization at the migration level.",
+    "UUID primary keys are chosen over serial integers to avoid enumerable IDs, supporting the privacy requirement that users cannot access other users' tasks."
+  ]
+}

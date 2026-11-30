@@ -1,0 +1,56 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Guest User role has no supported flow",
+      "message": "Requirements list 'Guest User' as a defined user role, but no feature, screen, or database provision supports guest access \u2014 the schema explicitly excludes guests from persistence and no design screen handles an unauthenticated task experience."
+    },
+    {
+      "severity": "Medium",
+      "item": "Task edit (F1) missing from Requirements feature set",
+      "message": "The Design includes a fully specified 'Edit Task' screen and the Task Detail header exposes an edit icon, but Requirements feature F1 (Task Creation) does not mention editing existing tasks, leaving the edit capability without a backing requirement or acceptance criteria."
+    },
+    {
+      "severity": "Medium",
+      "item": "Title field length mismatch between Design and Database",
+      "message": "The Design's Create Task screen enforces a 500-character limit via a character counter, but the database defines tasks.title as varchar(500), which would reject a 500-character title if the limit is inclusive \u2014 the counter should cap at 499 or the column should be varchar(501) / text to avoid off-by-one rejections."
+    },
+    {
+      "severity": "Medium",
+      "item": "Password reset flow designed but not required",
+      "message": "The Login screen includes a 'Forgot Password' link that opens a password reset flow, but neither Requirements F5 nor any other feature or NFR specifies password reset functionality, creating an unspecified scope gap."
+    },
+    {
+      "severity": "Medium",
+      "item": "Profile settings sub-screens designed but not backed by requirements",
+      "message": "The Profile & Settings screen lists 'Edit Profile', 'Change Password', and 'Notifications' rows that each navigate to sub-screens, but no requirement or feature covers profile editing, password change, or notification preferences."
+    },
+    {
+      "severity": "Medium",
+      "item": "users table missing display_name column required by Register screen",
+      "message": "The Register screen collects a 'Full Name' field displayed on the Profile screen (avatar + bold name), but the users table has no display_name or full_name column, so the collected data cannot be persisted."
+    }
+  ],
+  "required_fixes": [
+    "Define the Guest User role explicitly in Requirements: either specify its scope (e.g., read-only demo, no persistence) with a corresponding design flow, or remove it from user_roles.",
+    "Add a Task Editing feature (or extend F1) in Requirements with user stories and acceptance criteria to back the Edit Task screen in the Design.",
+    "Add a display_name (or full_name) varchar column to the users table to persist the Full Name collected during registration.",
+    "Resolve the varchar(500) title column vs. 500-character UI counter off-by-one: either set the counter max to 499 or change the column to text/varchar(500) with inclusive boundary handling documented."
+  ],
+  "recommendations": [
+    "Add a password reset feature to Requirements (F6) or remove the 'Forgot Password' link from the Login screen to keep design and requirements in sync.",
+    "Consider adding a user_sessions or refresh_tokens table assumption note for future JWT refresh-token support, as the current schema assumption only covers stateless JWTs.",
+    "Document the Profile sub-screens ('Edit Profile', 'Change Password', 'Notifications') as out-of-scope v2 features in Requirements to prevent ambiguity during development."
+  ]
+}
