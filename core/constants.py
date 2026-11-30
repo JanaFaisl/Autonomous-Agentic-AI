@@ -155,6 +155,32 @@ MANAGER_MAX_EXECUTION_TIME = 2000
 # CREW_RUN_WALL_CLOCK_S bound the runaway without touching the clock.
 MANAGER_MAX_RPM = None
 
+# ---------------------------------------------------------------------------
+# Crew memory
+# ---------------------------------------------------------------------------
+# Memory is available now, and the two reasons it was off are both addressed
+# rather than waved away.
+#
+# 1. The vendor. `Crew(memory=True)` needs an embedder and CrewAI's default is
+#    `{"provider": "openai"}`, which would put a second vendor inside a study
+#    that holds the model fixed -- and would have worked silently, because
+#    OPENAI_API_KEY is in the environment. `onnx` is ChromaDB's ONNX MiniLM,
+#    which runs locally through onnxruntime (already installed), needs no API
+#    key and makes no network call. Verified: build_embedder({"provider":
+#    "onnx"}) returns ONNXMiniLM_L6_V2.
+#
+# 2. Isolation. Memory is written to `$CREWAI_STORAGE_DIR/memory` when that
+#    variable is set, and to a shared platform data directory when it is not
+#    (crewai/memory/storage/lancedb_storage.py:69-75). Left alone, every run
+#    on the machine would read and write one store, so run 2 would see run 1's
+#    memories and ten repeats would stop being ten independent samples. The
+#    pipeline therefore points CREWAI_STORAGE_DIR at a fresh directory per
+#    run and restores it afterwards, so a run can only ever see its own.
+MEMORY_EMBEDDER = {"provider": "onnx"}
+# Off unless a caller asks. Turning it on changes what an arm is, so it is
+# never implicit.
+MEMORY_DEFAULT = False
+
 
 def direct_call_kwargs(agent: str = "") -> dict:
     """Generation parameters for a direct Messages API call.

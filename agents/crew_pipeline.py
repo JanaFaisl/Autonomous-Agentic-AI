@@ -26,13 +26,17 @@ strategies can be run and compared on identical inputs.
 """
 from __future__ import annotations
 
+import os
+import shutil
 import signal
+import tempfile
 import threading
 import time
 from contextlib import contextmanager
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from core.constants import (DEFAULT_MODEL, MAX_EXECUTION_TIME, DESIGN_MAX_EXECUTION_TIME,
+                            MEMORY_DEFAULT, MEMORY_EMBEDDER,
                             FULL_MAX_EXECUTION_TIME, FULL_DESIGN_MAX_EXECUTION_TIME,
                             CREW_RUN_WALL_CLOCK_S, MANAGER_MAX_ITER,
                             MANAGER_MAX_EXECUTION_TIME, MANAGER_MAX_RPM)
@@ -349,6 +353,45 @@ GUARDRAIL_MAX_RETRIES = 1
 
 
 @contextmanager
+def _isolated_memory(directory: Optional[str]) -> Iterator[Optional[str]]:
+    """Point crew memory at a directory of this run's own, then put it back.
+
+    Memory lands in ``$CREWAI_STORAGE_DIR/memory`` when that variable is set
+    and in a shared platform data directory when it is not
+    (``crewai/memory/storage/lancedb_storage.py:69-75``). The shared default
+    is the problem: every run on the machine would read and write one store,
+    so the second run of a sweep would recall the first one's work and ten
+    repeats would stop being ten independent samples. That is the reason
+    memory was off, and it is a measurement failure rather than a nuisance --
+    it would inflate later runs in a way no metric would show.
+
+    A fresh directory per run makes recall physically impossible across runs.
+    The variable is restored on the way out, including on an exception, so one
+    pipeline cannot leave the next one pointed at its store.
+
+    This only sets and restores the variable; it does not create or delete the
+    directory. The first version did both, and that was wrong: the crew is
+    built inside one of these blocks and kicked off inside another, so a
+    temporary directory made and removed per block meant construction and
+    kickoff used two different stores and whatever memory was written while
+    building was discarded. The directory is now owned by the pipeline for its
+    whole life.
+    """
+    if directory is None:
+        yield None
+        return
+    previous = os.environ.get("CREWAI_STORAGE_DIR")
+    os.environ["CREWAI_STORAGE_DIR"] = directory
+    try:
+        yield directory
+    finally:
+        if previous is None:
+            os.environ.pop("CREWAI_STORAGE_DIR", None)
+        else:
+            os.environ["CREWAI_STORAGE_DIR"] = previous
+
+
+@contextmanager
 def _wall_clock_cap(seconds: int) -> Iterator[None]:
     """Raise ``TimeoutError`` in this thread after ``seconds``, then restore.
 
@@ -453,9 +496,29 @@ class UnifiedCrewPipeline:
         max_iter: int = 1,
         full: bool = False,
         usage_at: Optional[Callable[[], Dict[str, Any]]] = None,
+        memory: Optional[bool] = None,
+        memory_dir: Optional[str] = None,
     ) -> None:
         self.api_key = api_key
         self.full = full
+        # Crew memory, off unless asked for, because turning it on changes
+        # what the arm is. When on, the embedder is the local ONNX model so no
+        # second vendor enters, and `memory_dir` is this run's own store --
+        # "" means a temporary directory that is created and deleted here,
+        # which is what a sweep wants so repeats stay independent. A real path
+        # is kept, for an experiment that is deliberately measuring what
+        # accumulates across cycles.
+        self.memory = MEMORY_DEFAULT if memory is None else bool(memory)
+        # Resolved once, here, and owned for this pipeline's whole life -- the
+        # crew is built in one isolation block and kicked off in another, so a
+        # directory that came and went per block would split the store in two.
+        # A caller's path is used as given, and kept, which is what measuring
+        # accumulation across cycles needs; otherwise a temporary directory of
+        # our own, which the OS reaps.
+        self.memory_dir: Optional[str] = None
+        if self.memory:
+            self.memory_dir = (memory_dir if memory_dir
+                               else tempfile.mkdtemp(prefix="crew_memory_"))
         # Returns the cumulative token usage so far, if the caller has a
         # counter. Injected rather than imported because the counter lives in
         # evaluation/ and this module must not depend on it.
@@ -613,15 +676,20 @@ class UnifiedCrewPipeline:
                 self.tasks = {}
                 return
 
-        # 3. One crew holding every agent and every task.
+        # 3. One crew holding every agent and every task. Built inside the
+        #    isolation context because the memory objects are created here and
+        #    read CREWAI_STORAGE_DIR as they are built.
         try:
-            with suppress_stderr():
+            with _isolated_memory(self.memory_dir), suppress_stderr():
                 crew_kwargs = {
                     "agents": [self.agents[s["key"]] for s in specs],
                     "tasks": [self.tasks[s["key"]] for s in specs],
                     "process": Process.sequential,
                     "verbose": False,
                 }
+                if self.memory:
+                    crew_kwargs["memory"] = True
+                    crew_kwargs["embedder"] = dict(MEMORY_EMBEDDER)
                 if full:
                     crew_kwargs.update({
                         "process": Process.hierarchical,
@@ -796,7 +864,11 @@ class UnifiedCrewPipeline:
         self.crew.task_callback = _on_task_done
 
         try:
-            with _wall_clock_cap(CREW_RUN_WALL_CLOCK_S), suppress_io():
+            # The same isolation around kickoff: LanceDB opens its store
+            # lazily, so the variable has to still be pointing at this run's
+            # directory while the crew actually reads and writes.
+            with _isolated_memory(self.memory_dir), \
+                    _wall_clock_cap(CREW_RUN_WALL_CLOCK_S), suppress_io():
                 result = self.crew.kickoff(inputs={"user_input": user_input})
         except Exception as exc:
             return {
