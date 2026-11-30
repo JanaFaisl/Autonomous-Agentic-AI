@@ -37,7 +37,8 @@ from utils.schema_labels import arabic_labels, schema_key
 
 try:
     from db import (
-        init_db, save_input, save_click, save_navigation, save_artifact
+        init_db, save_input, save_click, save_navigation, save_artifact,
+        list_sessions, load_session_artifacts
     )
     # Initialize database on import
     init_db()
@@ -48,6 +49,46 @@ except ImportError:
     def save_click(*args, **kwargs): pass
     def save_navigation(*args, **kwargs): pass
     def save_artifact(*args, **kwargs): return 0
+    def list_sessions(*args, **kwargs): return []
+    def load_session_artifacts(*args, **kwargs): return {}
+
+
+# The artifact kinds, and the session_state key each one is held under while
+# the app runs. Resuming is just this mapping applied in the other direction.
+_RESUMABLE: Dict[str, str] = {
+    "requirements": "requirements_for_review",
+    "design": "interface_design",
+    "cycle_plan": "cycle_plan",
+    "quality_report": "quality_report",
+    "support_governance": "support_governance",
+}
+
+
+def _resume_session(session_id: str) -> Dict[str, Any]:
+    """Load a previous session's artifacts into this one. Returns what landed.
+
+    Every artifact kind was already being saved, and `get_latest_artifact` was
+    already written, but the id needed to find them was minted fresh on every
+    start -- so the work was stored and unreachable. This is the way back in.
+
+    The resumed session keeps its own id, so new work is saved under the new
+    session and the old one is left as it was. That is deliberate: a resume
+    that wrote back into the source would overwrite the history it was
+    resuming from.
+    """
+    loaded = load_session_artifacts(session_id) or {}
+    landed: Dict[str, Any] = {}
+    for kind, state_key in _RESUMABLE.items():
+        payload = loaded.get(kind)
+        if isinstance(payload, dict) and payload and "error" not in payload:
+            st.session_state[state_key] = payload
+            landed[kind] = payload
+    if "requirements" in landed:
+        # Requirements drive every downstream tab's enabled state, and a
+        # resumed set has already been through review.
+        st.session_state.requirements_confirmed = True
+    st.session_state.resumed_from = session_id
+    return landed
 
 # ----------------------------
 # ENVIRONMENT SETUP
@@ -1664,6 +1705,54 @@ def main() -> None:
         # TAB 1: CHAT
         with tab_chat:
             st.session_state.active_tab = 0
+
+            # Resume. Offered only when there is nothing in this session yet,
+            # so it cannot quietly overwrite work in progress.
+            if not st.session_state.get("requirements_for_review"):
+                _prior = list_sessions(limit=15)
+                if _prior:
+                    with st.expander(
+                        f"↩️ Continue earlier work ({len(_prior)} saved "
+                        f"session{'s' if len(_prior) != 1 else ''})",
+                        expanded=False,
+                    ):
+                        st.caption(
+                            "Artifacts have always been saved; what was missing "
+                            "was a way back to them, because a new session id "
+                            "was minted on every start. Resuming copies a "
+                            "session's artifacts into this one and leaves the "
+                            "original untouched."
+                        )
+
+                        def _label(s: Dict[str, Any]) -> str:
+                            kinds = ", ".join(s["kinds"]) or "nothing"
+                            when = str(s.get("updated_at") or "")[:19]
+                            return f"{s['id']}  ·  {when}  ·  {kinds}"
+
+                        _pick = st.selectbox(
+                            "Session", options=[s["id"] for s in _prior],
+                            format_func=lambda sid: _label(
+                                next(s for s in _prior if s["id"] == sid)),
+                            key="resume_pick",
+                        )
+                        if st.button("Resume this session", width="stretch"):
+                            _landed = _resume_session(_pick)
+                            if _landed:
+                                st.success(
+                                    "Loaded " + ", ".join(sorted(_landed))
+                                    + f" from {_pick}. New work saves under "
+                                    f"{st.session_state.session_id}."
+                                )
+                                st.rerun()
+                            else:
+                                st.warning(
+                                    f"{_pick} holds no artifact this app can load."
+                                )
+            elif st.session_state.get("resumed_from"):
+                st.caption(
+                    f"Resumed from {st.session_state.resumed_from} · "
+                    f"saving as {st.session_state.session_id}"
+                )
 
             if st.session_state.initial_chat_mode and not st.session_state.chat_history:
                 st.session_state.chat_history = [

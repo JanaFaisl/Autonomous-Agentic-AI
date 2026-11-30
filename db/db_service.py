@@ -395,6 +395,92 @@ def get_latest_artifact(session_id: str, kind: str) -> Optional[Dict[str, Any]]:
         logger.error("get_latest_artifact error (session=%s, kind=%s): %s", session_id, kind, e, exc_info=True)
         return None
 
+# The same artifact has been saved under two different kinds: "cycle_plan" in
+# one place and "plan" in another. Rather than migrate stored rows, read both
+# and present one name, so a session saved either way still loads.
+ARTIFACT_KIND_ALIASES: Dict[str, List[str]] = {
+    "requirements": ["requirements"],
+    "design": ["design"],
+    "cycle_plan": ["cycle_plan", "plan"],
+    "quality_report": ["quality_report"],
+    "support_governance": ["support_governance"],
+}
+
+
+def list_sessions(limit: int = 25) -> List[Dict[str, Any]]:
+    """Prior sessions, newest first, each with the artifact kinds it holds.
+
+    Without this, nothing can resume. Artifacts were already being saved for
+    every kind, and `get_latest_artifact` was already written, but the UI mints
+    `session_{timestamp}` on every start -- so the key needed to find yesterday's
+    work was gone the moment the app restarted. The store was never the gap; the
+    way back into it was.
+    """
+    try:
+        if not SQLALCHEMY_AVAILABLE:
+            if _sqlite_conn is None:
+                _init_sqlite_fallback()
+            cur = _sqlite_conn.cursor()
+            cur.execute(
+                """
+                SELECT s.id, s.created_at, s.updated_at,
+                       GROUP_CONCAT(DISTINCT a.kind), COUNT(a.id)
+                FROM sessions s LEFT JOIN artifacts a ON a.session_id = s.id
+                GROUP BY s.id
+                HAVING COUNT(a.id) > 0
+                ORDER BY s.updated_at DESC, s.id DESC
+                LIMIT ?
+                """,
+                (int(limit),),
+            )
+            return [
+                {"id": r[0], "created_at": r[1], "updated_at": r[2],
+                 "kinds": sorted((r[3] or "").split(",")) if r[3] else [],
+                 "artifact_count": r[4]}
+                for r in cur.fetchall()
+            ]
+
+        with db_session() as s:
+            rows = (
+                s.query(Session.id, Session.created_at, Session.updated_at)
+                .order_by(Session.updated_at.desc())
+                .limit(int(limit) * 3)
+                .all()
+            )
+            out: List[Dict[str, Any]] = []
+            for sid, created, updated in rows:
+                kinds = [k for (k,) in s.query(Artifact.kind)
+                         .filter(Artifact.session_id == sid).distinct().all()]
+                if not kinds:
+                    continue          # a session with no artifacts is nothing to resume
+                out.append({"id": sid,
+                            "created_at": str(created),
+                            "updated_at": str(updated),
+                            "kinds": sorted(kinds),
+                            "artifact_count": len(kinds)})
+                if len(out) >= int(limit):
+                    break
+            return out
+    except Exception:  # noqa: BLE001 -- a listing failure must not break the app
+        return []
+
+
+def load_session_artifacts(session_id: str) -> Dict[str, Any]:
+    """Every artifact of a session, keyed by canonical kind.
+
+    Resolves the "cycle_plan" / "plan" split above, so a session stored under
+    either name comes back under one.
+    """
+    out: Dict[str, Any] = {}
+    for canonical, aliases in ARTIFACT_KIND_ALIASES.items():
+        for alias in aliases:
+            payload = get_latest_artifact(session_id, alias)
+            if isinstance(payload, dict) and payload:
+                out[canonical] = payload
+                break
+    return out
+
+
 def get_screen_state(session_id: str) -> Dict[str, Dict[str, str]]:
     """
     Reconstruct latest inputs per screen/field from event log.
