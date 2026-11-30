@@ -37,9 +37,7 @@ from utils.schema_labels import arabic_labels, schema_key
 
 try:
     from db import (
-        init_db, save_input, save_click, save_navigation,
-        get_screen_state, clear_session,
-        save_artifact, get_latest_artifact
+        init_db, save_input, save_click, save_navigation, save_artifact
     )
     # Initialize database on import
     init_db()
@@ -49,10 +47,7 @@ except ImportError:
     def save_input(*args, **kwargs): pass
     def save_click(*args, **kwargs): pass
     def save_navigation(*args, **kwargs): pass
-    def get_screen_state(*args, **kwargs): return {}
-    def clear_session(*args, **kwargs): pass
     def save_artifact(*args, **kwargs): return 0
-    def get_latest_artifact(*args, **kwargs): return None
 
 # ----------------------------
 # ENVIRONMENT SETUP
@@ -363,9 +358,6 @@ def _h(s: str) -> str:
     return _html.escape(str(s), quote=True)
 
 
-def _j(s: str) -> str:
-    """Escape a string for safe embedding in a JavaScript single-quoted string."""
-    return str(s).replace("\\", "\\\\").replace("'", "\\'").replace("\n", "\\n").replace("\r", "\\r")
 
 
 def parse_choice_block(text: str) -> Optional[Tuple[str, List[str]]]:
@@ -1448,9 +1440,18 @@ def ensure_state() -> None:
 
 
 def _build_full_export_zip() -> Optional[bytes]:
-    """Bundle everything generated so far into one ZIP: specs at the root, plus a
-    runnable Express+SQLite backend / React frontend scaffold under app/, when there's
-    a design and/or database schema to build one from. Returns None if nothing exists yet.
+    """Bundle everything generated so far into one ZIP.
+
+    Specifications at the root, and under ``app/`` whatever the Build tab has
+    generated: real source files when the implementation stage has run, and the
+    acceptance-test stubs either way.
+
+    The previous version of this docstring promised "a runnable Express+SQLite
+    backend / React frontend scaffold under app/" and the function never
+    produced one -- the only thing it wrote under ``app/`` was a test file of
+    ``test.todo()`` lines. The scaffold sitting in ``generated_project/app`` is
+    a hand-made fixture, untracked and older than the code that supposedly
+    emits it. Running the Build tab is what actually fills ``app/`` now.
     """
     req = st.session_state.get("requirements_for_review")
     design = st.session_state.get("interface_design")
@@ -1591,9 +1592,10 @@ def main() -> None:
 
     center = st.columns([1, 20, 1])[1]
     with center:
-        tab_chat, tab_review, tab_design, tab_db, tab_planning, tab_quality, tab_support = st.tabs([
+        (tab_chat, tab_review, tab_design, tab_db, tab_planning,
+         tab_quality, tab_impl, tab_support) = st.tabs([
             "💬 Chat", "📋 Review", "🎨 Design", "🗄️ Database",
-            "📅 Planning", "✅ Quality", "🎧 Support"
+            "📅 Planning", "✅ Quality", "⚙️ Build", "🎧 Support"
         ])
 
         # Handle prototype persistence events from JavaScript via query params
@@ -3781,7 +3783,153 @@ def main() -> None:
             else:
                 st.info("Generate requirements first (Chat → Review) to enable quality checks.")
 
-        # TAB 7: SUPPORT
+        # TAB 7: BUILD -- turn the specifications into code, two ways
+        with tab_impl:
+            st.markdown("## ⚙️ Build")
+            st.caption(
+                "Turn the approved specification into a runnable application. "
+                "Two generators, the same inputs: the template derives code "
+                "deterministically from the tables, screens and colours; the "
+                "model writes it. Both are parsed afterwards, so this is the "
+                "one place in the pipeline where quality is measured rather "
+                "than judged."
+            )
+
+            _req = st.session_state.get("requirements_for_review")
+            _des = st.session_state.get("interface_design")
+            _sch = (_req or {}).get("database_schema") if isinstance(_req, dict) else None
+            _req_ok = isinstance(_req, dict) and "error" not in _req
+            _sch_ok = isinstance(_sch, dict) and bool(_sch.get("tables"))
+            _des_ok = isinstance(_des, dict) and "error" not in _des
+
+            if not _req_ok:
+                st.info("Generate requirements first (Chat → Review) to enable the build.")
+            else:
+                cols = st.columns(3)
+                cols[0].metric("Requirements", "ready")
+                cols[1].metric("Schema", "ready" if _sch_ok else "missing")
+                cols[2].metric("Design", "ready" if _des_ok else "missing")
+                if not (_sch_ok or _des_ok):
+                    st.warning(
+                        "Add a database schema or a design first — the generators "
+                        "derive the tables and screens from them."
+                    )
+
+                def _render_build(result, label):
+                    """Show what was written, what was refused, what parsed."""
+                    write, syntax = result.get("write"), result.get("syntax")
+                    if not write:
+                        st.error(
+                            f"{label} produced nothing: "
+                            f"{(result.get('artifact') or {}).get('error', 'unknown')}"
+                        )
+                        return
+                    a, b, c = st.columns(3)
+                    a.metric("Files written", len(write["written"]))
+                    b.metric("Parsed clean", len(syntax["ok"]) if syntax else 0)
+                    # A failure is the interesting number, so it gets a delta
+                    # that reads as bad rather than sitting as a bare zero.
+                    failed = len(syntax["failed"]) if syntax else 0
+                    c.metric("Parse failures", failed,
+                             delta=None if not failed else f"-{failed}",
+                             delta_color="inverse")
+                    if write["refused"]:
+                        st.error(
+                            "Refused unsafe paths: "
+                            + ", ".join(f"`{r['path']}` ({r['why']})"
+                                        for r in write["refused"])
+                        )
+                    if syntax and syntax["failed"]:
+                        with st.expander("Parse failures", expanded=True):
+                            for f in syntax["failed"]:
+                                st.markdown(f"**{f['path']}**")
+                                st.code(f["error"], language="text")
+                    if syntax and syntax["skipped"]:
+                        st.caption(
+                            f"{len(syntax['skipped'])} file(s) had no checker "
+                            "for their type — reported as unchecked, not as passing."
+                        )
+                    with st.expander(f"{len(write['written'])} files", expanded=False):
+                        for p in write["written"]:
+                            st.markdown(f"- `{p}`")
+
+                left, right = st.columns(2)
+
+                with left:
+                    st.markdown("#### Template")
+                    st.caption("Deterministic, no model call, no cost.")
+                    if st.button("Generate from template", width="stretch",
+                                 disabled=not (_sch_ok or _des_ok)):
+                        import tempfile
+                        from pathlib import Path as _P
+                        from agents.implementation_agent import (
+                            check_syntax as _chk, write_files as _wf)
+                        from utils.code_scaffold import build_scaffold_files as _bsf
+                        with st.spinner("Deriving the application…"):
+                            try:
+                                scaffold = _bsf(_req, _des if _des_ok else None,
+                                                _sch if _sch_ok else None)
+                                art = {"stack": "template-express-sqlite-vite",
+                                       "files": [{"path": p, "content": c}
+                                                 for p, c in scaffold.items()]}
+                                target = _P(tempfile.mkdtemp()) / "app"
+                                w = _wf(art, target)
+                                st.session_state.build_template = {
+                                    "artifact": art, "write": w,
+                                    "syntax": _chk(_P(w["root"]), w["written"]),
+                                }
+                            except Exception as exc:  # noqa: BLE001
+                                st.session_state.build_template = {
+                                    "artifact": {"error": f"{type(exc).__name__}: {exc}"},
+                                    "write": None, "syntax": None}
+                    if st.session_state.get("build_template"):
+                        _render_build(st.session_state.build_template, "Template")
+
+                with right:
+                    st.markdown("#### Model")
+                    st.caption("One model call. Costs credit.")
+                    # The key comes from the environment, as everywhere else in
+                    # this file; `analyzer.api_key` is the same value and is
+                    # what the pipeline call site uses.
+                    _key = (getattr(st.session_state.get("analyzer"), "api_key", None)
+                            or os.getenv("ANTHROPIC_API_KEY") or "")
+                    if not _key:
+                        st.caption("Set ANTHROPIC_API_KEY in .env to enable this.")
+                    if st.button("Generate with the model", width="stretch",
+                                 disabled=not (_sch_ok or _des_ok) or not _key):
+                        import tempfile
+                        from pathlib import Path as _P
+                        from agents.implementation_agent import generate_and_write
+                        with st.spinner("Writing the application…"):
+                            target = _P(tempfile.mkdtemp()) / "app"
+                            st.session_state.build_model = generate_and_write(
+                                _key, _req, _sch or {},
+                                _des if _des_ok else {}, target)
+                    if st.session_state.get("build_model"):
+                        _render_build(st.session_state.build_model, "Model")
+
+                if st.session_state.get("build_template") and st.session_state.get("build_model"):
+                    t = st.session_state.build_template.get("syntax") or {}
+                    m = st.session_state.build_model.get("syntax") or {}
+                    st.markdown("#### Side by side")
+                    st.caption(
+                        "Parsing is a floor, not a quality score: it says the code "
+                        "is syntactically valid, not that it implements the "
+                        "requirements. Running it and passing the acceptance tests "
+                        "is the stronger claim, and neither generator is checked "
+                        "that far yet."
+                    )
+                    st.table({
+                        "": ["files", "parsed clean", "parse failures", "unchecked"],
+                        "Template": [len((st.session_state.build_template.get("write") or {}).get("written", [])),
+                                     len(t.get("ok", [])), len(t.get("failed", [])),
+                                     len(t.get("skipped", []))],
+                        "Model": [len((st.session_state.build_model.get("write") or {}).get("written", [])),
+                                  len(m.get("ok", [])), len(m.get("failed", [])),
+                                  len(m.get("skipped", []))],
+                    })
+
+        # TAB 8: SUPPORT
         with tab_support:
             st.session_state.active_tab = 6
             st.markdown("## 🎧 Support Manager Agent")
