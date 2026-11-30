@@ -1,0 +1,286 @@
+"""One CREWAI run, then the numbers needed to decide whether to buy ten more.
+
+Why a pilot rather than the sweep
+---------------------------------
+The CREWAI arm has never run against a real model. Everything known about its
+cost is projected from two measured arms: CREW took 227-388 s and 66-120k
+tokens per run, CREW_FULL took 1115 s and 273k -- so the hierarchical manager
+roughly tripled the time and doubled the cost. CREWAI is hierarchical in all
+four of its kickoffs, with memory, tools, a gate and a repair pass on top, and
+nobody knows where that lands.
+
+A full sweep is ten runs. This is one. It costs a tenth and answers the
+questions that decide whether the ten are affordable:
+
+  * how long one run actually takes, and therefore the sweep, sequentially and
+    five ways parallel;
+  * how many model calls and tokens it spent, from the HTTP probe rather than
+    CrewAI's own counter (which over-reports roughly sevenfold);
+  * which crews were kicked off, whether the gate refused, and whether the
+    repair pass fired -- the mechanisms the arm exists to exercise;
+  * whether `manager_degraded` is set, meaning our bounded manager failed to
+    build and CrewAI's unbounded one ran instead. A run carrying that flag is
+    not the configuration the arm claims, and no figure may be built from it.
+
+What it does not do
+-------------------
+It does not write to the sweep's output directory, so a pilot can never be
+mistaken for a measured run or counted in a statistic. It goes to
+`evaluation/runs_pilot_crewai/` and that directory should stay out of the
+paper's dataset.
+
+Usage
+-----
+    python -m evaluation.pilot_crewai                  # project 1
+    python -m evaluation.pilot_crewai --projects 3     # another project
+    python -m evaluation.pilot_crewai --report-only    # re-read the last one
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+OUT_DIR = ROOT / "evaluation" / "runs_pilot_crewai"
+
+# Five projects, two repeats: what the real sweep costs, for the projection.
+SWEEP_RUNS = 10
+PARALLEL_WAYS = 5
+
+
+def _fmt_time(seconds: float) -> str:
+    seconds = int(round(seconds))
+    if seconds < 90:
+        return f"{seconds}s"
+    minutes, rest = divmod(seconds, 60)
+    if minutes < 90:
+        return f"{minutes}m {rest}s"
+    hours, minutes = divmod(minutes, 60)
+    return f"{hours}h {minutes}m"
+
+
+def _read(out: Path) -> tuple[dict, dict]:
+    metrics = json.loads((out / "metrics.json").read_text(encoding="utf-8"))
+    usage = {}
+    if (out / "usage.json").is_file():
+        usage = json.loads((out / "usage.json").read_text(encoding="utf-8"))
+    return metrics, usage
+
+
+def report(out: Path) -> int:
+    """Print the readout. Returns a shell exit code."""
+    try:
+        metrics, usage = _read(out)
+    except (OSError, ValueError) as exc:
+        print(f"could not read the pilot at {out}: {exc}")
+        return 1
+
+    seconds = float(metrics.get("total_latency_s") or 0)
+    # Counted from the files on disk, NOT from metrics.json: `save()` pops
+    # `artifacts` out of the metadata because each one is written as its own
+    # file beside it. Reading the popped key reported 0/6 for a run that had
+    # produced all six, and the readout then told the reader to go and change
+    # a ceiling that nothing had hit.
+    from evaluation.pipeline_runner import ARTIFACT_FILES
+    artifacts = {key: filename for key, filename in ARTIFACT_FILES.items()
+                 if (out / filename).is_file()}
+    crews = metrics.get("crews") or {}
+    errors = metrics.get("errors") or {}
+    calls = usage.get("calls")
+    tokens = usage.get("total_tokens")
+    hosts = usage.get("hosts") or {}
+
+    line = "=" * 68
+    print(f"\n{line}\nCREWAI PILOT -- {metrics.get('condition')} "
+          f"project {metrics.get('project_id')} ({metrics.get('domain')}, "
+          f"{metrics.get('complexity')})\n{line}")
+
+    print(f"\n  wall clock      {_fmt_time(seconds)}")
+    print(f"  artifacts       {len(artifacts)}/6"
+          + ("" if len(artifacts) == 6 else "   <-- INCOMPLETE"))
+    print(f"  completed       {metrics.get('completed')}")
+    if calls is not None:
+        print(f"  model calls     {calls}        (HTTP probe, not CrewAI's counter)")
+    if tokens is not None:
+        print(f"  tokens          {tokens:,}")
+        if artifacts:
+            print(f"  per artifact    {tokens // len(artifacts):,}")
+
+    print("\n  CREWS")
+    for index, kickoff in enumerate(crews.get("kickoffs") or [], 1):
+        print(f"    {index}. {kickoff}")
+    print(f"    gate: {crews.get('gate') or '-'}        "
+          f"repair passes: {crews.get('passes', 0)}")
+    if crews.get("repaired"):
+        print(f"    repaired: {crews['repaired']}")
+
+    if crews.get("history"):
+        print("\n  HISTORY")
+        for entry in crews["history"]:
+            print(f"    {entry}")
+
+    # The two flags that decide whether the run counts at all.
+    print("\n  VALIDITY")
+    # Every arm is supposed to hold the model fixed. An Agent built without an
+    # llm silently resolves to gpt-4.1-mini, and the probe accepts
+    # `prompt_tokens`, so OpenAI replies would be counted as Anthropic's. The
+    # host list is the only place that shows it.
+    strangers = sorted(h for h in hosts if "anthropic" not in str(h))
+    if strangers:
+        print(f"    HOSTS: {strangers} -- a second vendor was called. This arm")
+        print("      is supposed to hold the model fixed, so this run is not")
+        print("      comparable with NOCREW. Find the Agent built without an")
+        print("      llm before doing anything else.")
+    elif hosts:
+        print(f"    hosts: {sorted(hosts)}  (one vendor, as required)")
+    if metrics.get("manager_degraded"):
+        print("    manager_degraded: TRUE -- our bounded manager did not build,")
+        print("      so CrewAI's unbounded one ran. This run is NOT the")
+        print("      configuration the arm claims. Fix that before the sweep;")
+        print("      no figure may be built from a run carrying this flag.")
+    else:
+        print("    manager_degraded: no  (the bounded manager ran)")
+    if errors:
+        print("    errors:")
+        for key, value in errors.items():
+            print(f"      {key}: {str(value)[:140]}")
+    else:
+        print("    errors: none")
+
+    tools = metrics.get("tool_usage") or {}
+    if tools.get("total_calls") is not None:
+        print(f"\n  TOOLS           {tools.get('total_calls')} calls")
+        if tools.get("over_budget"):
+            print(f"    over budget:  {tools['over_budget']}  "
+                  f"<-- the guard shaped this run, not only the crew")
+        if tools.get("repeated_identical_input"):
+            print(f"    looping:      {tools['repeated_identical_input']}")
+
+    # ----------------------------------------------------------------
+    print(f"\n{line}\nWHAT THE SWEEP WOULD COST\n{line}")
+    if seconds <= 0:
+        print("  no timing recorded, so no projection")
+        return 0
+    sequential = seconds * SWEEP_RUNS
+    parallel = seconds * (SWEEP_RUNS / PARALLEL_WAYS)
+    print(f"\n  {SWEEP_RUNS} runs sequentially      {_fmt_time(sequential)}")
+    print(f"  {PARALLEL_WAYS} parallel processes    {_fmt_time(parallel)}"
+          "   <-- one process per project")
+    if tokens:
+        print(f"  tokens for the sweep    ~{tokens * SWEEP_RUNS:,}")
+    print("\n  Run it five ways with:")
+    print("    for p in 1 2 3 4 5; do venv/bin/python3 -m evaluation.crew_vs_direct \\")
+    print("      --arms CREWAI --repeats 2 --projects $p & done; wait")
+
+    print(f"\n{line}\nVERDICT\n{line}\n")
+    if len(artifacts) < 6 or errors:
+        print("  The pilot did not finish cleanly. Read the HISTORY above: a")
+        print("  kickoff that ran out of time names the ceiling it hit, and")
+        print("  that ceiling is what to raise or lower -- not the budget.")
+    elif seconds > 2400:
+        print(f"  {_fmt_time(seconds)} per run makes the sweep "
+              f"{_fmt_time(parallel)} even five ways parallel.")
+        print("  Worth lowering before paying ten times for it:")
+        print("    MANAGER_MAX_ITER (core/constants.py, now 12) -- CrewAI's")
+        print("      executor sets max_method_calls = max_iter * 10, so this")
+        print("      is the single biggest lever on a hierarchical run;")
+        print("    FULL_DESIGN_MAX_EXECUTION_TIME (now 1400s) -- design is the")
+        print("      longest artifact and the usual place a run stalls.")
+    elif seconds > 900:
+        print(f"  {_fmt_time(seconds)} per run is in line with CREW_FULL's")
+        print(f"  measured 1115s. The sweep is {_fmt_time(parallel)} five ways")
+        print("  parallel, which is affordable. Go ahead.")
+    else:
+        print(f"  {_fmt_time(seconds)} per run is faster than CREW_FULL's")
+        print("  measured 1115s -- the Flow's smaller crews cost less than one")
+        print(f"  big hierarchical kickoff. The sweep is {_fmt_time(parallel)}")
+        print("  five ways parallel. Go ahead.")
+    print("\n  NOCREW needs nothing: its ten observations are already stored")
+    print("  and match the current code. You are buying half the comparison.\n")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--projects", type=int, default=1,
+                        help="which project to pilot (default 1)")
+    parser.add_argument("--out", type=Path, default=OUT_DIR)
+    parser.add_argument("--report-only", action="store_true",
+                        help="re-read the last pilot without running anything")
+    args = parser.parse_args()
+
+    out = args.out / "CREWAI" / "run_pilot" / f"project_{args.projects}"
+
+    if args.report_only:
+        return report(out)
+
+    from evaluation.pipeline_runner import _key_problem
+    import os
+
+    # The .env loader the rest of the harness uses, so a key in .env works
+    # here too rather than only in the shell.
+    try:
+        from dotenv import load_dotenv
+        load_dotenv(ROOT / ".env")
+    except Exception:  # noqa: BLE001 -- python-dotenv is optional
+        pass
+
+    api_key = os.environ.get("ANTHROPIC_API_KEY", "")
+    problem = _key_problem(api_key)
+    if problem:
+        print(f"error: {problem}")
+        return 2
+
+    from evaluation.crew_vs_direct import set_arm
+    from evaluation.projects import PROJECTS
+    from evaluation.pipeline_runner import run_org_pipeline
+    from evaluation.usage_probe import install as install_probe
+    from evaluation.usage_probe import reset as reset_usage, snapshot
+    from evaluation import run_trace
+
+    project = next((p for p in PROJECTS if p["id"] == args.projects), None)
+    if project is None:
+        print(f"error: no project {args.projects}; ids are "
+              f"{[p['id'] for p in PROJECTS]}")
+        return 2
+
+    if not set_arm("CREWAI"):
+        print("error: CrewAI is not installed, so the CREWAI arm cannot run.")
+        return 2
+
+    install_probe()
+    reset_usage()
+    # The trace is what every finding so far came from -- self-delegation, a
+    # 167-call tool loop, whether the specialists reached their tools at all.
+    # On a pilot it is worth having unconditionally.
+    os.environ.setdefault("CREW_TRACE", "1")
+    run_trace.start(args.out)
+
+    print(f"Running ONE CREWAI run on project {project['id']} "
+          f"({project['domain']}, {project['complexity']}).")
+    print(f"Ceilings: 240s per call, 600s per agent (1400s for design), "
+          f"3600s per crew, 4500s for the whole run.")
+    print("Output goes to a pilot directory, never to the sweep's.\n")
+
+    result = run_org_pipeline(project, api_key, condition="CREWAI")
+    result.condition = "CREWAI/run_pilot"
+    written = result.save(args.out)
+    (written / "usage.json").write_text(json.dumps(snapshot(), indent=2),
+                                        encoding="utf-8")
+    traced = run_trace.finish(written / "trace.jsonl")
+    if traced:
+        (written / "trace_counts.json").write_text(
+            json.dumps(run_trace.counts(written / "trace.jsonl"), indent=2),
+            encoding="utf-8")
+
+    return report(written)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
