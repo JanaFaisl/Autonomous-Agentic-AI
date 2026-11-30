@@ -288,6 +288,39 @@ def run_pipeline(
 # B3 -- native CrewAI multi-agent crew
 # ---------------------------------------------------------------------------
 
+def run_flow_pipeline(project: Dict[str, Any], api_key: str,
+                      condition: Optional[str] = None) -> PipelineResult:
+    """Condition FLOW: the six artifacts as a CrewAI Flow of direct LLM calls.
+
+    A single-variable contrast with NOCREW -- same prompts, same role framing
+    in `system`, same schemas, same order -- where CrewAI's Flow owns the
+    orchestration instead of plain Python. See agents/flow_pipeline.py for what
+    it does and does not isolate.
+    """
+    from agents.flow_pipeline import FlowPipeline
+    from evaluation.usage_probe import snapshot as usage_snapshot
+
+    res = PipelineResult(
+        condition=condition or "FLOW",
+        project_id=project["id"],
+        domain=project["domain"],
+        complexity=project["complexity"],
+        user_input=project["input"],
+    )
+    pipeline = FlowPipeline(api_key, usage_at=usage_snapshot)
+    outcome = pipeline.run(project["input"])
+    res.latency_s = outcome.get("latency_s", {})
+    res.total_latency_s = outcome.get("total_latency_s", 0.0)
+    if outcome.get("usage_per_task"):
+        res.usage_per_task = outcome["usage_per_task"]
+    for key, artifact in (outcome.get("artifacts") or {}).items():
+        if not _is_error(artifact):
+            res.artifacts[key] = artifact
+    if outcome.get("error"):
+        res.errors["flow"] = outcome["error"]
+    return res
+
+
 def run_crew_pipeline(project: Dict[str, Any], api_key: str,
                       allow_delegation: bool = False,
                       full: bool = False,

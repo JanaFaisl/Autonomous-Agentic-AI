@@ -72,6 +72,7 @@ from evaluation.pipeline_runner import (  # noqa: E402
     _key_problem,
     _load_dotenv,
     run_baseline,
+    run_flow_pipeline,
     run_crew_pipeline,
     run_pipeline,
 )
@@ -85,6 +86,7 @@ OUT_DIR = ROOT / "evaluation" / "runs_crew_vs_direct"
 
 CREW, NOCREW, ANTHROPIC, B0 = "CREW", "NOCREW", "ANTHROPIC", "B0"
 CREW_FULL = "CREW_FULL"
+FLOW = "FLOW"
 
 # B0 (one prompt for all six artifacts) joins the pair so the baseline is
 # measured in the same session, against the same projects, as the two arms it
@@ -107,7 +109,7 @@ CREW_FULL = "CREW_FULL"
 # CREW vs ANTHROPIC differs in three ways at once, so a tie between them cannot
 # say which mattered. NOCREW keeps the role framing and the schema and drops
 # only the framework, which is what makes CREW vs NOCREW isolate CrewAI itself.
-ALL_CONDITIONS = (CREW_FULL, CREW, NOCREW, ANTHROPIC, B0)
+ALL_CONDITIONS = (CREW_FULL, CREW, FLOW, NOCREW, ANTHROPIC, B0)
 CONDITIONS = ALL_CONDITIONS
 
 
@@ -155,6 +157,13 @@ def set_arm(condition: str) -> bool:
 
     if condition == B0:
         return True
+    if condition == FLOW:
+        # FLOW touches none of the six agent modules: FlowPipeline builds its
+        # own LLM and sends its own prompts, and its role framing comes from
+        # role_system() directly rather than from the ROLE_FRAMING switch. So
+        # the crew flag is turned off for tidiness, not because the arm reads
+        # it -- stated here so a reader does not have to derive it.
+        return set_crew(False) is False
     # CREW_FULL builds its own crew inside UnifiedCrewPipeline, which checks
     # core.llm directly, so the per-module flags only have to be right for the
     # two single-agent arms.
@@ -304,6 +313,9 @@ def main() -> int:
                 t0 = time.perf_counter()
                 if condition == B0:
                     result = run_baseline(project, api_key)
+                elif condition == FLOW:
+                    result = run_flow_pipeline(project, api_key,
+                                               condition=condition)
                 elif condition == CREW_FULL:
                     result = run_crew_pipeline(project, api_key, full=True,
                                                condition=condition)
