@@ -128,6 +128,7 @@ class _State:
         self.gate = kw.get("gate", "")
         self.repaired = kw.get("repaired", {})
         self.history = kw.get("history", [])
+        self.refused_reports = kw.get("refused_reports", [])
 
 
 class TestResultAssembly:
@@ -441,3 +442,178 @@ class TestTheInstructionReachesEveryTarget:
         # and the reviewer is still excluded, or its second verdict would be
         # reached differently from its first
         assert "Required fixes" not in crew.tasks["quality_report"].description
+
+
+# ---------------------------------------------------------------------------
+# The gate's verdict
+# ---------------------------------------------------------------------------
+
+class TestTheGateVerdict:
+    """What counts as a refusal, and why it keys on `required_fixes`.
+
+    These tests exist because the rule was changed and the change was wrong.
+    The first measured sweep refused four of five runs, every one of them with
+    an all-true checklist and nothing rated above Medium, so the rule was
+    briefly rewritten to key on the checklist and High-severity issues
+    instead. A measured run then passed a project whose reviewer had found
+    three genuine cross-artifact contradictions, and `core/prompts.py` says
+    why: a mismatch between artifacts is REQUIRED to be Medium, and the
+    checklist cannot be false unless a High issue already exists. The reports
+    below are kept verbatim from those runs.
+    """
+
+    # project_1, under the rule that passed it. Three Medium issues, three
+    # required fixes naming real defects, every checklist item true.
+    REFUSED_AND_SHOULD_BE = {
+        "artifact_reviewed": ["Requirements", "Design", "Database"],
+        "checklist": {"requirements_complete": True, "design_consistent": True,
+                      "db_matches_requirements": True, "nfr_defined": True},
+        "issues": [
+            {"severity": "Medium", "item": "Guest browsing vs carts schema",
+             "message": "The design lets guests use Quick Add, but "
+                        "carts.user_id is NOT NULL."},
+            {"severity": "Medium", "item": "Wishlist heart and Popular sort",
+             "message": "The design has a heart save action and a Popular "
+                        "sort, but the schema has no favorites table."},
+            {"severity": "Medium", "item": "Checkout step indicator",
+             "message": "Checkout is described as one screen but the header "
+                        "shows 'Step 2 of 3'."},
+        ],
+        "required_fixes": [
+            "Define guest cart behavior: keep it client-side and merge on "
+            "login, or allow a nullable user_id on carts.",
+            "Either add a favorites table and a popularity field, or remove "
+            "the heart-save action and the 'Popular' sort from the design.",
+            "Align the Checkout header progress text with the single-screen "
+            "checkout description.",
+        ],
+        "recommendations": ["Store the privacy settings explicitly."],
+    }
+
+    # project_5, the one run of the sweep that was genuinely clean: its three
+    # remarks are nice-to-haves, which the prompt sends to `recommendations`.
+    GENUINELY_CLEAN = {
+        "artifact_reviewed": ["Requirements", "Design", "Database"],
+        "checklist": {"requirements_complete": True, "design_consistent": True,
+                      "db_matches_requirements": True, "nfr_defined": True},
+        "issues": [],
+        "required_fixes": [],
+        "recommendations": [
+            "Store the Adjust Stock reason in a defined way.",
+            "Show or hide actions by user role in the UI.",
+            "Add a short plan for the daily backup and restore test.",
+        ],
+    }
+
+    def test_medium_mismatches_are_refused(self):
+        """The class of defect the gate exists to catch is rated Medium."""
+        assert org_flow.gate_of(self.REFUSED_AND_SHOULD_BE) == "FAIL"
+
+    def test_a_clean_run_passes(self):
+        assert org_flow.gate_of(self.GENUINELY_CLEAN) == "PASS"
+
+    def test_a_gate_keyed_on_severity_alone_would_pass_real_defects(self):
+        """Kept as the record of what was tried and why it was reverted.
+
+        Neither signal a severity-keyed gate can read is present in a report
+        that names three real contradictions, so such a gate cannot tell this
+        report from a clean one.
+        """
+        report = self.REFUSED_AND_SHOULD_BE
+        assert all(v is True for v in report["checklist"].values())
+        assert not [i for i in report["issues"]
+                    if str(i["severity"]).upper() in ("HIGH", "CRITICAL")]
+
+    def test_a_high_issue_refuses_even_with_no_fixes_listed(self):
+        report = dict(self.GENUINELY_CLEAN,
+                      issues=[{"severity": "High", "item": "db",
+                               "message": "orders has no primary key"}])
+        assert org_flow.gate_of(report) == "FAIL"
+
+    def test_an_explicit_verdict_is_honoured(self):
+        report = dict(self.GENUINELY_CLEAN, gate_decision="FAIL")
+        assert org_flow.gate_of(report) == "FAIL"
+
+    def test_a_missing_report_is_not_evidence_of_a_defect(self):
+        assert org_flow.gate_of(None) == "UNKNOWN"
+        assert org_flow.gate_of("not a dict") == "UNKNOWN"
+
+    def test_the_arm_shares_one_rule_rather_than_keeping_its_own(self):
+        """Two copies would drift, and the two arms' verdicts must compare."""
+        from agents.flow_pipeline import FlowCyclesPipeline
+        for report in (self.REFUSED_AND_SHOULD_BE, self.GENUINELY_CLEAN):
+            assert (org_flow.gate_of(report)
+                    == FlowCyclesPipeline._gate_of(report))
+
+
+class TestTheRepairBudget:
+
+    def test_it_allows_a_second_attempt(self):
+        """One pass left four of five runs stopping on the ceiling itself."""
+        assert org_flow.MAX_REPAIR_CYCLES == 2
+
+    def test_a_refused_report_is_kept_for_each_pass_the_budget_allows(self):
+        from evaluation.pipeline_runner import OPTIONAL_ARTIFACT_FILES
+        for cycle in range(org_flow.MAX_REPAIR_CYCLES):
+            assert f"quality_report_cycle{cycle}" in OPTIONAL_ARTIFACT_FILES
+
+
+# ---------------------------------------------------------------------------
+# What the repair was aimed at
+# ---------------------------------------------------------------------------
+
+class TestThePreRepairReportSurvives:
+    """A FAIL after repair is unreadable without the verdict it replaced.
+
+    `state.artifacts` keeps one version per artifact, so the re-review
+    overwrites the complaint that caused the repair. The run then records what
+    the gate objected to afterwards and nothing about what it objected to
+    before -- and "the repair did not help" cannot be told apart from "the
+    repair worked and a fresh review found something else".
+    """
+
+    def test_each_refusal_is_carried_out_with_the_artifacts(self):
+        pipeline = org_flow.OrgFlowPipeline("k", memory=False)
+        state = _State(artifacts={k: {"ok": True} for k in STEP_KEYS},
+                       refused_reports=[{"required_fixes": ["add a table"]},
+                                        {"required_fixes": ["add a screen"]}],
+                       cycle=2, gate="FAIL")
+        out = pipeline._finish(state, 0.0, None)
+        assert out["artifacts"]["quality_report_cycle0"] == {
+            "required_fixes": ["add a table"]}
+        assert out["artifacts"]["quality_report_cycle1"] == {
+            "required_fixes": ["add a screen"]}
+        assert "error" not in out
+
+    def test_an_empty_verdict_is_not_written(self):
+        """A refusal with no report behind it would be a misleading file."""
+        pipeline = org_flow.OrgFlowPipeline("k", memory=False)
+        state = _State(artifacts={k: {"ok": True} for k in STEP_KEYS},
+                       refused_reports=[{}], cycle=1, gate="FAIL")
+        out = pipeline._finish(state, 0.0, None)
+        assert "quality_report_cycle0" not in out["artifacts"]
+
+    def test_a_run_that_never_repaired_carries_no_such_key(self):
+        pipeline = org_flow.OrgFlowPipeline("k", memory=False)
+        state = _State(artifacts={k: {"ok": True} for k in STEP_KEYS},
+                       gate="PASS")
+        out = pipeline._finish(state, 0.0, None)
+        assert "quality_report_cycle0" not in out["artifacts"]
+
+    def test_it_is_optional_so_it_cannot_change_the_completion_rate(self):
+        """PCR keys off ARTIFACT_FILES; a run with no repair must still count."""
+        from evaluation.pipeline_runner import (ARTIFACT_FILES,
+                                                OPTIONAL_ARTIFACT_FILES)
+        assert "quality_report_cycle0" in OPTIONAL_ARTIFACT_FILES
+        assert "quality_report_cycle0" not in ARTIFACT_FILES
+
+    def test_it_is_written_beside_the_final_report(self, tmp_path):
+        from evaluation.pipeline_runner import PipelineResult
+        result = PipelineResult(condition="CREWAI/run_t", project_id=9,
+                                domain="d", complexity="Low", user_input="u")
+        result.artifacts = {"quality_report": {"issues": []},
+                            "quality_report_cycle0": {"issues": ["before"]}}
+        out = result.save(tmp_path)
+        assert (out / "quality_report.json").is_file()
+        assert (out / "quality_report_cycle0.json").is_file()
+

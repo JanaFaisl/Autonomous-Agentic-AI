@@ -115,13 +115,24 @@ HANDOVER_KEYS: List[str] = ["support_package"]
 # the gate objected to and re-reviews it together -- so this is the lever on
 # the worst-case cost.
 #
-# One, by decision, for time. What it buys: a run can repair at most once, so
-# the arm answers "does a repair fix what the gate found?" but not "does a
-# second attempt help when the first did not?". The gate's verdict after the
-# single repair is still recorded, so a run that remains FAIL is visible in
-# `crews.gate` rather than hidden -- which is what keeps the limit honest
-# rather than flattering. Raise it to 2 to recover that second observation.
-MAX_REPAIR_CYCLES = 1
+# Two, and the first measured sweep is why. It ran at one, and four of the
+# five runs ended "cycle budget spent -> handover": the gate refused, one
+# repair ran, the re-review found further mismatches, and the run stopped
+# there with the budget as the binding constraint rather than the mechanism.
+# Projects 3 and 4 are the clearest -- their remaining fixes were concrete
+# and in range (add a password-reset token table, add a Log In screen) and
+# nothing but the ceiling stopped them.
+#
+# The price is known rather than guessed: the same project measured with one
+# repair pass cost 599s and 184 calls, and with none 333s and 105 calls, so a
+# pass is roughly 45% of a run on top. Two passes puts a run near 900s.
+#
+# At two, the arm can answer "does a second attempt help when the first did
+# not?" -- which one cannot. A run still FAILing after both is visible in
+# `crews.gate`, and the report each refusal was aimed at is kept beside the
+# final one (see `refused_reports`), so a remaining FAIL can be read rather
+# than guessed at.
+MAX_REPAIR_CYCLES = 2
 
 # The whole run's ceiling, checked between kickoffs. Deliberately not a signal
 # handler: the per-crew cap is already SIGALRM-based and nesting two would
@@ -150,6 +161,15 @@ if PYDANTIC_AVAILABLE:
         gate: str = ""
         repaired: Dict[str, int] = {}
         history: List[str] = []
+        # Every quality report the gate refused, oldest first, each one the
+        # verdict a repair pass was aimed at. `artifacts` keeps only the
+        # newest version of each artifact, so after a repair the run's stored
+        # report is the one written by the RE-review and the complaint that
+        # triggered the repair is gone. Without both, a FAIL after repair
+        # cannot be read: it may mean the repair failed to address the
+        # complaint, or that it addressed it and a fresh review found
+        # something else. Empty on a run the gate never refused.
+        refused_reports: List[Dict[str, Any]] = []
 else:  # pragma: no cover -- pydantic is a hard dependency of crewai
     OrgFlowState = None  # type: ignore[assignment]
 
@@ -271,6 +291,37 @@ def targets_of(report: Any, artifacts: Dict[str, Any]) -> List[str]:
     # anything downstream of it reads the new version.
     chosen = set(ranked[:MAX_REPAIR_TARGETS])
     return [key for key in STEP_KEYS if key in chosen]
+
+
+# ---------------------------------------------------------------------------
+# What the gate counts as a refusal
+# ---------------------------------------------------------------------------
+# The verdict is FlowCyclesPipeline's rule, and `required_fixes` is
+# the right field for it to key on.
+#
+# This was briefly changed to key on the checklist and High-severity
+# issues instead, on the reading that refusing four of five runs over
+# Medium remarks was miscalibration. A measured run settled it the
+# other way. `core/prompts.py` tells the reviewer "High = a core
+# feature cannot work as specified; Medium = a real mismatch between
+# artifacts", and "if a checklist field is false, at least one High
+# issue must explain why; if no High issue exists, set it true". So a
+# cross-artifact mismatch -- the whole class this gate exists to catch
+# and `targets_of` exists to repair -- is REQUIRED to be Medium, and
+# the checklist cannot be false unless a High issue is already there.
+# Those two signals are one signal, at a bar these artifacts rarely
+# reach.
+#
+# Keyed on them, the gate passed a run whose reviewer had just found
+# `carts.user_id` NOT NULL against a design that lets guests add to a
+# cart, a wishlist control with no table behind it, and a "Step 2 of
+# 3" header on a one-page checkout. The reviewer was discriminating
+# correctly and the gate threw the result away.
+#
+# So the 80% refusal rate is the specification crews' real defect
+# rate, not an artifact of the rule, and what the four refused runs
+# actually show is the repair budget -- see MAX_REPAIR_CYCLES above.
+gate_of = FlowCyclesPipeline._gate_of
 
 
 class OrgFlowPipeline:
@@ -421,7 +472,6 @@ class OrgFlowPipeline:
                     "artifacts": {}, "latency_s": {}}
 
         pipeline = self
-        gate_of = FlowCyclesPipeline._gate_of
 
         @persist()
         class OrgFlow(Flow[OrgFlowState]):  # type: ignore[misc,valid-type]
@@ -465,6 +515,10 @@ class OrgFlowPipeline:
                 if not targets:
                     self.state.history.append("gate adverse, no target -> handover")
                     return "accepted"
+                # Before the repair overwrites it: this is the verdict the
+                # pass about to run was aimed at.
+                self.state.refused_reports.append(
+                    dict(self.state.artifacts.get("quality_report") or {}))
                 self.state.cycle += 1
                 for target in targets:
                     self.state.repaired[target] = self.state.repaired.get(target, 0) + 1
@@ -530,6 +584,9 @@ class OrgFlowPipeline:
                     if not nxt:
                         self.state.history.append("no target -> handover")
                         break
+                    # Same reason as in the router, for the second pass.
+                    self.state.refused_reports.append(
+                        dict(self.state.artifacts.get("quality_report") or {}))
                     self.state.cycle += 1
                     for one in nxt:
                         self.state.repaired[one] = self.state.repaired.get(one, 0) + 1
@@ -580,6 +637,13 @@ class OrgFlowPipeline:
                 error: Optional[str]) -> Dict[str, Any]:
         """Assemble the result, including from a run that died partway."""
         artifacts = dict(getattr(state, "artifacts", {}) or {})
+        # Added here, after the last kickoff, so they are never handed to a
+        # crew through `seed` -- a reviewer must not be shown its own earlier
+        # verdict as if it were an input artifact.
+        for cycle, report in enumerate(
+                getattr(state, "refused_reports", []) or []):
+            if isinstance(report, dict) and report:
+                artifacts[f"quality_report_cycle{cycle}"] = report
         out: Dict[str, Any] = {
             "artifacts": artifacts,
             "latency_s": dict(getattr(state, "latency_s", {}) or {}),

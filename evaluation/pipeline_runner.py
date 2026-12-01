@@ -61,6 +61,21 @@ ARTIFACT_FILES = {
     "support_package": "support_package.json",
 }
 
+# Records a run may produce, saved when present and never required. They are
+# deliberately NOT in ARTIFACT_FILES: `run_org_pipeline` turns every missing
+# key of that mapping into an error, and `completed` -- the sole basis for the
+# Pipeline Completion Rate -- is false when there are errors. A run whose gate
+# passed never repairs and so has no refused report at all, and listing these
+# keys above would score it incomplete for doing nothing wrong.
+#
+# One per repair pass the gate authorises: each holds the verdict that pass
+# was aimed at, so a run that still fails can be read against what it was
+# asked to fix. Keep this in step with MAX_REPAIR_CYCLES in agents/org_flow.py.
+OPTIONAL_ARTIFACT_FILES = {
+    "quality_report_cycle0": "quality_report_cycle0.json",
+    "quality_report_cycle1": "quality_report_cycle1.json",
+}
+
 
 def _is_error(result: Any) -> bool:
     """Project-wide convention: a failed agent returns a dict containing 'error'."""
@@ -127,7 +142,8 @@ class PipelineResult:
     def save(self, runs_dir: Path = RUNS_DIR) -> Path:
         out = runs_dir / self.condition / f"project_{self.project_id}"
         out.mkdir(parents=True, exist_ok=True)
-        for key, filename in ARTIFACT_FILES.items():
+        for key, filename in {**ARTIFACT_FILES,
+                              **OPTIONAL_ARTIFACT_FILES}.items():
             if key in self.artifacts and not _is_error(self.artifacts[key]):
                 (out / filename).write_text(
                     json.dumps(self.artifacts[key], indent=2), encoding="utf-8"
