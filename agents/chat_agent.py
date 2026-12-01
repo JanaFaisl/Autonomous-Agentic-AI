@@ -176,6 +176,20 @@ def call_chat_assistant(agent: "RequirementsAnalystAgent", messages: List[Dict[s
                 system=with_language(PROFESSIONAL_SYSTEM_PROMPT, chat=True),
                 messages=messages,
             )
-            return resp.content[0].text
+            # Not content[0]: thinking is on by default on the current
+            # models, so the first block is often a thinking block and this
+            # returned the reasoning, or an empty string, instead of the
+            # reply. Prefer a block that says it is text; fall back to the
+            # first one carrying text at all, so an unfamiliar block shape
+            # still yields the answer rather than nothing.
+            blocks = list(getattr(resp, "content", None) or [])
+            for block in blocks:
+                if getattr(block, "type", None) == "text":
+                    return getattr(block, "text", "") or ""
+            for block in blocks:
+                text = getattr(block, "text", None)
+                if isinstance(text, str) and text.strip():
+                    return text
+            return ""
         except Exception as e:
             return f"⚠️ Connection error: {str(e)[:50]}"

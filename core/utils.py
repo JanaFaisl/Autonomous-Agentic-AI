@@ -6,6 +6,24 @@ from typing import Any, Dict
 from core.constants import THOUGHT_PATTERNS, THOUGHT_INDICATORS
 
 
+def message_text(data: Dict[str, Any]) -> str:
+    """Every text block of a Messages API reply, joined.
+
+    Not `content[0]["text"]`. Thinking is on by default on the current
+    models, so the first block is often a `thinking` block: indexing by
+    position reads the reasoning, or raises KeyError, instead of the answer.
+    Structured outputs put the JSON in a text block, so this is also how a
+    schema-constrained reply is read back.
+    """
+    parts = []
+    for block in (data or {}).get("content") or []:
+        if isinstance(block, dict) and block.get("type") == "text":
+            text = block.get("text")
+            if isinstance(text, str) and text.strip():
+                parts.append(text)
+    return "\n".join(parts).strip()
+
+
 _ICON_GLYPH_MAP = {
     "button": "▶", "search": "🔍", "input": "✎", "card": "▦",
     "list": "☰", "image": "▣", "header": "▤", "footer": "▥",

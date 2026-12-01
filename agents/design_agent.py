@@ -20,7 +20,7 @@ from core.constants import (
 from core.models import PYDANTIC_AVAILABLE, DesignOutputModel
 from core.direct_mode import extract as _tool_reply, payload_extras
 from core.llm import CREWAI_AVAILABLE, Agent, Task, Crew, Process, get_llm
-from core.utils import parse_json_from_text, extract_crewai_output, create_error_response
+from core.utils import parse_json_from_text, extract_crewai_output, message_text, create_error_response
 from utils.io_suppression import suppress_stderr, suppress_io
 
 
@@ -399,7 +399,11 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
                 # NOCREW forces a tool call, so there is no text block to index.
                 parsed = _tool_reply(data)
                 if parsed is None:
-                    parsed = parse_json_from_text(data["content"][0]["text"])
+                    # Not content[0]: thinking is on by default on the
+                    # current models, so the first block is often a thinking
+                    # block and this raised KeyError on the reply it was
+                    # meant to parse.
+                    parsed = parse_json_from_text(message_text(data))
                 if isinstance(parsed, dict) and "error" not in parsed:
                     parsed["model_used"] = f'{model_for("design")} (direct)'
                     parsed["timestamp"] = time.strftime("%Y-%m-%d %H:%M:%S")

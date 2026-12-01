@@ -179,27 +179,57 @@ def payload_extras(role_spec: Optional[Dict[str, str]] = None,
     if SCHEMA_TOOL:
         schema = schema_of(schema_model)
         if schema:
-            name = _TOOL_NAME.sub("_", tool_name)[:64] or "emit_artifact"
-            extras["tools"] = [{
-                "name": name,
-                "description": "Return the requested artifact as structured data.",
-                "input_schema": schema,
-            }]
-            extras["tool_choice"] = {"type": "tool", "name": name}
+            # Structured outputs, not a forced tool call.
+            #
+            # This arm never executed a tool: it declared one, forced it with
+            # `tool_choice: {"type": "tool"}`, and read the arguments back as
+            # the artifact -- a way of making the API guarantee a shape. That
+            # field is removed on every model this project now runs: Opus 5.5,
+            # Sonnet 5.5 and the Fable line all reject it with a 400, and the
+            # twenty stored NOCREW runs survived only because they ran on
+            # sonnet-4-5, where it was still allowed. The arm had never been
+            # run on a current model.
+            #
+            # `output_config.format` is the API's own answer to the same need
+            # and the replacement the migration notes give for exactly this
+            # case: the same JSON Schema, the same guarantee, in a field the
+            # current models accept. What the comparison holds constant is
+            # unchanged -- both arms still demand one schema-valid artifact,
+            # by two different mechanisms, which is the question being asked.
+            extras["output_config"] = {
+                "format": {"type": "json_schema", "schema": schema},
+            }
 
     return extras
 
 
 def extract(data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
-    """The artifact from a direct reply when it arrived as a forced tool call.
+    """The artifact from a schema-constrained direct reply, or None.
 
-    Returns None when there is no tool block, so the caller falls back to its
-    existing text parsing -- which still matters, because a refusal or a stop
-    before the tool call has to be handled.
+    Two shapes, because two mechanisms have produced them. A `tool_use` block
+    is what the forced-tool arm returned and what stored replies still hold;
+    structured outputs put the JSON in a text block instead. Both are read, so
+    a reply recorded before the switch still parses.
+
+    The text path is taken only when SCHEMA_TOOL is on. With it off, no
+    schema was requested and a text block is just prose for the caller's own
+    parser -- returning something here would change what every other arm
+    does, and this module exists to leave them alone.
+
+    Returns None when neither shape is present, so the caller falls back to
+    its existing text parsing: a refusal, or a stop before any answer, still
+    has to be handled.
     """
     for block in data.get("content") or []:
         if isinstance(block, dict) and block.get("type") == "tool_use":
             got = block.get("input")
             if isinstance(got, dict):
+                return got
+    if SCHEMA_TOOL:
+        from core.utils import message_text, parse_json_from_text
+        text = message_text(data)
+        if text:
+            got = parse_json_from_text(text)
+            if isinstance(got, dict) and "error" not in got:
                 return got
     return None

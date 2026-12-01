@@ -186,3 +186,29 @@ class TestCallChatAssistant:
         with patch("anthropic.Anthropic", return_value=mock_client):
             result = call_chat_assistant(fake_agent, MESSAGES_FLOWER)
         assert "error" in result.lower() or "⚠️" in result
+
+
+def test_a_thinking_block_in_front_does_not_swallow_the_reply():
+    """`resp.content[0].text` read the reasoning, not the answer.
+
+    Thinking is on by default on Opus 5.5 and Sonnet 5.5, which `.env` now
+    names, so the first block is a thinking block and the chat returned it —
+    or returned nothing, when the block carried no `.text` at all.
+    """
+    from unittest.mock import MagicMock, patch
+
+    from agents.chat_agent import call_chat_assistant
+
+    thinking = MagicMock(type="thinking")
+    del thinking.text                       # a real thinking block has none
+    answer = MagicMock(type="text", text="Here is the answer.")
+    client = MagicMock()
+    client.messages.create.return_value = MagicMock(content=[thinking, answer])
+
+    agent = MagicMock()
+    agent.api_key = "test-key"
+    with patch("agents.chat_agent.CREWAI_AVAILABLE", False), \
+         patch.dict("sys.modules",
+                    {"anthropic": MagicMock(Anthropic=MagicMock(return_value=client))}):
+        got = call_chat_assistant(agent, [{"role": "user", "content": "hi"}])
+    assert got == "Here is the answer."
