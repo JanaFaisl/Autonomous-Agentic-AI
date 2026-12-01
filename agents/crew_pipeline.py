@@ -858,8 +858,25 @@ class UnifiedCrewPipeline:
         # still return them.
         done: Dict[str, Any] = {}
         # Token cost per task, and the running totals it is differenced from.
+        #
+        # `seen` MUST start at the probe's current reading, not at zero. It
+        # started at zero, and because the probe counts a whole run while this
+        # method is entered once per kickoff, the first task to finish in
+        # every kickoff after the first was charged everything the run had
+        # spent before that kickoff began. The stored sweep shows it plainly:
+        # in project 4 `support_package`, alone in the last kickoff, is
+        # credited 242 calls and 693,409 tokens -- the run's entire total --
+        # and the per-task figures across the five runs sum to 1.9-2.6x their
+        # run totals. Per-task LATENCY was always right, because `start` below
+        # is read per kickoff; only the token side was zeroed wrongly.
         per_task_usage: Dict[str, Dict[str, int]] = {}
         seen: Dict[str, int] = {}
+        if self.usage_at is not None:
+            try:
+                seen = {k: int(v) for k, v in (self.usage_at() or {}).items()
+                        if isinstance(v, int)}
+            except Exception:  # noqa: BLE001 -- accounting must not fail a run
+                seen = {}
         start = time.perf_counter()
         last = {"t": start}
 
