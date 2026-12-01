@@ -59,6 +59,7 @@ from core.prompts import (
     build_quality_prompt,
     build_support_prompt,
 )
+from core.design_catalog import expand as expand_catalog
 from agents.crew_tools import counters as tool_counters
 from agents.crew_tools import publish as publish_artifact
 from agents.crew_tools import reset as reset_artifacts
@@ -964,6 +965,14 @@ class UnifiedCrewPipeline:
         outputs = list(getattr(result, "tasks_output", None) or [])
         for index, key in enumerate(self._task_order):
             artifacts[key] = self._artifact_from(outputs[index] if index < len(outputs) else None)
+            if key == "design":
+                # The design now names catalog entries instead of restating
+                # each component's type, position, size and imagery, so the
+                # entry's values are filled in here. The direct path does the
+                # same in DesignGenerationAgent.generate_design; both have to,
+                # because `ui/prototype_render.py` draws the preview from
+                # those fields and does not know about the catalog.
+                expand_catalog(artifacts[key])
 
         usage = getattr(result, "token_usage", None)
         tokens = {}

@@ -276,7 +276,12 @@ def run_pipeline(
     # 3. Design
     design_agent = DesignGenerationAgent(api_key)
     _instrument_fallback(design_agent, "design", res.fallbacks)
-    design = _timed(res, "design", lambda: design_agent.generate_design(requirements))
+    # The schema goes to the design's own checks, not to its prompt: a screen
+    # that offers to save a favourite is only wrong if no table can hold one,
+    # and that is a comparison, not a hint.
+    design = _timed(res, "design",
+                    lambda: design_agent.generate_design(requirements,
+                                                         schema=schema_ok))
     res.artifacts["design"] = design
     design_ok = None if _is_error(design) else design
 

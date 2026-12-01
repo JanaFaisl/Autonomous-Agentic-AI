@@ -294,7 +294,12 @@ if PYDANTIC_AVAILABLE:
 
     class ComponentModel(BaseModel):
         name: str
-        type: str
+        # Which catalog entry this is a use of; see core/design_catalog.py.
+        # `type` is no longer required of the model because the ref decides
+        # it, and `expand` fills it in before the design is stored -- so a
+        # component that omits it still reaches the renderer complete.
+        ref: Optional[str] = None
+        type: Optional[str] = None
         position: Optional[str] = None
         size: Optional[str] = None
         styling: Optional[str] = None

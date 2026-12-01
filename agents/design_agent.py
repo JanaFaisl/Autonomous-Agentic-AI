@@ -7,6 +7,9 @@ import requests
 import streamlit as st
 
 from core.language import with_language
+from core.design_catalog import (catalog_block, expand as expand_catalog,
+                                 unknown_components)
+from core.design_checks import defect_notes
 from core.traceability import uncovered_features
 from core.constants import (
     DEFAULT_MODEL, model_for, MAX_RETRIES, MAX_ITERATIONS, DESIGN_MAX_EXECUTION_TIME, DESIGN_MAX_TOKENS,
@@ -99,6 +102,7 @@ class DesignGenerationAgent:
     @classmethod
     def _build_task_prompt(cls, requirements_summary: str) -> str:
         """Build the full task description, injecting requirements into the template."""
+        catalog = catalog_block()
         return with_language(f"""You are a Senior Product Designer and UX Architect working at a high-quality software company.
 
 Your responsibility is to design a **real, production-ready user interface** based on structured software requirements.
@@ -202,10 +206,10 @@ Return ONLY valid JSON using EXACTLY this structure:
       "feature_ids": ["F1"],
       "key_components": [
         {{
-          "name": "...", "type": "Button/Input/Card/List/Image/Header/Footer/Modal/etc",
-          "position": "top/center/bottom", "size": "small/medium/large",
+          "ref": "<exactly one COMPONENT CATALOG name>",
+          "name": "What this one is called on this screen",
           "styling": "Visual description, max 25 words; quote any visible text in single quotes", "interaction": "What happens when tapped, max 15 words; name the screen it opens if any",
-          "icon": "home/search/user/etc", "has_image": true, "image_type": "product/user/background/content/none"
+          "icon": "home/search/user/edit/plus/trash/none"
         }}
       ],
       "user_flow": "How users reach and leave this screen"
@@ -219,11 +223,33 @@ Return ONLY valid JSON using EXACTLY this structure:
 }}
 
 ━━━━━━━━━━━━━━━━━━━━━━
+COMPONENT CATALOG
+━━━━━━━━━━━━━━━━━━━━━━
+Every component on every screen must set "ref" to one name from this list, and
+to nothing else. The catalog fixes each entry's type, position, size and
+imagery, so DO NOT write "type", "position", "size", "has_image" or
+"image_type" -- they are filled in for you. Write only "ref", "name",
+"styling", "interaction" and "icon".
+
+{catalog}
+
+• "name" is this component's own label, so one entry covers many uses: ref
+  "Entity Card" with name "Doctor Card", or ref "Text Input" with name "Email
+  Input". Use "Entity Card" and "Entity List" for whatever object this app is
+  about.
+• Position, size or imagery that genuinely differs from the entry for ONE use
+  may be stated and will be kept. Otherwise leave them out.
+• If no entry fits what you had in mind, pick the closest entry and describe
+  the difference in "styling". NEVER invent a ref: an affordance with no entry
+  behind it is reported as an error and the design is sent back.
+
+━━━━━━━━━━━━━━━━━━━━━━
 QUALITY BAR
 ━━━━━━━━━━━━━━━━━━━━━━
 • FEATURE COVERAGE IS MANDATORY: every feature in the requirements (all of F1, F2, ...) must be fully designed on at least one screen, with the components needed to perform it (inputs, actions, lists, states). Set each screen's "feature_ids" to the requirement ids it implements; every requirement id must appear in at least one screen. Do not drop or merge away a feature to save space.
 • Include as many screens as the features need (typically 5–10), each with 6–12 meaningful components; add a Profile/Settings screen only if the requirements call for accounts
-• BE CONCISE: every string short (descriptions under 25 words); ui_components at most 10 entries; the whole JSON must stay well under 20,000 tokens or it will be cut off and rejected
+• BE CONCISE: every string short (descriptions under 25 words); the whole JSON must stay well under 20,000 tokens or it will be cut off and rejected
+• "ui_components": list ONLY the catalog refs this design actually uses, as {{"ref": "...", "name": "...", "styling": "how it looks in this app, max 15 words"}}. Do not restate the catalog.
 • Screens must feel connected and realistic
 • UI must look suitable for startup demos, usability testing, and live clickable preview
 
@@ -384,23 +410,57 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
             }
 
     def generate_design(self, requirements: Dict[str, Any], max_retries: int = MAX_RETRIES,
-                        feedback: Optional[List[str]] = None) -> Dict[str, Any]:
-        """Generate the design; if some requirement features have no screen, redo it once with those listed."""
+                        feedback: Optional[List[str]] = None,
+                        schema: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        """Generate the design, then redo it once if it is demonstrably wrong.
+
+        Four faults are checked, all structural rather than aesthetic: a
+        requirement feature no screen implements, a component whose `ref` is
+        not in the component catalog, a screen nothing navigates to, and an
+        affordance whose storage the schema does not have. The last three are
+        the ones the quality gate used to find, three crews and a repair
+        kickoff later, at about 45% of a run.
+
+        `schema` is optional because the gate can run before a schema exists,
+        and the affordance check simply reports nothing without one.
+        """
         design = self._generate_design_once(requirements, max_retries, feedback)
         if not isinstance(design, dict) or "error" in design:
             return design
-        missing = uncovered_features(requirements, design)
-        if not missing:
+        expand_catalog(design)
+        notes = self._repair_notes(requirements, design, schema)
+        if not notes:
             return design
+        retry = self._generate_design_once(
+            requirements, 1, list(feedback or []) + notes)
+        if isinstance(retry, dict) and "error" not in retry:
+            expand_catalog(retry)
+            # Strictly better, by the same count that sent it back: a retry
+            # that trades one fault for another is not an improvement.
+            if len(self._repair_notes(requirements, retry, schema)) < len(notes):
+                return retry
+        return design
+
+    @staticmethod
+    def _repair_notes(requirements: Dict[str, Any],
+                      design: Dict[str, Any],
+                      schema: Optional[Dict[str, Any]] = None) -> List[str]:
+        """What is structurally wrong with this design, as instructions."""
         notes = [
             f"Feature {f.get('id')} '{f.get('name')}' is not designed on any screen: add a screen (or the needed "
             f"components on an existing one) that fully implements it and list '{f.get('id')}' in that screen's feature_ids."
-            for f in missing
+            for f in uncovered_features(requirements, design)
         ]
-        retry = self._generate_design_once(requirements, 1, list(feedback or []) + notes)
-        if isinstance(retry, dict) and "error" not in retry and len(uncovered_features(requirements, retry)) < len(missing):
-            return retry
-        return design
+        notes += [
+            f"Component '{u['component']}' on screen '{u['screen']}' has ref "
+            f"'{u['ref']}', which is not in the COMPONENT CATALOG. Replace it "
+            f"with the closest catalog entry and put the difference in "
+            f"'styling', or remove the component if nothing in the catalog "
+            f"fits what it was for."
+            for u in unknown_components(design)
+        ]
+        notes += defect_notes(design, schema)
+        return notes
 
     def _generate_design_once(self, requirements: Dict[str, Any], max_retries: int = MAX_RETRIES,
                               feedback: Optional[List[str]] = None) -> Dict[str, Any]:

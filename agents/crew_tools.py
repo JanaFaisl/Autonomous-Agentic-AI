@@ -310,15 +310,17 @@ def check_foreign_keys(schema_json: str) -> str:
 
 @tool("check_traceability")
 def check_traceability(requirements_json: str, design_json: str = "",
-                       plan_json: str = "") -> str:
-    """Check that every feature reaches a screen and a plan task.
+                       plan_json: str = "", schema_json: str = "") -> str:
+    """Check that a design and plan hang together with the requirements.
 
-    Pass requirements as JSON, and design and/or plan as JSON. Reports feature
-    ids with no screen, feature ids with no task, and ids referenced by a
-    screen or task that no feature declares. Leave design or plan empty to
-    skip that half.
+    Pass requirements as JSON, and design, plan and/or schema as JSON. Reports
+    feature ids with no screen, feature ids with no task, ids referenced by a
+    screen or task that no feature declares, screens that nothing navigates
+    to, and components offering something the schema cannot store. Leave any
+    of design, plan or schema empty to skip that part.
     """
-    _stop = _guard("check_traceability", requirements_json, design_json, plan_json)
+    _stop = _guard("check_traceability", requirements_json, design_json,
+                   plan_json, schema_json)
     if _stop:
         return _stop
     reqs, err = _loads(requirements_json)
@@ -358,9 +360,30 @@ def check_traceability(requirements_json: str, design_json: str = "",
     if isinstance(plan, dict) and not perr:
         covered(plan.get("tasks"), "task")
 
+    # The same two checks the direct path runs in the design's own retry loop,
+    # offered here so a crew arm can see them through its own tool rather than
+    # waiting for the quality gate to notice and a repair kickoff to pay for
+    # it. See core/design_checks.py for what they do and do not cover.
+    if isinstance(design, dict) and not derr:
+        schema, serr = (_loads(schema_json) if str(schema_json).strip()
+                        else (None, None))
+        for note in _design_defects(design, schema if not serr else None):
+            report.append(note)
+
     if not report:
         return f"OK: all {len(ids)} features are covered."
     return "\n- ".join(["Gaps found:"] + report)
+
+
+def _design_defects(design: Any, schema: Any) -> List[str]:
+    """Unreachable screens and unbacked affordances, as short report lines."""
+    from core.design_checks import unbacked_affordances, unreachable_screens
+    out = [f"screen nothing navigates to: {name}"
+           for name in unreachable_screens(design)]
+    out += [f"'{d['component']}' on '{d['screen']}' offers {d['affordance']} "
+            f"but the schema has no {d['needs']}"
+            for d in unbacked_affordances(design, schema)]
+    return out
 
 
 def _srgb(channel: int) -> float:
