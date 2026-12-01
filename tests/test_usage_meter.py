@@ -208,3 +208,98 @@ class TestTheProbe:
         meter._SESSION_OF = lambda: "s"
         meter._inspect(self._reply({"usage": {"input_tokens": 9}}))
         assert _recorded == [("s", "unknown", {"input_tokens": 9})]
+
+
+class TestTheProbeOnRealHTTP:
+    """The patch fires on a real request, over both transports.
+
+    The unit tests above feed `_inspect` a stub reply, which proves the
+    accounting but not that the patch is in the path a library actually
+    takes. The six agents go out through `requests.post`; the chat agent
+    goes through the Anthropic SDK, which rides on httpx -- and the SDK
+    calls `httpx.Client.send` with `stream=` as a keyword computed from the
+    request, so the guard that skips streamed bodies is exactly the code
+    that could silently skip every SDK call instead.
+
+    A stub server on localhost answers with a Messages-shaped reply, so no
+    API key and no credit are involved.
+    """
+
+    @pytest.fixture
+    def stub(self):
+        import json
+        import threading
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        reply = {
+            "id": "msg_stub", "type": "message", "role": "assistant",
+            "model": "claude-opus-5-5",
+            "content": [{"type": "text", "text": "hi"}],
+            "stop_reason": "end_turn", "stop_sequence": None,
+            "usage": {"input_tokens": 1234, "output_tokens": 56,
+                      "cache_creation_input_tokens": 0,
+                      "cache_read_input_tokens": 789},
+        }
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = json.dumps(reply).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        yield f"http://127.0.0.1:{server.server_address[1]}"
+        server.shutdown()
+
+    @pytest.fixture
+    def metered(self, monkeypatch):
+        """Install the probe, and put both transports back afterwards."""
+        import httpx
+        import requests
+
+        import core.usage_meter as meter
+        import db.db_service as db_mod
+
+        seen = []
+        monkeypatch.setattr(db_mod, "record_usage",
+                            lambda sid, model, usage: seen.append(
+                                (sid, model, dict(usage))) or True)
+        monkeypatch.setattr(requests, "post", requests.post)
+        monkeypatch.setattr(httpx.Client, "send", httpx.Client.send)
+        monkeypatch.setattr(meter, "_INSTALLED", False, raising=False)
+        monkeypatch.setattr(meter, "_SESSION_OF", None, raising=False)
+        assert meter.install(lambda: "session_probe") is True
+        return seen
+
+    def test_a_requests_post_is_metered(self, stub, metered):
+        import requests
+        requests.post(f"{stub}/v1/messages", json={"x": 1}, timeout=5)
+        assert metered == [("session_probe", "claude-opus-5-5",
+                            {"input_tokens": 1234, "output_tokens": 56,
+                             "cache_creation_input_tokens": 0,
+                             "cache_read_input_tokens": 789})]
+
+    def test_an_sdk_call_is_metered(self, stub, metered):
+        import anthropic
+        client = anthropic.Anthropic(api_key="not-a-real-key", base_url=stub)
+        client.messages.create(model="claude-opus-5-5", max_tokens=16,
+                               messages=[{"role": "user", "content": "hi"}])
+        assert len(metered) == 1
+        session_id, model, usage = metered[0]
+        assert (session_id, model) == ("session_probe", "claude-opus-5-5")
+        assert usage["input_tokens"] == 1234
+        assert usage["cache_read_input_tokens"] == 789
+
+    def test_the_reply_reaches_the_caller_unchanged(self, stub, metered):
+        """Metering reads the body; it must not consume or alter it."""
+        import requests
+        reply = requests.post(f"{stub}/v1/messages", json={}, timeout=5)
+        assert reply.status_code == 200
+        assert reply.json()["content"][0]["text"] == "hi"
