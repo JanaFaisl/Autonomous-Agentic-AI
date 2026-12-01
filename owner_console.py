@@ -24,6 +24,7 @@ import streamlit as st
 from dotenv import load_dotenv
 
 from core.usage_meter import PRICES_READ_ON
+from ui.experiment_history import group, hours, overview, runs as experiment_runs
 from ui.owner_history import (STAGE_LABELS, STAGES, PASSCODE_ENV, corpus_summary,
                               history, matches, money, passcode_configured,
                               passcode_ok, thousands)
@@ -83,6 +84,8 @@ rows, _ = history()
 
 if not rows:
     st.info("No session has produced anything yet.")
+    render_experiments()      # defined below; the harness's runs do not
+                              # depend on there being any visitors at all
     st.stop()
 
 # Who the work belongs to, when it has been filed under a client at all.
@@ -297,3 +300,138 @@ else:
         if isinstance(payload, dict) and payload:
             with st.expander(STAGE_LABELS[kind]):
                 st.json(payload)
+
+
+# ---------------------------------------------------------------------------
+# The experiment
+#
+# The sessions above are visitors; this is the harness, driving the same
+# pipeline over five fixed projects across several arms and repeats. It is on
+# the same page because it answers the same two questions -- what was built,
+# and what it cost -- for the other half of the system's work.
+# ---------------------------------------------------------------------------
+
+def render_experiments() -> None:
+    st.markdown("---")
+    st.markdown("## 🧪 Experiments over the five projects")
+
+    _runs = experiment_runs()
+
+    if not _runs:
+        st.info("No run has been written to `evaluation/` yet.")
+    else:
+        o = overview(_runs)
+        st.caption(
+            f"Read from `evaluation/` on disk, which is where the harness writes "
+            f"and the only record of it — {o['runs']} runs across "
+            f"{o['experiments']} experiments and {o['arms']} arms, over projects "
+            + ", ".join(str(p) for p in o["projects"]) + "."
+        )
+
+        e = st.columns(6)
+        e[0].metric("Runs", o["runs"])
+        e[1].metric("Completed", f"{o['completed']}/{o['runs']}")
+        e[2].metric("Failed", o["failed"])
+        e[3].metric("Wall clock", hours(o["latency_s"]))
+        e[4].metric("Tokens", thousands(o["tokens"]))
+        e[5].metric("Spend", money(o["cost_usd"]))
+
+        if o["metered"] < o["runs"]:
+            st.warning(
+                f"**Only {o['metered']} of {o['runs']} runs recorded their "
+                f"tokens.** The harness gained token accounting part way through, "
+                f"so the earlier runs have latency, completion and errors and "
+                f"nothing more — their spend is unknown, not zero, and the two "
+                f"figures on the right cover the {o['metered']} that were metered."
+            )
+        if o["unpriced_models"]:
+            st.caption(
+                "Metered but not priced, so outside the spend above: "
+                + ", ".join(o["unpriced_models"])
+                + f" — not on the rate card read {PRICES_READ_ON}. Adding its "
+                  "rates to `core/usage_meter.PRICES` prices those runs with no "
+                  "other change."
+            )
+
+        # ---- per experiment ---------------------------------------------------
+        _by_experiment = group(_runs, "experiment")
+        st.dataframe(
+            [{
+                "Experiment": name,
+                "Arms": ", ".join(b["arms"]) or "—",
+                "Runs": b["runs"],
+                "Completed": f"{b['completed']}/{b['runs']}",
+                "Projects": ", ".join(str(p) for p in b["projects"]) or "—",
+                "Wall clock": hours(b["latency_s"]),
+                "Tokens": thousands(b["tokens"]),
+                "Cost": money(b["cost_usd"]),
+            } for name, b in sorted(_by_experiment.items())],
+            width="stretch", hide_index=True,
+        )
+
+        # ---- per project, since five projects is the design -------------------
+        st.markdown("#### By project")
+        _by_project = group(_runs, "project")
+        st.dataframe(
+            [{
+                "Project": name,
+                "Runs": b["runs"],
+                "Completed": f"{b['completed']}/{b['runs']}",
+                "Runs with an error": b["errors"],
+                "Wall clock": hours(b["latency_s"]),
+                "Mean run": hours(b["latency_s"] / b["runs"]) if b["runs"] else "—",
+                "Arms": len(b["arms"]),
+            } for name, b in sorted(_by_project.items(),
+                                    key=lambda kv: int(kv[0] or 0))],
+            width="stretch", hide_index=True,
+        )
+
+        # ---- per arm ----------------------------------------------------------
+        st.markdown("#### By arm")
+        _by_arm = group([r for r in _runs if r["arm"]], "arm")
+        st.dataframe(
+            [{
+                "Arm": name,
+                "Runs": b["runs"],
+                "Completed": f"{b['completed']}/{b['runs']}",
+                "Wall clock": hours(b["latency_s"]),
+                "Mean run": hours(b["latency_s"] / b["runs"]) if b["runs"] else "—",
+                "Tokens": thousands(b["tokens"]),
+                "Cost": money(b["cost_usd"]),
+                "Models": ", ".join(b["models"]) or "—",
+            } for name, b in sorted(_by_arm.items())],
+            width="stretch", hide_index=True,
+        )
+
+        # ---- run by run -------------------------------------------------------
+        st.markdown("#### Run by run")
+        _pick = st.selectbox("Experiment", options=sorted(_by_experiment),
+                             key="owner_experiment")
+        _chosen = [r for r in _runs if r["experiment"] == _pick]
+        st.dataframe(
+            [{
+                "Arm": r["arm"] or "—",
+                "Run": r["run"] or "—",
+                "Project": r["project"],
+                "Domain": r["domain"] or "—",
+                "Complexity": r["complexity"] or "—",
+                "Lang": r["language"] or "—",
+                "Done": "✅" if r["completed"] else "❌",
+                "Time": hours(r["latency_s"]),
+                "Tokens": thousands(r["tokens"]) if r["metered"] else "not metered",
+                "Cost": money(r["cost_usd"]),
+                "Fallbacks": r["fallbacks"],
+                "Errors": "; ".join(r["errors"])[:80] or "—",
+            } for r in sorted(_chosen, key=lambda r: (r["arm"], r["run"],
+                                                      r["project"]))],
+            width="stretch", hide_index=True,
+        )
+
+        st.download_button(
+            "📥 Download every run as JSON",
+            data=json.dumps(_runs, indent=2, ensure_ascii=False),
+            file_name="experiment_runs.json", mime="application/json",
+        )
+
+
+render_experiments()
