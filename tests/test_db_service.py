@@ -454,3 +454,40 @@ class TestPlanAlias:
                                 src.read_text()))
         assert "plan" not in written
         assert "cycle_plan" in written
+
+
+# ---------------------------------------------------------------------------
+# What the resume picker is allowed to offer
+# ---------------------------------------------------------------------------
+
+class TestResumableOnly:
+
+    def test_a_chat_only_session_is_not_offered_for_resume(self):
+        """Saving transcripts gave sessions an artifact nothing can reopen.
+
+        Before the flag, a visitor who only talked would appear in the
+        client's picker and resume to nothing, because "chat" is outside the
+        canonical map that `load_session_artifacts` reads.
+        """
+        from db.db_service import save_artifact, list_sessions
+        save_artifact("talker", "chat", {"messages": [{"role": "user",
+                                                       "content": "hi"}]})
+        assert [s["id"] for s in list_sessions()] == []
+
+    def test_the_owner_console_sees_it_anyway(self):
+        from db.db_service import save_artifact, list_sessions
+        save_artifact("talker", "chat", {"messages": [{"role": "user",
+                                                       "content": "hi"}]})
+        rows = list_sessions(resumable_only=False)
+        assert [s["id"] for s in rows] == ["talker"]
+        assert rows[0]["kinds"] == ["chat"]
+
+    def test_a_transcript_is_not_named_among_resumable_kinds(self):
+        from db.db_service import save_artifact, list_sessions
+        save_artifact("worker", "requirements", {"project_name": "X"})
+        save_artifact("worker", "chat", {"messages": [{"role": "user",
+                                                       "content": "hi"}]})
+        offered = next(s for s in list_sessions() if s["id"] == "worker")
+        assert offered["kinds"] == ["requirements"]
+        # but the row still counts every artifact the session holds
+        assert offered["artifact_count"] == 2

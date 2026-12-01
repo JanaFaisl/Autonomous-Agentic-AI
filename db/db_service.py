@@ -418,7 +418,8 @@ def canonical_kind(kind: str) -> str:
     return _CANONICAL_OF.get(kind, kind)
 
 
-def list_sessions(limit: int = 25) -> List[Dict[str, Any]]:
+def list_sessions(limit: int = 25,
+                  resumable_only: bool = True) -> List[Dict[str, Any]]:
     """Prior sessions, newest first, each with the artifact kinds it holds.
 
     Without this, nothing can resume. Artifacts were already being saved for
@@ -426,6 +427,13 @@ def list_sessions(limit: int = 25) -> List[Dict[str, Any]]:
     `session_{timestamp}` on every start -- so the key needed to find yesterday's
     work was gone the moment the app restarted. The store was never the gap; the
     way back into it was.
+
+    `resumable_only` is the default because this list's first caller is the
+    client's "continue earlier work" picker, which must offer only sessions it
+    can actually reopen. A kind outside `ARTIFACT_KIND_ALIASES` is not
+    loadable -- a saved chat transcript is the first of them -- so a session
+    holding nothing else would be offered and then resume to nothing. Pass
+    False to see the store as it is, which is what the owner console wants.
     """
     try:
         if not SQLALCHEMY_AVAILABLE:
@@ -444,15 +452,20 @@ def list_sessions(limit: int = 25) -> List[Dict[str, Any]]:
                 """,
                 (int(limit),),
             )
-            return [
-                {"id": r[0], "created_at": r[1], "updated_at": r[2],
-                 # Canonical, so the label names what resuming will load:
-                 # a session saved both ways held one plan, not two.
-                 "kinds": sorted({canonical_kind(k)
-                                  for k in (r[3] or "").split(",") if k}),
-                 "artifact_count": r[4]}
-                for r in cur.fetchall()
-            ]
+            listed: List[Dict[str, Any]] = []
+            for r in cur.fetchall():
+                # Canonical, so the label names what resuming will load:
+                # a session saved both ways held one plan, not two.
+                kinds = {canonical_kind(k)
+                         for k in (r[3] or "").split(",") if k}
+                if resumable_only:
+                    kinds = {k for k in kinds if k in ARTIFACT_KIND_ALIASES}
+                    if not kinds:
+                        continue
+                listed.append({"id": r[0], "created_at": r[1],
+                               "updated_at": r[2], "kinds": sorted(kinds),
+                               "artifact_count": r[4]})
+            return listed
 
         with db_session() as s:
             rows = (
@@ -467,11 +480,15 @@ def list_sessions(limit: int = 25) -> List[Dict[str, Any]]:
                          .filter(Artifact.session_id == sid).distinct().all()]
                 if not kinds:
                     continue          # a session with no artifacts is nothing to resume
+                shown = {canonical_kind(k) for k in kinds}
+                if resumable_only:
+                    shown = {k for k in shown if k in ARTIFACT_KIND_ALIASES}
+                    if not shown:
+                        continue
                 out.append({"id": sid,
                             "created_at": str(created),
                             "updated_at": str(updated),
-                            "kinds": sorted({canonical_kind(k)
-                                             for k in kinds}),
+                            "kinds": sorted(shown),
                             "artifact_count": len(kinds)})
                 if len(out) >= int(limit):
                     break

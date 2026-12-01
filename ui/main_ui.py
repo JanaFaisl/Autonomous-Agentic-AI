@@ -76,6 +76,33 @@ _RESUMABLE: Dict[str, str] = {
 }
 
 
+def _save_chat() -> None:
+    """Write the conversation down, so a session is more than its outcome.
+
+    `chat_history` lived only in `st.session_state`, which means every
+    conversation this system has ever held is gone: what survived was the
+    requirements artifact distilled from it. The owner console can show what
+    people asked for, but not how they asked, and nothing can recover the
+    earlier ones -- so start now.
+
+    Saved under its own kind, outside `ARTIFACT_KIND_ALIASES` on purpose: a
+    transcript is not project work, and must not appear among the artifacts
+    the client-facing resume list and portfolio present as deliverables.
+    """
+    messages = [
+        {"role": m.get("role", "user"), "content": str(m.get("content") or "")}
+        for m in (st.session_state.get("chat_history") or [])
+        if isinstance(m, dict) and str(m.get("content") or "").strip()
+    ]
+    if not messages:
+        return
+    try:
+        save_artifact(st.session_state.get("session_id", ""), "chat",
+                      {"messages": messages, "turns": len(messages)})
+    except Exception:  # noqa: BLE001 -- a lost transcript must not lose the chat
+        pass
+
+
 def _resume_session(session_id: str) -> Dict[str, Any]:
     """Load a previous session's artifacts into this one. Returns what landed.
 
@@ -1814,6 +1841,7 @@ def main() -> None:
                 if analyzer and analyzer.api_key:
                     ai = call_chat_assistant(analyzer, st.session_state.chat_history)
                     st.session_state.chat_history.append({"role": "assistant", "content": ai})
+                    _save_chat()
                     st.rerun()
                 else:
                     st.error("Anthropic API key missing. Add ANTHROPIC_API_KEY to .env")
@@ -1840,6 +1868,7 @@ def main() -> None:
                     if analyzer and analyzer.api_key:
                         ai = call_chat_assistant(analyzer, st.session_state.chat_history)
                         st.session_state.chat_history.append({"role": "assistant", "content": ai})
+                        _save_chat()
                         st.rerun()
                     else:
                         st.error("Anthropic API key missing. Add ANTHROPIC_API_KEY to .env")
