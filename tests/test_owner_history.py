@@ -278,3 +278,48 @@ def test_prose_where_a_list_was_expected_is_not_forty_one_letter_features():
     assert feature_names({"features": "booking and payments"}) == []
     assert role_names({"user_roles": "admins only"}) == []
     assert transcript({"messages": "hello"}) == []
+
+
+class TestThePageIsNavigable:
+    """Both halves must be reachable, and neither may halt the other.
+
+    The experiment was appended below the sessions at first: present on the
+    page, under fifty-five expanders and an artifact browser, and so not
+    findable. Tabs fixed that, and tabs bring their own trap -- `st.stop()`
+    inside one halts the whole script and takes the other with it.
+    """
+
+    def _console(self):
+        import pathlib as _p
+        return (_p.Path(__file__).resolve().parents[1]
+                / "owner_console.py").read_text()
+
+    def test_each_half_has_its_own_tab(self):
+        src = self._console()
+        assert "st.tabs(" in src
+        assert "with tab_sessions:" in src
+        assert "with tab_experiments:" in src
+        assert "render_sessions()" in src
+        assert "render_experiments()" in src
+
+    def _code_lines(self):
+        """Source lines that are code, so a comment quoting the rule is not it."""
+        return [line for line in self._console().splitlines()
+                if line.strip() and not line.strip().startswith("#")]
+
+    def test_only_the_locked_door_stops_the_script(self):
+        """Inside a tab, a stop would take the other tab down with it."""
+        stops = [i for i, line in enumerate(self._code_lines())
+                 if "st.stop()" in line]
+        assert len(stops) == 1
+        lines = self._code_lines()
+        # and it is in the gate, above both tab bodies
+        assert stops[0] < next(i for i, l in enumerate(lines)
+                               if l.startswith("def render_sessions"))
+
+    def test_an_empty_store_returns_from_the_sessions_tab(self):
+        """It used to stop the script, which would now hide the experiments."""
+        lines = self._console().splitlines()
+        at = next(i for i, l in enumerate(lines)
+                  if "No session has produced anything yet" in l)
+        assert lines[at + 1].strip() == "return"

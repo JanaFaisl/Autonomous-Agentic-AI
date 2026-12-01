@@ -74,245 +74,241 @@ if not _unlocked():
 # The record
 # ---------------------------------------------------------------------------
 
-st.markdown("## 🗂️ Who came, and what they asked us to build")
-st.caption(
-    "Every session the store holds, newest first. The client-facing app has no "
-    "link to this page; it runs as a separate script on its own port."
-)
+def render_sessions() -> None:
+    st.markdown("## 🗂️ Who came, and what they asked us to build")
+    st.caption(
+        "Every session the store holds, newest first. The client-facing app has no "
+        "link to this page; it runs as a separate script on its own port."
+    )
 
-rows, _ = history()
+    rows, _ = history()
 
-if not rows:
-    st.info("No session has produced anything yet.")
-    render_experiments()      # defined below; the harness's runs do not
-                              # depend on there being any visitors at all
-    st.stop()
+    if not rows:
+        st.info("No session has produced anything yet.")
+        return
 
-# Who the work belongs to, when it has been filed under a client at all.
-owner_of = {}
-try:
-    from db.db_service import list_projects, project_sessions
-    for project in list_projects() or []:
-        for sid in project_sessions(project["id"]) or []:
-            owner_of[sid] = f"{project.get('customer_name') or '?'} / {project['name']}"
-except Exception:  # noqa: BLE001 -- the portfolio is optional, the history is not
+    # Who the work belongs to, when it has been filed under a client at all.
     owner_of = {}
+    try:
+        from db.db_service import list_projects, project_sessions
+        for project in list_projects() or []:
+            for sid in project_sessions(project["id"]) or []:
+                owner_of[sid] = f"{project.get('customer_name') or '?'} / {project['name']}"
+    except Exception:  # noqa: BLE001 -- the portfolio is optional, the history is not
+        owner_of = {}
 
-# ---- filters, applied before the totals so the totals describe what is shown
-with st.container():
-    f1, f2, f3 = st.columns([3, 1, 1])
-    with f1:
-        needle = st.text_input(
-            "Search", placeholder="app name, feature, role or session id",
-            key="owner_search")
-    with f2:
-        only_named = st.checkbox("Reached requirements", value=False)
-    with f3:
-        only_complete = st.checkbox("Full pipeline", value=False)
+    # ---- filters, applied before the totals so the totals describe what is shown
+    with st.container():
+        f1, f2, f3 = st.columns([3, 1, 1])
+        with f1:
+            needle = st.text_input(
+                "Search", placeholder="app name, feature, role or session id",
+                key="owner_search")
+        with f2:
+            only_named = st.checkbox("Reached requirements", value=False)
+        with f3:
+            only_complete = st.checkbox("Full pipeline", value=False)
 
-shown = [r for r in rows if matches(r, needle)]
-if only_named:
-    shown = [r for r in shown if r["app_name"]]
-if only_complete:
-    shown = [r for r in shown if r["complete"]]
+    shown = [r for r in rows if matches(r, needle)]
+    if only_named:
+        shown = [r for r in shown if r["app_name"]]
+    if only_complete:
+        shown = [r for r in shown if r["complete"]]
 
-totals = corpus_summary(shown)
+    totals = corpus_summary(shown)
 
-m = st.columns(6)
-m[0].metric("Sessions", totals["sessions"])
-m[1].metric("Named an app", totals["named_apps"])
-m[2].metric("Full pipeline", totals["complete"])
-m[3].metric("Features asked for", totals["features_requested"])
-m[4].metric("Arabic / English", f"{totals['arabic']} / {totals['english']}")
-m[5].metric("Reviewed clean",
-            f"{totals['clean_reviews']}/{totals['reviewed']}"
-            if totals["reviewed"] else "—")
+    m = st.columns(6)
+    m[0].metric("Sessions", totals["sessions"])
+    m[1].metric("Named an app", totals["named_apps"])
+    m[2].metric("Full pipeline", totals["complete"])
+    m[3].metric("Features asked for", totals["features_requested"])
+    m[4].metric("Arabic / English", f"{totals['arabic']} / {totals['english']}")
+    m[5].metric("Reviewed clean",
+                f"{totals['clean_reviews']}/{totals['reviewed']}"
+                if totals["reviewed"] else "—")
 
-s = st.columns(4)
-s[0].metric("Spend", money(totals["cost_usd"]))
-s[1].metric("Tokens", thousands(totals["tokens"]))
-s[2].metric("Model calls", totals["calls"] or "—")
-s[3].metric("Metered sessions", f"{totals['metered']}/{totals['sessions']}")
+    s = st.columns(4)
+    s[0].metric("Spend", money(totals["cost_usd"]))
+    s[1].metric("Tokens", thousands(totals["tokens"]))
+    s[2].metric("Model calls", totals["calls"] or "—")
+    s[3].metric("Metered sessions", f"{totals['metered']}/{totals['sessions']}")
 
-if totals["unmetered"]:
-    st.caption(
-        f"{totals['unmetered']} of these ran before the meter existed: their "
-        f"spend is unknown, which is not the same as zero, and the figures "
-        f"above cover the {totals['metered']} that were measured."
+    if totals["unmetered"]:
+        st.caption(
+            f"{totals['unmetered']} of these ran before the meter existed: their "
+            f"spend is unknown, which is not the same as zero, and the figures "
+            f"above cover the {totals['metered']} that were measured."
+        )
+    if totals["unpriced_models"]:
+        st.caption(
+            "Not priced, so left out of the total: "
+            + ", ".join(totals["unpriced_models"])
+            + f" — not on the rate card read {PRICES_READ_ON}."
+        )
+    if totals["first_day"]:
+        st.caption(
+            f"{totals['first_day']} → {totals['last_day']}  ·  "
+            f"{totals['abandoned_at_chat']} session(s) left the chat without "
+            f"requirements  ·  {totals['with_transcript']} have a stored transcript"
+        )
+
+    if not totals["with_transcript"]:
+        st.warning(
+            "**No conversation is stored for any of these.** The chat lived in "
+            "browser session state and was never written down, so what a visitor "
+            "typed is gone; what they asked for survives as the requirements "
+            "artifact. Sessions from now on do save the transcript."
+        )
+
+    st.markdown("---")
+
+    # ---- the table ------------------------------------------------------------
+    st.dataframe(
+        [{
+            "Session": r["session_id"],
+            "App": r["app_name"] or ("— unnamed —" if r["stages"]
+                                      else "— never left the chat —"),
+            "Lang": r["language"] or "—",
+            "Features": r["feature_count"],
+            "Tables": r["tables"],
+            "Reached": STAGE_LABELS.get(r["reached"], "chat only"),
+            "Revisions": r["revisions"],
+            "Failing checks": len(r["failing_checks"]),
+            "Turns": r["turns"],
+            "Tokens": thousands(r["tokens"]),
+            "Cost": money(r["cost_usd"]),
+            "Calls": r["calls"] or "—",
+            "Client": owner_of.get(r["session_id"], "—"),
+            "Last seen": r["last_seen"],
+        } for r in shown],
+        width="stretch", hide_index=True,
     )
-if totals["unpriced_models"]:
-    st.caption(
-        "Not priced, so left out of the total: "
-        + ", ".join(totals["unpriced_models"])
-        + f" — not on the rate card read {PRICES_READ_ON}."
-    )
-if totals["first_day"]:
-    st.caption(
-        f"{totals['first_day']} → {totals['last_day']}  ·  "
-        f"{totals['abandoned_at_chat']} session(s) left the chat without "
-        f"requirements  ·  {totals['with_transcript']} have a stored transcript"
+
+    st.download_button(
+        "📥 Download this history as JSON",
+        data=json.dumps(
+            [{k: v for k, v in r.items() if k != "artifacts"} for r in shown],
+            indent=2, ensure_ascii=False),
+        file_name="session_history.json", mime="application/json",
     )
 
-if not totals["with_transcript"]:
-    st.warning(
-        "**No conversation is stored for any of these.** The chat lived in "
-        "browser session state and was never written down, so what a visitor "
-        "typed is gone; what they asked for survives as the requirements "
-        "artifact. Sessions from now on do save the transcript."
-    )
+    st.markdown("---")
+    st.markdown("### Session by session")
 
-st.markdown("---")
+    for r in shown:
+        head = (f"{r['app_name'] or ('— unnamed —' if r['stages'] else '— never left the chat —')}  ·  "
+                f"{STAGE_LABELS.get(r['reached'], 'chat only')}  ·  "
+                f"{r['last_seen']}  ·  {r['session_id']}")
+        with st.expander(head, expanded=False):
+            c1, c2 = st.columns([3, 2])
+            with c1:
+                if r["features"]:
+                    st.markdown(f"**What they wanted** ({r['feature_count']} features)")
+                    for name in r["features"]:
+                        st.write(f"• {name}")
+                elif r["stages"]:
+                    st.caption(
+                        "A requirements artifact exists but lists no features, so "
+                        "there is nothing here to say what they wanted."
+                    )
+                else:
+                    st.caption(
+                        "This session never got as far as a requirements artifact, "
+                        "so there is no record of what they wanted."
+                    )
+                if r["roles"]:
+                    st.markdown("**Who it was for**")
+                    st.write(", ".join(r["roles"]))
+            with c2:
+                st.markdown("**How far it got**")
+                for stage in STAGES:
+                    mark = "✅" if stage in r["stages"] else "—"
+                    st.write(f"{mark} {STAGE_LABELS[stage]}")
+                if r["tables"]:
+                    st.caption(f"{r['tables']} table(s) in the schema")
+                if r["session_id"] in owner_of:
+                    st.caption(f"Filed under {owner_of[r['session_id']]}")
 
-# ---- the table ------------------------------------------------------------
-st.dataframe(
-    [{
-        "Session": r["session_id"],
-        "App": r["app_name"] or ("— unnamed —" if r["stages"]
-                                  else "— never left the chat —"),
-        "Lang": r["language"] or "—",
-        "Features": r["feature_count"],
-        "Tables": r["tables"],
-        "Reached": STAGE_LABELS.get(r["reached"], "chat only"),
-        "Revisions": r["revisions"],
-        "Failing checks": len(r["failing_checks"]),
-        "Turns": r["turns"],
-        "Tokens": thousands(r["tokens"]),
-        "Cost": money(r["cost_usd"]),
-        "Calls": r["calls"] or "—",
-        "Client": owner_of.get(r["session_id"], "—"),
-        "Last seen": r["last_seen"],
-    } for r in shown],
-    width="stretch", hide_index=True,
-)
-
-st.download_button(
-    "📥 Download this history as JSON",
-    data=json.dumps(
-        [{k: v for k, v in r.items() if k != "artifacts"} for r in shown],
-        indent=2, ensure_ascii=False),
-    file_name="session_history.json", mime="application/json",
-)
-
-st.markdown("---")
-st.markdown("### Session by session")
-
-for r in shown:
-    head = (f"{r['app_name'] or ('— unnamed —' if r['stages'] else '— never left the chat —')}  ·  "
-            f"{STAGE_LABELS.get(r['reached'], 'chat only')}  ·  "
-            f"{r['last_seen']}  ·  {r['session_id']}")
-    with st.expander(head, expanded=False):
-        c1, c2 = st.columns([3, 2])
-        with c1:
-            if r["features"]:
-                st.markdown(f"**What they wanted** ({r['feature_count']} features)")
-                for name in r["features"]:
-                    st.write(f"• {name}")
-            elif r["stages"]:
-                st.caption(
-                    "A requirements artifact exists but lists no features, so "
-                    "there is nothing here to say what they wanted."
+            if r["metered"]:
+                st.markdown(
+                    f"**What it cost** — {money(r['cost_usd'])} over "
+                    f"{r['calls']} model call(s), {thousands(r['tokens'])} tokens"
+                    + (f"  ·  {', '.join(r['models'])}" if r["models"] else "")
                 )
+                if r["unpriced_models"]:
+                    st.caption("Not priced: " + ", ".join(r["unpriced_models"]))
             else:
                 st.caption(
-                    "This session never got as far as a requirements artifact, "
-                    "so there is no record of what they wanted."
+                    "Nothing was metered for this session: it ran before the "
+                    "meter existed, so its cost is unknown rather than zero."
                 )
-            if r["roles"]:
-                st.markdown("**Who it was for**")
-                st.write(", ".join(r["roles"]))
-        with c2:
-            st.markdown("**How far it got**")
-            for stage in STAGES:
-                mark = "✅" if stage in r["stages"] else "—"
-                st.write(f"{mark} {STAGE_LABELS[stage]}")
-            if r["tables"]:
-                st.caption(f"{r['tables']} table(s) in the schema")
-            if r["session_id"] in owner_of:
-                st.caption(f"Filed under {owner_of[r['session_id']]}")
 
-        if r["metered"]:
-            st.markdown(
-                f"**What it cost** — {money(r['cost_usd'])} over "
-                f"{r['calls']} model call(s), {thousands(r['tokens'])} tokens"
-                + (f"  ·  {', '.join(r['models'])}" if r["models"] else "")
-            )
-            if r["unpriced_models"]:
-                st.caption("Not priced: " + ", ".join(r["unpriced_models"]))
-        else:
-            st.caption(
-                "Nothing was metered for this session: it ran before the "
-                "meter existed, so its cost is unknown rather than zero."
-            )
+            if r["reviewed"]:
+                if r["failing_checks"]:
+                    st.error(
+                        f"Quality gate refused: {', '.join(r['failing_checks'])}  ·  "
+                        f"{r['issue_count']} issue(s), {r['required_fixes']} required fix(es)"
+                    )
+                else:
+                    st.success(
+                        f"Quality gate passed  ·  {r['issue_count']} issue(s) noted")
 
-        if r["reviewed"]:
-            if r["failing_checks"]:
-                st.error(
-                    f"Quality gate refused: {', '.join(r['failing_checks'])}  ·  "
-                    f"{r['issue_count']} issue(s), {r['required_fixes']} required fix(es)"
-                )
+            if r["transcript"]:
+                st.markdown("**The conversation**")
+                for msg in r["transcript"]:
+                    who = "🧑 visitor" if msg["role"] == "user" else "🤖 assistant"
+                    st.markdown(f"**{who}:** {msg['content']}")
             else:
-                st.success(
-                    f"Quality gate passed  ·  {r['issue_count']} issue(s) noted")
+                st.caption("No transcript was stored for this session.")
 
-        if r["transcript"]:
-            st.markdown("**The conversation**")
-            for msg in r["transcript"]:
-                who = "🧑 visitor" if msg["role"] == "user" else "🤖 assistant"
-                st.markdown(f"**{who}:** {msg['content']}")
-        else:
-            st.caption("No transcript was stored for this session.")
-
-        if r["artifacts"]:
-            st.download_button(
-                "📥 Download this session's artifacts",
-                data=json.dumps(r["artifacts"], indent=2, ensure_ascii=False),
-                file_name=f"{r['session_id']}.json", mime="application/json",
-                key=f"dl_{r['session_id']}",
-            )
+            if r["artifacts"]:
+                st.download_button(
+                    "📥 Download this session's artifacts",
+                    data=json.dumps(r["artifacts"], indent=2, ensure_ascii=False),
+                    file_name=f"{r['session_id']}.json", mime="application/json",
+                    key=f"dl_{r['session_id']}",
+                )
 
 
-# ---------------------------------------------------------------------------
-# One session's artifacts in full
-#
-# Deliberately not inside the loop above. Streamlit renders an expander's
-# children whether or not it is open, so a `st.json` per artifact per session
-# put all 55 sessions' payloads into one document -- megabytes of DOM to show
-# a list of names. Picking one session renders one session.
-# ---------------------------------------------------------------------------
+    # ---------------------------------------------------------------------------
+    # One session's artifacts in full
+    #
+    # Deliberately not inside the loop above. Streamlit renders an expander's
+    # children whether or not it is open, so a `st.json` per artifact per session
+    # put all 55 sessions' payloads into one document -- megabytes of DOM to show
+    # a list of names. Picking one session renders one session.
+    # ---------------------------------------------------------------------------
 
-st.markdown("---")
-st.markdown("### 🔍 Inspect one session's artifacts")
+    st.markdown("---")
+    st.markdown("### 🔍 Inspect one session's artifacts")
 
-inspectable = [r for r in shown if r["artifacts"]]
-if not inspectable:
-    st.caption("None of the sessions shown produced an artifact to inspect.")
-else:
-    picked_id = st.selectbox(
-        "Session", options=[r["session_id"] for r in inspectable],
-        format_func=lambda sid: next(
-            f"{x['app_name'] or '— unnamed —'}  ·  {sid}"
-            for x in inspectable if x["session_id"] == sid),
-        key="owner_inspect",
-    )
-    picked = next(r for r in inspectable if r["session_id"] == picked_id)
-    for kind in STAGES:
-        payload = picked["artifacts"].get(kind)
-        if isinstance(payload, dict) and payload:
-            with st.expander(STAGE_LABELS[kind]):
-                st.json(payload)
+    inspectable = [r for r in shown if r["artifacts"]]
+    if not inspectable:
+        st.caption("None of the sessions shown produced an artifact to inspect.")
+    else:
+        picked_id = st.selectbox(
+            "Session", options=[r["session_id"] for r in inspectable],
+            format_func=lambda sid: next(
+                f"{x['app_name'] or '— unnamed —'}  ·  {sid}"
+                for x in inspectable if x["session_id"] == sid),
+            key="owner_inspect",
+        )
+        picked = next(r for r in inspectable if r["session_id"] == picked_id)
+        for kind in STAGES:
+            payload = picked["artifacts"].get(kind)
+            if isinstance(payload, dict) and payload:
+                with st.expander(STAGE_LABELS[kind]):
+                    st.json(payload)
 
 
-# ---------------------------------------------------------------------------
-# The experiment
-#
-# The sessions above are visitors; this is the harness, driving the same
-# pipeline over five fixed projects across several arms and repeats. It is on
-# the same page because it answers the same two questions -- what was built,
-# and what it cost -- for the other half of the system's work.
-# ---------------------------------------------------------------------------
 
 def render_experiments() -> None:
-    st.markdown("---")
+    """The harness: the same pipeline over five fixed projects.
+
+    The sessions tab is visitors; this one is the experiment. They answer
+    the same two questions -- what was built, and what it cost -- for the
+    two halves of this system's work, which is why they sit on one page.
+    """
     st.markdown("## 🧪 Experiments over the five projects")
 
     _runs = experiment_runs()
@@ -434,4 +430,20 @@ def render_experiments() -> None:
         )
 
 
-render_experiments()
+# ---------------------------------------------------------------------------
+# Two tabs, not one long page
+#
+# Appended to the bottom, the experiment sat under fifty-five session
+# expanders and an artifact browser -- present, and unfindable. Both halves
+# are top-level subjects, so each gets a tab. Neither may call `st.stop()`:
+# inside a tab it halts the whole script and takes the other tab with it.
+# ---------------------------------------------------------------------------
+
+tab_sessions, tab_experiments = st.tabs(
+    ["🗂️  Sessions", "🧪  Experiments"])
+
+with tab_sessions:
+    render_sessions()
+
+with tab_experiments:
+    render_experiments()
