@@ -101,7 +101,35 @@ class DesignGenerationAgent:
 
     @classmethod
     def _build_task_prompt(cls, requirements_summary: str) -> str:
-        """Build the full task description, injecting requirements into the template."""
+        """Build the full task description, with the project's part last.
+
+        The order is load-bearing, so do not tidy the requirements back into
+        the middle. Everything above them is identical for every call of every
+        project, which is what lets a provider serve it from its prompt cache;
+        the requirements used to sit in the middle, leaving only about 450 of
+        1,756 tokens ahead of the first thing that varies.
+
+        It was costing money. Across the four stored CREWAI runs the arm wrote
+        486,755 tokens into the cache and read 43,792 back -- a ratio of 0.09,
+        and a cache write is charged at a premium over plain input, so caching
+        as it stood cost more than not caching at all.
+
+        Two things to know about that measurement. Nothing in this repository
+        asks for caching: `cache_control` appears nowhere, so the writes are
+        CrewAI's own doing, which is why the direct arms show no cache traffic
+        at all. And that asymmetry stays, deliberately. NOCREW is defined as
+        the same prompts sequenced by ordinary Python, caching is transport
+        rather than prompt, and hand-optimising one arm's transport would be a
+        larger intervention than letting each arm behave as its framework
+        does. It belongs in the write-up as a measured property of the
+        framework, not as something to even out here.
+
+        Trimmed at the same time: COMPONENT EXPECTATIONS, which described what
+        a Header, Button, Input, Card and List are now that the catalog names
+        them as entries, and the second icon list, which disagreed with the
+        first -- twelve icons in ICONOGRAPHY RULES against seven in the output
+        format. The aesthetic sections stay; a catalog does not replace them.
+        """
         catalog = catalog_block()
         return with_language(f"""You are a Senior Product Designer and UX Architect working at a high-quality software company.
 
@@ -150,12 +178,11 @@ INTERACTION & NAVIGATION
 ━━━━━━━━━━━━━━━━━━━━━━
 Design the UI assuming it will be **fully interactive**:
 
-• Screens must connect logically
 • Navigation patterns must feel native (top bar, bottom nav, back)
+• Every screen must be reachable: some other screen's interaction, or the
+  navigation, must lead to it. A screen nothing opens is reported as an error.
 • Buttons should clearly imply navigation or actions
 • Cards may navigate to detail screens
-• Inputs must include placeholders
-• Lists must feel scannable
 • Use realistic user flows (Home → Details → Action → Result)
 
 ━━━━━━━━━━━━━━━━━━━━━━
@@ -168,20 +195,6 @@ ICONOGRAPHY RULES (STRICT)
   heart, filter, plus, edit, trash, share
 • Icons must match interaction purpose
 • Be consistent across screens
-
-━━━━━━━━━━━━━━━━━━━━━━
-COMPONENT EXPECTATIONS
-━━━━━━━━━━━━━━━━━━━━━━
-Headers: clearly communicate screen purpose, include navigation when appropriate
-Buttons: clearly labeled, obvious hierarchy (primary vs secondary), always feel clickable
-Inputs: include placeholders, look editable, sized for touch
-Cards: group related content, often navigable, may include images
-Lists: clean, readable, scannable
-
-━━━━━━━━━━━━━━━━━━━━━━
-STRUCTURED REQUIREMENTS TO DESIGN FROM
-━━━━━━━━━━━━━━━━━━━━━━
-{requirements_summary}
 
 ━━━━━━━━━━━━━━━━━━━━━━
 OUTPUT FORMAT (STRICT)
@@ -209,7 +222,7 @@ Return ONLY valid JSON using EXACTLY this structure:
           "ref": "<exactly one COMPONENT CATALOG name>",
           "name": "What this one is called on this screen",
           "styling": "Visual description, max 25 words; quote any visible text in single quotes", "interaction": "What happens when tapped, max 15 words; name the screen it opens if any",
-          "icon": "home/search/user/edit/plus/trash/none"
+          "icon": "one name from ICONOGRAPHY RULES above, or none"
         }}
       ],
       "user_flow": "How users reach and leave this screen"
@@ -252,6 +265,11 @@ QUALITY BAR
 • "ui_components": list ONLY the catalog refs this design actually uses, as {{"ref": "...", "name": "...", "styling": "how it looks in this app, max 15 words"}}. Do not restate the catalog.
 • Screens must feel connected and realistic
 • UI must look suitable for startup demos, usability testing, and live clickable preview
+
+━━━━━━━━━━━━━━━━━━━━━━
+STRUCTURED REQUIREMENTS TO DESIGN FROM
+━━━━━━━━━━━━━━━━━━━━━━
+{requirements_summary}
 
 FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no explanations.""")
 

@@ -183,3 +183,46 @@ class TestTheStoredDesignsCanBeScored:
         cat.expand(d)
         assert json.loads(json.dumps(d))["screens"][0][
             "key_components"][0]["image_type"] == "content"
+
+
+class TestThePromptStaysCacheable:
+    """The project's part goes last, and a tidy-up must not move it back.
+
+    Everything ahead of the requirements is identical for every call of every
+    project, so a provider can serve it from its prompt cache. When the
+    requirements sat in the middle only about 450 tokens of 1,756 came first
+    -- under the 1,024-token floor a cached prefix has to clear, so this
+    prompt could not be cached at all. The four stored CREWAI runs show what
+    that cost: 486,755 tokens written to the cache against 43,792 read back.
+    """
+
+    def prompt(self):
+        from agents.design_agent import DesignGenerationAgent
+        return DesignGenerationAgent._build_task_prompt("<<<REQS>>>")
+
+    def test_the_requirements_come_last(self):
+        p = self.prompt()
+        assert p.index("<<<REQS>>>") / len(p) > 0.9
+
+    def test_the_stable_prefix_clears_the_cache_floor(self):
+        p = self.prompt()
+        prefix_chars = p.index("<<<REQS>>>")
+        assert prefix_chars // 4 > 1024, f"~{prefix_chars // 4} tokens"
+
+    def test_the_fixed_instructions_are_all_ahead_of_it(self):
+        p = self.prompt()
+        cut = p.index("<<<REQS>>>")
+        for section in ("DESIGN MINDSET", "VISUAL & UX PRINCIPLES",
+                        "INTERACTION & NAVIGATION", "ICONOGRAPHY RULES",
+                        "OUTPUT FORMAT", "COMPONENT CATALOG", "QUALITY BAR"):
+            assert p.index(section) < cut, section
+
+    def test_only_one_icon_list_remains(self):
+        """Two lists disagreed: twelve icons against seven."""
+        p = self.prompt()
+        assert p.count("home, search, user") == 1
+        assert "home/search/user" not in p
+
+    def test_the_component_prose_the_catalog_replaced_is_gone(self):
+        assert "COMPONENT EXPECTATIONS" not in self.prompt()
+
