@@ -3560,7 +3560,12 @@ def main() -> None:
                         if isinstance(plan, dict) and "error" not in plan:
                             st.session_state.cycle_plan = plan
                             try:
-                                save_artifact(st.session_state.session_id, "plan", plan)
+                                # "cycle_plan", not "plan": this is the
+                                # same artifact the pipeline saves at
+                                # the other call site, and the one name
+                                # `_RESUMABLE` and the portfolio read.
+                                save_artifact(st.session_state.session_id,
+                                              "cycle_plan", plan)
                             except Exception:
                                 pass
                             st.rerun()

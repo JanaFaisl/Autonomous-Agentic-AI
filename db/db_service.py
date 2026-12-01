@@ -407,6 +407,16 @@ ARTIFACT_KIND_ALIASES: Dict[str, List[str]] = {
     "support_governance": ["support_governance"],
 }
 
+_CANONICAL_OF: Dict[str, str] = {alias: canonical
+                                 for canonical, aliases
+                                 in ARTIFACT_KIND_ALIASES.items()
+                                 for alias in aliases}
+
+
+def canonical_kind(kind: str) -> str:
+    """The one name a stored kind is presented under. Unknown kinds pass through."""
+    return _CANONICAL_OF.get(kind, kind)
+
 
 def list_sessions(limit: int = 25) -> List[Dict[str, Any]]:
     """Prior sessions, newest first, each with the artifact kinds it holds.
@@ -436,7 +446,10 @@ def list_sessions(limit: int = 25) -> List[Dict[str, Any]]:
             )
             return [
                 {"id": r[0], "created_at": r[1], "updated_at": r[2],
-                 "kinds": sorted((r[3] or "").split(",")) if r[3] else [],
+                 # Canonical, so the label names what resuming will load:
+                 # a session saved both ways held one plan, not two.
+                 "kinds": sorted({canonical_kind(k)
+                                  for k in (r[3] or "").split(",") if k}),
                  "artifact_count": r[4]}
                 for r in cur.fetchall()
             ]
@@ -457,7 +470,8 @@ def list_sessions(limit: int = 25) -> List[Dict[str, Any]]:
                 out.append({"id": sid,
                             "created_at": str(created),
                             "updated_at": str(updated),
-                            "kinds": sorted(kinds),
+                            "kinds": sorted({canonical_kind(k)
+                                             for k in kinds}),
                             "artifact_count": len(kinds)})
                 if len(out) >= int(limit):
                     break
@@ -466,12 +480,46 @@ def list_sessions(limit: int = 25) -> List[Dict[str, Any]]:
         return []
 
 
+def _newest_by_canonical(rows) -> Dict[str, Any]:
+    """Collapse (kind, payload_json) rows, oldest first, to newest per kind."""
+    out: Dict[str, Any] = {}
+    for kind, payload in rows:                 # oldest first, so newest wins
+        canonical = _CANONICAL_OF.get(kind)
+        if canonical is None:
+            continue
+        if isinstance(payload, str):
+            try:
+                payload = json.loads(payload)
+            except (ValueError, TypeError):
+                continue
+        if isinstance(payload, dict) and payload:
+            out[canonical] = payload
+    return out
+
+
 def load_session_artifacts(session_id: str) -> Dict[str, Any]:
     """Every artifact of a session, keyed by canonical kind.
 
-    Resolves the "cycle_plan" / "plan" split above, so a session stored under
-    either name comes back under one.
+    Resolves the "cycle_plan" / "plan" split above. Which of two aliases is
+    the newer is decided by the artifact's own autoincrement id -- not by the
+    order of the alias list, and not by `version`, which is numbered per
+    (session, kind) and so says nothing across two kinds. Taking the first
+    alias that happened to exist returned the older plan whenever a session
+    had been saved both ways, which two stored sessions had been.
     """
+    try:
+        rows = _run(
+            f"""SELECT kind, payload_json FROM artifacts
+                WHERE session_id = {_placeholder()}
+                ORDER BY id ASC""",
+            (session_id,), fetch=True)
+    except Exception:  # noqa: BLE001 -- resuming must survive a query failure
+        rows = None
+    if rows is not None:
+        return _newest_by_canonical(rows)
+
+    # No usable query path. Alias order is the wrong tie-break, but a stale
+    # plan is still worth more than no session at all.
     out: Dict[str, Any] = {}
     for canonical, aliases in ARTIFACT_KIND_ALIASES.items():
         for alias in aliases:
@@ -1233,10 +1281,6 @@ def project_latest_artifacts(project_id: str) -> Dict[str, Any]:
     """
     _ensure_portfolio()
     p = _placeholder()
-    canonical_of = {alias: canonical
-                    for canonical, aliases in ARTIFACT_KIND_ALIASES.items()
-                    for alias in aliases}
-    out: Dict[str, Any] = {}
     try:
         rows = _run(
             f"""SELECT a.kind, a.payload_json
@@ -1247,15 +1291,4 @@ def project_latest_artifacts(project_id: str) -> Dict[str, Any]:
             (project_id,), fetch=True) or []
     except Exception:  # noqa: BLE001
         return {}
-    for kind, payload in rows:                 # oldest first, so newest wins
-        canonical = canonical_of.get(kind)
-        if canonical is None:
-            continue
-        if isinstance(payload, str):
-            try:
-                payload = json.loads(payload)
-            except (ValueError, TypeError):
-                continue
-        if isinstance(payload, dict) and payload:
-            out[canonical] = payload
-    return out
+    return _newest_by_canonical(rows)

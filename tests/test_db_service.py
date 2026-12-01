@@ -374,3 +374,83 @@ class TestPortfolio:
         assert [p["name"] for p in list_projects(b)] == ["Shop"]
         assert len(list_projects()) == 2
         assert list_projects(a)[0]["customer_name"] == "Acme"
+
+
+# ---------------------------------------------------------------------------
+# The "cycle_plan" / "plan" split
+#
+# The same artifact was saved under two kinds from two call sites. The write
+# side now uses one name; these tests hold the read side, which still has to
+# serve every session already stored under the other one.
+# ---------------------------------------------------------------------------
+
+class TestPlanAlias:
+
+    def test_newer_plan_wins_over_older_cycle_plan(self):
+        from db.db_service import save_artifact, load_session_artifacts
+        save_artifact("sess", "cycle_plan", {"which": "older"})
+        save_artifact("sess", "plan", {"which": "newer"})
+        assert load_session_artifacts("sess")["cycle_plan"]["which"] == "newer"
+
+    def test_newer_cycle_plan_wins_over_older_plan(self):
+        from db.db_service import save_artifact, load_session_artifacts
+        save_artifact("sess", "plan", {"which": "older"})
+        save_artifact("sess", "cycle_plan", {"which": "newer"})
+        assert load_session_artifacts("sess")["cycle_plan"]["which"] == "newer"
+
+    def test_version_numbers_do_not_decide_across_kinds(self):
+        """`version` counts per (session, kind), so it cannot order two kinds.
+
+        This is a stored session, not a hypothetical: one held cycle_plan v2
+        and a later plan v1, and reading by version handed back the older of
+        the two.
+        """
+        from db.db_service import save_artifact, load_session_artifacts
+        save_artifact("sess", "cycle_plan", {"which": "older v1"})
+        save_artifact("sess", "cycle_plan", {"which": "older v2"})
+        save_artifact("sess", "plan", {"which": "newer v1"})
+        assert load_session_artifacts("sess")["cycle_plan"]["which"] == "newer v1"
+
+    def test_alias_order_does_not_decide_either(self):
+        """The old reader took the first alias that existed, which is this."""
+        from db.db_service import ARTIFACT_KIND_ALIASES, save_artifact
+        from db.db_service import load_session_artifacts
+        assert ARTIFACT_KIND_ALIASES["cycle_plan"][0] == "cycle_plan"
+        save_artifact("sess", "cycle_plan", {"which": "first alias"})
+        save_artifact("sess", "plan", {"which": "second alias, newer"})
+        got = load_session_artifacts("sess")["cycle_plan"]
+        assert got["which"] == "second alias, newer"
+
+    def test_a_session_saved_only_the_legacy_way_still_loads(self):
+        from db.db_service import save_artifact, load_session_artifacts
+        save_artifact("sess", "plan", {"plan_name": "sprint 1"})
+        assert load_session_artifacts("sess")["cycle_plan"]["plan_name"] == "sprint 1"
+
+    def test_session_label_names_the_one_plan_that_will_load(self):
+        """Two stored kinds, one canonical name -- the label must not claim two."""
+        from db.db_service import save_artifact, list_sessions
+        save_artifact("sess", "cycle_plan", {"which": "older"})
+        save_artifact("sess", "plan", {"which": "newer"})
+        kinds = next(s for s in list_sessions() if s["id"] == "sess")["kinds"]
+        assert kinds == ["cycle_plan"]
+
+    def test_canonical_kind_passes_an_unknown_kind_through(self):
+        from db.db_service import canonical_kind
+        assert canonical_kind("plan") == "cycle_plan"
+        assert canonical_kind("cycle_plan") == "cycle_plan"
+        assert canonical_kind("something_new") == "something_new"
+
+    def test_the_app_writes_only_the_canonical_plan_kind(self):
+        """The defect was on the write side; this is what keeps it fixed.
+
+        Two call sites saved the same plan under two names, so whichever ran
+        decided whether the work could be found again under the name the
+        resume list and the portfolio read.
+        """
+        import pathlib
+        import re
+        src = pathlib.Path(__file__).resolve().parents[1] / "ui" / "main_ui.py"
+        written = set(re.findall(r'save_artifact\(\s*[^,]+,\s*"([a-z_]+)"',
+                                src.read_text()))
+        assert "plan" not in written
+        assert "cycle_plan" in written
