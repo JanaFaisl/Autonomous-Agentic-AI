@@ -44,7 +44,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core.constants import (DEFAULT_MODEL, DEFAULT_TEMPERATURE,  # noqa: E402
-                            BASELINE_TIMEOUT_S)
+                            BASELINE_TIMEOUT_S, direct_call_kwargs)
 
 RUNS_DIR = Path(__file__).resolve().parent / "runs"
 #: Fresh sweeps go here by default so they can never overwrite the saved
@@ -604,8 +604,16 @@ def run_baseline(
             },
             json={
                 "model": DEFAULT_MODEL,
+                # Temperature through the shared rule, not hardcoded. The
+                # Claude 5 models reject the field with a 400, which is why
+                # `direct_call_kwargs()` and `get_llm()` both omit it for
+                # them -- this call predated that rule and kept sending it,
+                # so the baseline arm would have failed on every request with
+                # today's DEFAULT_MODEL. Its own max_tokens still wins, since
+                # the baseline writes all six artifacts in one reply.
+                **{k: v for k, v in direct_call_kwargs().items()
+                   if k != "max_tokens"},
                 "max_tokens": max_tokens,
-                "temperature": DEFAULT_TEMPERATURE,
                 "messages": [{"role": "user", "content": _BASELINE_PROMPT.format(idea=project["input"])}],
             },
             timeout=timeout,

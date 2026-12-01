@@ -112,3 +112,58 @@ class TestMessageText:
         assert message_text({"content": [{"type": "thinking", "thinking": "x"}]}) == ""
         assert message_text({}) == ""
         assert message_text({"content": "not a list"}) == ""
+
+
+# ---------------------------------------------------------------------------
+# No arm may send a field the current models reject
+#
+# Two were found by hand: NOCREW's forced `tool_choice`, and a hardcoded
+# `temperature` in the baseline that bypassed the rule the rest of the code
+# already followed. Both had survived only because the arm had never run on a
+# current model. This reads the source so a third cannot be added quietly.
+# ---------------------------------------------------------------------------
+
+class TestNoRejectedFieldsInAnyRequest:
+
+    def _sources(self):
+        import pathlib
+        root = pathlib.Path(__file__).resolve().parents[1]
+        for folder in ("agents", "core", "utils", "evaluation"):
+            for path in sorted((root / folder).rglob("*.py")):
+                if "_parked" in path.parts or "__pycache__" in path.parts:
+                    continue
+                yield path, path.read_text()
+
+    def _payload_keys(self, src):
+        """Keys written as request-body literals, ignoring comments."""
+        import re
+        code = "\n".join(line for line in src.splitlines()
+                         if not line.strip().startswith("#"))
+        return set(re.findall(r'"([a-z_]+)"\s*:', code))
+
+    def test_forced_tool_choice_is_sent_nowhere(self):
+        """Removed on Opus 5.5, Sonnet 5.5 and the Fable line: a 400."""
+        offenders = [str(p) for p, src in self._sources()
+                     if "tool_choice" in self._payload_keys(src)]
+        assert offenders == []
+
+    def test_temperature_is_never_hardcoded_into_a_request(self):
+        """The 5-series rejects it, so it may only come from the shared rule.
+
+        `direct_call_kwargs()` and `get_llm()` both omit it for a model whose
+        id contains "-5-"; a literal in a request body skips that check.
+        """
+        offenders = []
+        for path, src in self._sources():
+            if "temperature" not in self._payload_keys(src):
+                continue
+            if path.name == "constants.py":
+                continue          # the rule itself lives here
+            offenders.append(str(path))
+        assert offenders == []
+
+    def test_assistant_prefill_is_sent_nowhere(self):
+        """A trailing assistant turn is a 400 on every model in use."""
+        offenders = [str(p) for p, src in self._sources()
+                     if '"role": "assistant"' in src and "crewai_prefill" not in p.name]
+        assert offenders == []
