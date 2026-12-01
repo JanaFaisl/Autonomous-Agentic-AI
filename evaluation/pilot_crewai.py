@@ -40,8 +40,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import sys
 from pathlib import Path
+from typing import Optional, Set
 
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
@@ -73,8 +75,22 @@ def _read(out: Path) -> tuple[dict, dict]:
     return metrics, usage
 
 
-def report(out: Path) -> int:
-    """Print the readout. Returns a shell exit code."""
+def report(out: Path, produced: Optional[Set[str]] = None) -> int:
+    """Print the readout. Returns a shell exit code.
+
+    `produced` is the set of artifact keys THIS run returned. Pass it; the
+    disk is not a substitute. `save()` writes only non-error artifacts, so a
+    run that failed partway leaves the previous run's files sitting in the
+    directory, and counting files then reports them as this run's. That is
+    not hypothetical: a run whose credit ran out after two artifacts printed
+    "artifacts 6/6" directly above "completed False", because four of the six
+    files were a day old.
+
+    Counting the popped `artifacts` key instead was the earlier bug in the
+    other direction -- `save()` removes it from metrics.json, so reading it
+    there reported 0/6 for a run that had produced all six. The run's own
+    result object is the only honest source, hence this parameter.
+    """
     try:
         metrics, usage = _read(out)
     except (OSError, ValueError) as exc:
@@ -82,14 +98,17 @@ def report(out: Path) -> int:
         return 1
 
     seconds = float(metrics.get("total_latency_s") or 0)
-    # Counted from the files on disk, NOT from metrics.json: `save()` pops
-    # `artifacts` out of the metadata because each one is written as its own
-    # file beside it. Reading the popped key reported 0/6 for a run that had
-    # produced all six, and the readout then told the reader to go and change
-    # a ceiling that nothing had hit.
     from evaluation.pipeline_runner import ARTIFACT_FILES
-    artifacts = {key: filename for key, filename in ARTIFACT_FILES.items()
-                 if (out / filename).is_file()}
+    if produced is None:
+        # --report-only: there is no run to ask, so fall back to the disk and
+        # say so, rather than printing a count that looks authoritative.
+        artifacts = {key: filename for key, filename in ARTIFACT_FILES.items()
+                     if (out / filename).is_file()}
+        from_disk = True
+    else:
+        artifacts = {key: filename for key, filename in ARTIFACT_FILES.items()
+                     if key in produced}
+        from_disk = False
     crews = metrics.get("crews") or {}
     errors = metrics.get("errors") or {}
     calls = usage.get("calls")
@@ -103,7 +122,9 @@ def report(out: Path) -> int:
 
     print(f"\n  wall clock      {_fmt_time(seconds)}")
     print(f"  artifacts       {len(artifacts)}/6"
-          + ("" if len(artifacts) == 6 else "   <-- INCOMPLETE"))
+          + ("" if len(artifacts) == 6 else "   <-- INCOMPLETE")
+          + ("   (counted from files on disk, which may predate this run)"
+             if from_disk else ""))
     print(f"  completed       {metrics.get('completed')}")
     if calls is not None:
         print(f"  model calls     {calls}        (HTTP probe, not CrewAI's counter)")
@@ -163,26 +184,62 @@ def report(out: Path) -> int:
             print(f"    looping:      {tools['repeated_identical_input']}")
 
     # ----------------------------------------------------------------
+    incomplete = len(artifacts) < 6 or bool(errors)
+
     print(f"\n{line}\nWHAT THE SWEEP WOULD COST\n{line}")
-    if seconds <= 0:
+    if incomplete:
+        # A projection multiplies this run by ten. A run that stopped after
+        # two of six artifacts projects a sweep a third of its real size, and
+        # the figure reads just as confidently as a good one. The failed run
+        # that prompted this printed "39m 47s" and "~1,840,590 tokens" off
+        # two artifacts' worth of work.
+        print("\n  No projection: this run did not finish, so multiplying it")
+        print("  by ten would describe a sweep that nobody is going to buy.")
+        print("  Fix what the VERDICT names, re-run the pilot, then read this.")
+    elif seconds <= 0:
         print("  no timing recorded, so no projection")
         return 0
-    sequential = seconds * SWEEP_RUNS
+    else:
+        sequential = seconds * SWEEP_RUNS
+        parallel = seconds * (SWEEP_RUNS / PARALLEL_WAYS)
+        print(f"\n  {SWEEP_RUNS} runs sequentially      {_fmt_time(sequential)}")
+        print(f"  {PARALLEL_WAYS} parallel processes    {_fmt_time(parallel)}"
+              "   <-- one process per project")
+        if tokens:
+            print(f"  tokens for the sweep    ~{tokens * SWEEP_RUNS:,}")
+        print("\n  Run it five ways with:")
+        print("    for p in 1 2 3 4 5; do venv/bin/python3 -m evaluation.crew_vs_direct \\")
+        print("      --arms CREWAI --repeats 2 --projects $p & done; wait")
     parallel = seconds * (SWEEP_RUNS / PARALLEL_WAYS)
-    print(f"\n  {SWEEP_RUNS} runs sequentially      {_fmt_time(sequential)}")
-    print(f"  {PARALLEL_WAYS} parallel processes    {_fmt_time(parallel)}"
-          "   <-- one process per project")
-    if tokens:
-        print(f"  tokens for the sweep    ~{tokens * SWEEP_RUNS:,}")
-    print("\n  Run it five ways with:")
-    print("    for p in 1 2 3 4 5; do venv/bin/python3 -m evaluation.crew_vs_direct \\")
-    print("      --arms CREWAI --repeats 2 --projects $p & done; wait")
 
     print(f"\n{line}\nVERDICT\n{line}\n")
-    if len(artifacts) < 6 or errors:
-        print("  The pilot did not finish cleanly. Read the HISTORY above: a")
-        print("  kickoff that ran out of time names the ceiling it hit, and")
-        print("  that ceiling is what to raise or lower -- not the budget.")
+    if incomplete:
+        print("  The pilot did not finish cleanly.")
+        blob = json.dumps(errors, ensure_ascii=False).lower()
+        # The first version of this said to go and raise a ceiling whatever
+        # had happened. The run that prompted the rewrite had its API credit
+        # run out: three of its four kickoffs were refused in under four
+        # seconds, which is the opposite of a timeout, and no ceiling would
+        # have changed anything.
+        if "credit balance is too low" in blob or "quota" in blob:
+            print("  The API refused the calls: the account is out of credit.")
+            print("  Nothing here is a code or a ceiling problem. Top it up")
+            print("  and run the pilot again; the sweep needs it too.")
+        elif "rate limit" in blob or "429" in blob:
+            print("  The API rate-limited the run. Re-run it, or run the")
+            print("  sweep with fewer parallel processes than "
+                  f"{PARALLEL_WAYS}.")
+        elif "authentication" in blob or "401" in blob or "api key" in blob:
+            print("  The API rejected the key. Check ANTHROPIC_API_KEY in")
+            print("  .env, then run the pilot again.")
+        elif "timed out" in blob or "timeout" in blob:
+            print("  A kickoff ran out of time. Read the HISTORY above: it")
+            print("  names the ceiling that was hit, and that ceiling is what")
+            print("  to raise or lower -- not the repair budget.")
+        else:
+            print("  Read the HISTORY and the errors above. A kickoff that ran")
+            print("  out of time names the ceiling it hit; one that was")
+            print("  refused names the refusal.")
     elif seconds > 2400:
         print(f"  {_fmt_time(seconds)} per run makes the sweep "
               f"{_fmt_time(parallel)} even five ways parallel.")
@@ -201,8 +258,18 @@ def report(out: Path) -> int:
         print("  measured 1115s -- the Flow's smaller crews cost less than one")
         print(f"  big hierarchical kickoff. The sweep is {_fmt_time(parallel)}")
         print("  five ways parallel. Go ahead.")
-    print("\n  NOCREW needs nothing: its ten observations are already stored")
-    print("  and match the current code. You are buying half the comparison.\n")
+    # This used to say NOCREW needed nothing because its ten observations were
+    # stored and matched the code. They are stored, but the design prompt and
+    # the component catalog are shared by both arms, so a change to either
+    # leaves those observations describing code that no longer exists. The
+    # readout must not tell the reader they are buying half a sweep when the
+    # shared layer has moved under them.
+    print("\n  NOCREW: its ten observations are stored, but they only count if")
+    print("  nothing shared has changed since -- the design prompt, the")
+    print("  component catalog and the design checks are used by BOTH arms.")
+    print("  Check `git log` over agents/design_agent.py and core/design_*.py")
+    print("  against those runs' dates; if anything landed after them, you are")
+    print("  buying twenty runs, not ten.\n")
     return 0
 
 
@@ -271,6 +338,27 @@ def main() -> int:
               "this run will have no trace.")
     run_trace.start(args.out)
 
+    # Nothing from a previous pilot may survive into this one. `save()` writes
+    # only non-error artifacts, so without this a run that fails partway
+    # leaves the last run's files in place, and every reader of the directory
+    # -- this readout, a verification script, a person -- takes them for the
+    # new run's. Guarded to the pilot directory: a caller who redirects --out
+    # somewhere else gets a warning instead of a deletion.
+    try:
+        inside = out.resolve().is_relative_to(OUT_DIR.resolve())
+    except (OSError, ValueError):  # noqa: BLE001 -- unresolvable path
+        inside = False
+    if inside:
+        stale = sorted(f.name for f in out.glob("*.json")) if out.is_dir() else []
+        shutil.rmtree(out, ignore_errors=True)
+        if stale:
+            print(f"Cleared {len(stale)} file(s) from the last pilot: "
+                  f"{', '.join(stale)}")
+    elif out.is_dir() and any(out.glob("*.json")):
+        print(f"warning: {out} is outside {OUT_DIR} so it was NOT cleared. "
+              "Files from an earlier run may still be there, and anything "
+              "this run fails to produce will keep the old version.")
+
     print(f"Running ONE CREWAI run on project {project['id']} "
           f"({project['domain']}, {project['complexity']}).")
     print(f"Ceilings: 240s per call, 600s per agent (1400s for design), "
@@ -288,7 +376,8 @@ def main() -> int:
             json.dumps(run_trace.counts(written / "trace.jsonl"), indent=2),
             encoding="utf-8")
 
-    return report(written)
+    # The run's own account of what it produced, not the directory's.
+    return report(written, produced=set(result.artifacts))
 
 
 if __name__ == "__main__":
