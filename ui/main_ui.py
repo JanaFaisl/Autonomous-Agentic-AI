@@ -36,12 +36,13 @@ from ui import i18n
 from utils.schema_labels import arabic_labels, schema_key
 
 try:
+    # The portfolio functions (customers, projects, their sessions) are no
+    # longer imported here: the Clients tab that used them is gone. They stay
+    # in `db.db_service`, where the owner console still reads them to say
+    # which client a session was filed under.
     from db import (
         init_db, save_input, save_click, save_navigation, save_artifact,
         list_sessions, load_session_artifacts,
-        add_customer, list_customers, add_project, list_projects,
-        set_project_status, link_session_to_project, project_sessions,
-        project_latest_artifacts, PROJECT_STATUSES
     )
     # Initialize database on import
     init_db()
@@ -54,15 +55,6 @@ except ImportError:
     def save_artifact(*args, **kwargs): return 0
     def list_sessions(*args, **kwargs): return []
     def load_session_artifacts(*args, **kwargs): return {}
-    def add_customer(*args, **kwargs): return None
-    def list_customers(*args, **kwargs): return []
-    def add_project(*args, **kwargs): return None
-    def list_projects(*args, **kwargs): return []
-    def set_project_status(*args, **kwargs): return False
-    def link_session_to_project(*args, **kwargs): return False
-    def project_sessions(*args, **kwargs): return []
-    def project_latest_artifacts(*args, **kwargs): return {}
-    PROJECT_STATUSES = ("enquiry", "active", "delivered", "on_hold", "cancelled")
 
 
 # The artifact kinds, and the session_state key each one is held under while
@@ -1698,10 +1690,9 @@ def main() -> None:
     center = st.columns([1, 20, 1])[1]
     with center:
         (tab_chat, tab_review, tab_design, tab_db, tab_planning,
-         tab_quality, tab_impl, tab_support, tab_clients) = st.tabs([
+         tab_quality, tab_support) = st.tabs([
             "💬 Chat", "📋 Review", "🎨 Design", "🗄️ Database",
-            "📅 Planning", "✅ Quality", "⚙️ Build", "🎧 Support",
-            "🏢 Clients"
+            "📅 Planning", "✅ Quality & Build", "🎧 Support"
         ])
 
         # Handle prototype persistence events from JavaScript via query params
@@ -3660,506 +3651,514 @@ def main() -> None:
         # TAB 6: QUALITY
         with tab_quality:
             st.session_state.active_tab = 5
-            st.markdown("## ✅ Quality Manager Agent")
-            st.info(
-                "Traceability & coverage of every requirement, plus an agent review of requirements, design, "
-                "and database schema with a checklist, issues, and required fixes."
-            )
-            req = st.session_state.get("requirements_for_review")
-            design = st.session_state.get("interface_design")
-            db_schema = (req or {}).get("database_schema") if req and isinstance(req, dict) else None
+            # Review and Build in one tab. They are two readings of the
+            # same specification -- one a model's judgement, the other a
+            # parser's verdict -- and splitting them across tabs put the
+            # only measured check in the pipeline where nobody looked.
+            review_tab, build_tab = st.tabs(["✅ Review", "⚙️ Build"])
 
-            if req and isinstance(req, dict) and "error" not in req:
-                st.markdown("### Inputs")
-                st.write(f"Requirements ✅ | Design: {'✅' if design and isinstance(design, dict) else '—'} | DB schema: {'✅' if db_schema else '—'}")
-
-                if st.button("✅ Generate quality report", type="primary", key="gen_quality"):
-                    if analyzer and analyzer.api_key:
-                        quality_agent = QualityManagerAgent(analyzer.api_key)
-                        with st.spinner("Generating quality report…"):
-                            report = quality_agent.generate_quality_report(
-                                req, design, db_schema,
-                                st.session_state.get("cycle_plan"))
-                        if isinstance(report, dict) and "error" not in report:
-                            st.session_state.quality_report = report
-                            try:
-                                save_artifact(st.session_state.session_id, "quality_report", report)
-                            except Exception:
-                                pass
-                            st.rerun()
-                        else:
-                            st.error(report.get("error", "Failed to generate report."))
-                            if report.get("solution"):
-                                st.info(report["solution"])
-                    else:
-                        st.error("Anthropic API key not found.")
-
-                st.divider()
-                st.markdown("## 🔗 Traceability & Coverage")
+            with review_tab:
+                st.markdown("## ✅ Quality Manager Agent")
                 st.info(
-                    "Links every requirement to the screens, tables, tasks and acceptance criteria that cover it, "
-                    "shows what a change would affect, and validates the generated code. No API calls needed."
+                    "Traceability & coverage of every requirement, plus an agent review of requirements, design, "
+                    "and database schema with a checklist, issues, and required fixes."
                 )
-                plan = st.session_state.get("cycle_plan")
-                matrix = build_trace_matrix(req, design, plan)
-                st.markdown("### Requirements coverage")
-                c1, c2, c3 = st.columns(3)
-                c1.metric("Coverage score", f"{int(matrix['coverage'] * 100)}%")
-                c2.metric("Features", len(matrix["features"]))
-                c3.metric("Features with gaps", sum(1 for r in matrix["features"] if r["gaps"]))
-                st.caption("Checked against: " + ", ".join(matrix["available"]) + ". Generate more artifacts to widen the check.")
+                req = st.session_state.get("requirements_for_review")
+                design = st.session_state.get("interface_design")
+                db_schema = (req or {}).get("database_schema") if req and isinstance(req, dict) else None
 
-                if matrix["features"] and PANDAS_AVAILABLE:
-                    st.dataframe(pd.DataFrame([{
-                        "Feature": f"{r['id']} {r['name']}",
-                        "Screens": ", ".join(r["screens"]) or "—",
-                        "Tables": ", ".join(r["tables"]) or "—",
-                        "Tasks": ", ".join(r["tasks"]) or "—",
-                        "Criteria": r["acceptance_criteria"],
-                        "Coverage": f"{int(r['coverage'] * 100)}%",
-                        "Gaps": ", ".join(r["gaps"]) or "—",
-                    } for r in matrix["features"]]), width="stretch", hide_index=True)
-                else:
-                    for r in matrix["features"]:
-                        st.write(f"• **{r['id']} {r['name']}** — {int(r['coverage'] * 100)}%, gaps: {', '.join(r['gaps']) or 'none'}")
+                if req and isinstance(req, dict) and "error" not in req:
+                    st.markdown("### Inputs")
+                    st.write(f"Requirements ✅ | Design: {'✅' if design and isinstance(design, dict) else '—'} | DB schema: {'✅' if db_schema else '—'}")
 
-                orphans = {k: v for k, v in matrix["orphans"].items() if v}
-                if orphans:
-                    st.markdown("**Not linked to any requirement**")
-                    for kind, items in orphans.items():
-                        st.write(f"• {kind}: {', '.join(items)}")
-
-                st.divider()
-                st.markdown("### Change impact")
-                baseline = st.session_state.get("trace_baseline")
-                if baseline:
-                    diff = diff_requirements(baseline, req)
-                    changed = diff["added"] + diff["modified"] + diff["removed"]
-                    if changed:
-                        base_matrix = build_trace_matrix(baseline, design, plan)
-                        st.warning(f"Since the last pipeline run — added: {diff['added'] or '—'}, "
-                                   f"modified: {diff['modified'] or '—'}, removed: {diff['removed'] or '—'}")
-                        impact = change_impact(base_matrix, changed)
-                        st.write(f"Affected screens: {', '.join(impact['screens']) or '—'}")
-                        st.write(f"Affected tables: {', '.join(impact['tables']) or '—'}")
-                        st.write(f"Affected tasks: {', '.join(impact['tasks']) or '—'}")
-                        st.write(f"Re-run: **{' → '.join(impact['steps_to_rerun'])}**")
-                    else:
-                        st.success("Requirements match the last pipeline run — nothing to re-run.")
-                    if st.button("Mark current requirements as baseline", key="trace_set_baseline"):
-                        st.session_state.trace_baseline = copy.deepcopy(req)
-                        st.rerun()
-                else:
-                    st.caption("Run the pipeline (or set a baseline) to track edits.")
-                    if st.button("Set baseline now", key="trace_set_baseline0"):
-                        st.session_state.trace_baseline = copy.deepcopy(req)
-                        st.rerun()
-
-                picked = st.multiselect(
-                    "What if I change…",
-                    [str(r["id"]) for r in matrix["features"]],
-                    format_func=lambda i: next((f"{r['id']} {r['name']}" for r in matrix["features"] if str(r["id"]) == i), i),
-                    key="trace_whatif",
-                )
-                if picked:
-                    impact = change_impact(matrix, picked)
-                    st.write(f"Screens: {', '.join(impact['screens']) or '—'} | Tables: {', '.join(impact['tables']) or '—'} | "
-                             f"Tasks: {', '.join(impact['tasks']) or '—'}")
-                    st.write(f"Re-run: **{' → '.join(impact['steps_to_rerun'])}**")
-
-                st.divider()
-                st.markdown("### Test cases")
-                _cases = generate_test_cases(req)
-                if _cases:
-                    st.caption(f"{len(_cases)} case(s) generated from acceptance criteria; the export includes runnable stubs.")
-                    if PANDAS_AVAILABLE:
-                        st.dataframe(pd.DataFrame([{
-                            "ID": c["id"], "Feature": c["feature"], "Given": c["given"] or "—",
-                            "When": c["when"] or "—", "Then": c["then"],
-                        } for c in _cases]), width="stretch", hide_index=True)
-                    st.download_button("📥 Download test cases JSON", data=json.dumps(_cases, indent=2),
-                                       file_name="test_cases.json", mime="application/json",
-                                       width="stretch", key="dl_test_cases")
-                else:
-                    st.info("No acceptance criteria in the requirements yet.")
-
-                st.divider()
-                st.markdown("### Validate generated code")
-                st.caption("Runs the schema checks, executes the SQLite DDL, and syntax-checks the backend (needs Node). "
-                           "On failure, the owning agent is asked to fix it using the error messages.")
-                db_schema = req.get("database_schema")
-                has_db = isinstance(db_schema, dict) and bool(db_schema.get("tables"))
-                design_ok = isinstance(design, dict) and "error" not in design
-                if not (has_db or design_ok):
-                    st.info("Generate a database schema or design first.")
-                elif st.button("🔧 Validate & self-heal", type="primary", key="trace_heal"):
-                    api_key = analyzer.api_key if analyzer and analyzer.api_key else None
-
-                    def _scaffold(r, d):
-                        sch = r.get("database_schema")
-                        return build_scaffold_files(r, d if design_ok else None, sch if isinstance(sch, dict) and sch.get("tables") else None)
-
-                    def _fix_db(r, messages):
-                        if not api_key:
-                            return {"error": "No API key"}
-                        return DatabaseAgent(api_key)._fix_schema(r["database_schema"], messages, r)
-
-                    with st.spinner("Validating…"):
-                        result = self_heal(req, design, _scaffold, {"database": _fix_db})
-                    if result["rounds"]:
-                        st.session_state.requirements_for_review = result["requirements"]
-                    st.session_state.trace_heal_result = result
-
-                result = st.session_state.get("trace_heal_result")
-                if result:
-                    if not result["problems"]:
-                        st.success("✅ All checks pass." if not result["rounds"] else
-                                   f"✅ Fixed after {len(result['rounds'])} round(s).")
-                    else:
-                        st.error(f"{len(result['problems'])} problem(s) remain")
-                        for p in result["problems"]:
-                            st.write(f"• [{p['step']}] {p['check']}: {p['message']}")
-                    for rd in result["rounds"]:
-                        st.caption(f"Round {rd['round']}: {len(rd['problems'])} problem(s), "
-                                   f"asked: {', '.join(rd['healed_steps']) or 'nobody (no fixer available)'}")
-
-                st.download_button(
-                    "📥 Download Traceability JSON",
-                    data=json.dumps(matrix, indent=2),
-                    file_name="traceability.json",
-                    mime="application/json",
-                    width="stretch",
-                )
-
-                report = st.session_state.get("quality_report")
-                if report and isinstance(report, dict) and "error" not in report:
-                    st.divider()
-                    st.markdown("### Quality assessment report")
-                    if not report.get("checklist") and not report.get("issues") and not report.get("recommendations"):
-                        st.warning("Agent returned minimal content. Try generating again.")
-                    _last_fix = st.session_state.get("fix_gaps_summary")
-                    if _last_fix:
-                        st.caption(f"Last fix run: {_last_fix['checks_before']} → {_last_fix['checks_after']} failing checks "
-                                   f"({', '.join(('✓ ' if x['ok'] else '✗ ') + x['step'] for x in _last_fix['steps']) or 'nothing to fix'})")
-
-                    def _short(text: Any, limit: int = 150) -> str:
-                        first = str(text or "").strip().split(". ")[0].rstrip(".")
-                        return first if len(first) <= limit else first[: limit - 1].rstrip() + "…"
-
-                    _issues = [i for i in (report.get("issues") or []) if isinstance(i, dict)]
-                    _sev = {k: sum(1 for i in _issues if i.get("severity") == k) for k in ("High", "Medium", "Low")}
-                    _checks = report.get("checklist") or {}
-                    st.write(f"**{sum(1 for v in _checks.values() if v)}/{len(_checks)} checks passed** · "
-                             f"{len(_issues)} issues ({_sev['High']} high, {_sev['Medium']} medium, {_sev['Low']} low)")
-                    if _checks:
-                        _labels = {
-                            "requirements_complete": "Requirements complete",
-                            "design_consistent": "Design consistent with requirements",
-                            "db_matches_requirements": "Database matches requirements",
-                            "nfr_defined": "Non-functional requirements defined",
-                        }
-                        _by_check = issues_by_check(report)
-                        for k, v in _checks.items():
-                            _name = _labels.get(k, k)
-                            _why = _by_check.get(k, [])
-                            if v or not _why:
-                                st.write(f"{'✅' if v else '❌'} {_name}")
-                                continue
-                            with st.expander(f"❌ {_name} — {len(_why)} issue(s)"):
-                                for iss in _why:
-                                    st.write(f"**{str(iss.get('severity', '')).upper()}** · {_short(iss.get('message') or iss.get('item'))}")
-
-                    _fixable = group_fixable(report)
-                    if failing_checks(report) and _fixable:
-                        st.caption("Sends High/Medium issues to the owning agent (requirements → database → design), then re-reviews. ~1–3 min.")
-                        if st.button("🛠️ Fix these issues", type="primary", key="fix_gaps_btn"):
-                            if not (analyzer and analyzer.api_key):
-                                st.error("Anthropic API key not found.")
-                            else:
-                                _key = analyzer.api_key
-
-                                def _fix_req(r, msgs):
-                                    agent = RequirementsAnalystAgent()
-                                    agent.api_key = _key
-                                    agent.headers = {"x-api-key": _key, "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
-                                    return agent.revise_requirements(r, msgs)
-
-                                def _fix_db(r, msgs):
-                                    sch = r.get("database_schema")
-                                    if not isinstance(sch, dict):
-                                        return {"error": "No schema to fix"}
-                                    return DatabaseAgent(_key)._fix_schema(sch, msgs, r)
-
-                                def _fix_design(r, d, msgs):
-                                    return DesignGenerationAgent(_key).generate_design(r, feedback=msgs)
-
-                                def _recheck(r, d):
-                                    return QualityManagerAgent(_key).generate_quality_report(
-                                        r, d, r.get("database_schema"),
-                                        st.session_state.get("cycle_plan"))
-
-                                _before = len(failing_checks(report))
-                                with st.status("Fixing issues…", expanded=True) as _status:
-                                    _out = fix_gaps(
-                                        req, design, report,
-                                        {"requirements": _fix_req, "database": _fix_db, "design": _fix_design},
-                                        _recheck,
-                                        progress=lambda step: st.write(f"Running {step}…" if step != "quality" else "Re-running quality review…"),
-                                    )
-                                    _status.update(label="Done", state="complete")
-                                st.session_state.requirements_for_review = _out["requirements"]
-                                if _out["design"] is not None:
-                                    st.session_state.interface_design = _out["design"]
-                                _new = _out["report"]
-                                if isinstance(_new, dict) and "error" not in _new:
-                                    st.session_state.quality_report = _new
-                                for _kind, _val in (("requirements", _out["requirements"]), ("design", _out["design"]), ("quality_report", _new)):
-                                    try:
-                                        if isinstance(_val, dict) and "error" not in _val:
-                                            save_artifact(st.session_state.session_id, _kind, _val)
-                                    except Exception:
-                                        pass
-                                st.session_state["fix_gaps_summary"] = {
-                                    "steps": _out["steps"], "checks_before": _before,
-                                    "checks_after": len(failing_checks(_new)) if isinstance(_new, dict) else _before,
-                                }
+                    if st.button("✅ Generate quality report", type="primary", key="gen_quality"):
+                        if analyzer and analyzer.api_key:
+                            quality_agent = QualityManagerAgent(analyzer.api_key)
+                            with st.spinner("Generating quality report…"):
+                                report = quality_agent.generate_quality_report(
+                                    req, design, db_schema,
+                                    st.session_state.get("cycle_plan"))
+                            if isinstance(report, dict) and "error" not in report:
+                                st.session_state.quality_report = report
+                                try:
+                                    save_artifact(st.session_state.session_id, "quality_report", report)
+                                except Exception:
+                                    pass
                                 st.rerun()
+                            else:
+                                st.error(report.get("error", "Failed to generate report."))
+                                if report.get("solution"):
+                                    st.info(report["solution"])
+                        else:
+                            st.error("Anthropic API key not found.")
 
-                    if report.get("required_fixes"):
-                        with st.expander(f"Required fixes ({len(report['required_fixes'])})"):
-                            for f in report["required_fixes"]:
-                                st.write(f"• {_short(f, 220)}")
+                    st.divider()
+                    st.markdown("## 🔗 Traceability & Coverage")
+                    st.info(
+                        "Links every requirement to the screens, tables, tasks and acceptance criteria that cover it, "
+                        "shows what a change would affect, and validates the generated code. No API calls needed."
+                    )
+                    plan = st.session_state.get("cycle_plan")
+                    matrix = build_trace_matrix(req, design, plan)
+                    st.markdown("### Requirements coverage")
+                    c1, c2, c3 = st.columns(3)
+                    c1.metric("Coverage score", f"{int(matrix['coverage'] * 100)}%")
+                    c2.metric("Features", len(matrix["features"]))
+                    c3.metric("Features with gaps", sum(1 for r in matrix["features"] if r["gaps"]))
+                    st.caption("Checked against: " + ", ".join(matrix["available"]) + ". Generate more artifacts to widen the check.")
 
-                    if report.get("recommendations"):
-                        with st.expander(f"Recommendations ({len(report['recommendations'])})"):
-                            for r in report["recommendations"]:
-                                st.write(f"• {_short(r, 220)}")
+                    if matrix["features"] and PANDAS_AVAILABLE:
+                        st.dataframe(pd.DataFrame([{
+                            "Feature": f"{r['id']} {r['name']}",
+                            "Screens": ", ".join(r["screens"]) or "—",
+                            "Tables": ", ".join(r["tables"]) or "—",
+                            "Tasks": ", ".join(r["tasks"]) or "—",
+                            "Criteria": r["acceptance_criteria"],
+                            "Coverage": f"{int(r['coverage'] * 100)}%",
+                            "Gaps": ", ".join(r["gaps"]) or "—",
+                        } for r in matrix["features"]]), width="stretch", hide_index=True)
+                    else:
+                        for r in matrix["features"]:
+                            st.write(f"• **{r['id']} {r['name']}** — {int(r['coverage'] * 100)}%, gaps: {', '.join(r['gaps']) or 'none'}")
 
-                    with st.expander("View full JSON"):
-                        st.json(report)
+                    orphans = {k: v for k, v in matrix["orphans"].items() if v}
+                    if orphans:
+                        st.markdown("**Not linked to any requirement**")
+                        for kind, items in orphans.items():
+                            st.write(f"• {kind}: {', '.join(items)}")
+
+                    st.divider()
+                    st.markdown("### Change impact")
+                    baseline = st.session_state.get("trace_baseline")
+                    if baseline:
+                        diff = diff_requirements(baseline, req)
+                        changed = diff["added"] + diff["modified"] + diff["removed"]
+                        if changed:
+                            base_matrix = build_trace_matrix(baseline, design, plan)
+                            st.warning(f"Since the last pipeline run — added: {diff['added'] or '—'}, "
+                                       f"modified: {diff['modified'] or '—'}, removed: {diff['removed'] or '—'}")
+                            impact = change_impact(base_matrix, changed)
+                            st.write(f"Affected screens: {', '.join(impact['screens']) or '—'}")
+                            st.write(f"Affected tables: {', '.join(impact['tables']) or '—'}")
+                            st.write(f"Affected tasks: {', '.join(impact['tasks']) or '—'}")
+                            st.write(f"Re-run: **{' → '.join(impact['steps_to_rerun'])}**")
+                        else:
+                            st.success("Requirements match the last pipeline run — nothing to re-run.")
+                        if st.button("Mark current requirements as baseline", key="trace_set_baseline"):
+                            st.session_state.trace_baseline = copy.deepcopy(req)
+                            st.rerun()
+                    else:
+                        st.caption("Run the pipeline (or set a baseline) to track edits.")
+                        if st.button("Set baseline now", key="trace_set_baseline0"):
+                            st.session_state.trace_baseline = copy.deepcopy(req)
+                            st.rerun()
+
+                    picked = st.multiselect(
+                        "What if I change…",
+                        [str(r["id"]) for r in matrix["features"]],
+                        format_func=lambda i: next((f"{r['id']} {r['name']}" for r in matrix["features"] if str(r["id"]) == i), i),
+                        key="trace_whatif",
+                    )
+                    if picked:
+                        impact = change_impact(matrix, picked)
+                        st.write(f"Screens: {', '.join(impact['screens']) or '—'} | Tables: {', '.join(impact['tables']) or '—'} | "
+                                 f"Tasks: {', '.join(impact['tasks']) or '—'}")
+                        st.write(f"Re-run: **{' → '.join(impact['steps_to_rerun'])}**")
+
+                    st.divider()
+                    st.markdown("### Test cases")
+                    _cases = generate_test_cases(req)
+                    if _cases:
+                        st.caption(f"{len(_cases)} case(s) generated from acceptance criteria; the export includes runnable stubs.")
+                        if PANDAS_AVAILABLE:
+                            st.dataframe(pd.DataFrame([{
+                                "ID": c["id"], "Feature": c["feature"], "Given": c["given"] or "—",
+                                "When": c["when"] or "—", "Then": c["then"],
+                            } for c in _cases]), width="stretch", hide_index=True)
+                        st.download_button("📥 Download test cases JSON", data=json.dumps(_cases, indent=2),
+                                           file_name="test_cases.json", mime="application/json",
+                                           width="stretch", key="dl_test_cases")
+                    else:
+                        st.info("No acceptance criteria in the requirements yet.")
+
+                    st.divider()
+                    st.markdown("### Validate generated code")
+                    st.caption("Runs the schema checks, executes the SQLite DDL, and syntax-checks the backend (needs Node). "
+                               "On failure, the owning agent is asked to fix it using the error messages.")
+                    db_schema = req.get("database_schema")
+                    has_db = isinstance(db_schema, dict) and bool(db_schema.get("tables"))
+                    design_ok = isinstance(design, dict) and "error" not in design
+                    if not (has_db or design_ok):
+                        st.info("Generate a database schema or design first.")
+                    elif st.button("🔧 Validate & self-heal", type="primary", key="trace_heal"):
+                        api_key = analyzer.api_key if analyzer and analyzer.api_key else None
+
+                        def _scaffold(r, d):
+                            sch = r.get("database_schema")
+                            return build_scaffold_files(r, d if design_ok else None, sch if isinstance(sch, dict) and sch.get("tables") else None)
+
+                        def _fix_db(r, messages):
+                            if not api_key:
+                                return {"error": "No API key"}
+                            return DatabaseAgent(api_key)._fix_schema(r["database_schema"], messages, r)
+
+                        with st.spinner("Validating…"):
+                            result = self_heal(req, design, _scaffold, {"database": _fix_db})
+                        if result["rounds"]:
+                            st.session_state.requirements_for_review = result["requirements"]
+                        st.session_state.trace_heal_result = result
+
+                    result = st.session_state.get("trace_heal_result")
+                    if result:
+                        if not result["problems"]:
+                            st.success("✅ All checks pass." if not result["rounds"] else
+                                       f"✅ Fixed after {len(result['rounds'])} round(s).")
+                        else:
+                            st.error(f"{len(result['problems'])} problem(s) remain")
+                            for p in result["problems"]:
+                                st.write(f"• [{p['step']}] {p['check']}: {p['message']}")
+                        for rd in result["rounds"]:
+                            st.caption(f"Round {rd['round']}: {len(rd['problems'])} problem(s), "
+                                       f"asked: {', '.join(rd['healed_steps']) or 'nobody (no fixer available)'}")
 
                     st.download_button(
-                        "📥 Download Quality Report JSON",
-                        data=json.dumps(report, indent=2),
-                        file_name="quality_report.json",
+                        "📥 Download Traceability JSON",
+                        data=json.dumps(matrix, indent=2),
+                        file_name="traceability.json",
                         mime="application/json",
                         width="stretch",
                     )
-            else:
-                st.info("Generate requirements first (Chat → Review) to enable quality checks.")
 
-        # TAB 7: BUILD -- turn the specifications into code, two ways
-        with tab_impl:
-            st.markdown("## ⚙️ Build")
-            st.caption(
-                "Turn the approved specification into a runnable application. "
-                "Two generators, the same inputs: the template derives code "
-                "deterministically from the tables, screens and colours; the "
-                "model writes it. Both are parsed afterwards, so this is the "
-                "one place in the pipeline where quality is measured rather "
-                "than judged."
-            )
+                    report = st.session_state.get("quality_report")
+                    if report and isinstance(report, dict) and "error" not in report:
+                        st.divider()
+                        st.markdown("### Quality assessment report")
+                        if not report.get("checklist") and not report.get("issues") and not report.get("recommendations"):
+                            st.warning("Agent returned minimal content. Try generating again.")
+                        _last_fix = st.session_state.get("fix_gaps_summary")
+                        if _last_fix:
+                            st.caption(f"Last fix run: {_last_fix['checks_before']} → {_last_fix['checks_after']} failing checks "
+                                       f"({', '.join(('✓ ' if x['ok'] else '✗ ') + x['step'] for x in _last_fix['steps']) or 'nothing to fix'})")
 
-            _req = st.session_state.get("requirements_for_review")
-            _des = st.session_state.get("interface_design")
-            _sch = (_req or {}).get("database_schema") if isinstance(_req, dict) else None
-            _req_ok = isinstance(_req, dict) and "error" not in _req
-            _sch_ok = isinstance(_sch, dict) and bool(_sch.get("tables"))
-            _des_ok = isinstance(_des, dict) and "error" not in _des
+                        def _short(text: Any, limit: int = 150) -> str:
+                            first = str(text or "").strip().split(". ")[0].rstrip(".")
+                            return first if len(first) <= limit else first[: limit - 1].rstrip() + "…"
 
-            if not _req_ok:
-                st.info("Generate requirements first (Chat → Review) to enable the build.")
-            else:
-                cols = st.columns(3)
-                cols[0].metric("Requirements", "ready")
-                cols[1].metric("Schema", "ready" if _sch_ok else "missing")
-                cols[2].metric("Design", "ready" if _des_ok else "missing")
-                if not (_sch_ok or _des_ok):
-                    st.warning(
-                        "Add a database schema or a design first — the generators "
-                        "derive the tables and screens from them."
-                    )
+                        _issues = [i for i in (report.get("issues") or []) if isinstance(i, dict)]
+                        _sev = {k: sum(1 for i in _issues if i.get("severity") == k) for k in ("High", "Medium", "Low")}
+                        _checks = report.get("checklist") or {}
+                        st.write(f"**{sum(1 for v in _checks.values() if v)}/{len(_checks)} checks passed** · "
+                                 f"{len(_issues)} issues ({_sev['High']} high, {_sev['Medium']} medium, {_sev['Low']} low)")
+                        if _checks:
+                            _labels = {
+                                "requirements_complete": "Requirements complete",
+                                "design_consistent": "Design consistent with requirements",
+                                "db_matches_requirements": "Database matches requirements",
+                                "nfr_defined": "Non-functional requirements defined",
+                            }
+                            _by_check = issues_by_check(report)
+                            for k, v in _checks.items():
+                                _name = _labels.get(k, k)
+                                _why = _by_check.get(k, [])
+                                if v or not _why:
+                                    st.write(f"{'✅' if v else '❌'} {_name}")
+                                    continue
+                                with st.expander(f"❌ {_name} — {len(_why)} issue(s)"):
+                                    for iss in _why:
+                                        st.write(f"**{str(iss.get('severity', '')).upper()}** · {_short(iss.get('message') or iss.get('item'))}")
 
-                def _render_build(result, label):
-                    """Show what was written, what was refused, what parsed."""
-                    write, syntax = result.get("write"), result.get("syntax")
-                    if not write:
-                        st.error(
-                            f"{label} produced nothing: "
-                            f"{(result.get('artifact') or {}).get('error', 'unknown')}"
+                        _fixable = group_fixable(report)
+                        if failing_checks(report) and _fixable:
+                            st.caption("Sends High/Medium issues to the owning agent (requirements → database → design), then re-reviews. ~1–3 min.")
+                            if st.button("🛠️ Fix these issues", type="primary", key="fix_gaps_btn"):
+                                if not (analyzer and analyzer.api_key):
+                                    st.error("Anthropic API key not found.")
+                                else:
+                                    _key = analyzer.api_key
+
+                                    def _fix_req(r, msgs):
+                                        agent = RequirementsAnalystAgent()
+                                        agent.api_key = _key
+                                        agent.headers = {"x-api-key": _key, "anthropic-version": "2023-06-01", "Content-Type": "application/json"}
+                                        return agent.revise_requirements(r, msgs)
+
+                                    def _fix_db(r, msgs):
+                                        sch = r.get("database_schema")
+                                        if not isinstance(sch, dict):
+                                            return {"error": "No schema to fix"}
+                                        return DatabaseAgent(_key)._fix_schema(sch, msgs, r)
+
+                                    def _fix_design(r, d, msgs):
+                                        return DesignGenerationAgent(_key).generate_design(r, feedback=msgs)
+
+                                    def _recheck(r, d):
+                                        return QualityManagerAgent(_key).generate_quality_report(
+                                            r, d, r.get("database_schema"),
+                                            st.session_state.get("cycle_plan"))
+
+                                    _before = len(failing_checks(report))
+                                    with st.status("Fixing issues…", expanded=True) as _status:
+                                        _out = fix_gaps(
+                                            req, design, report,
+                                            {"requirements": _fix_req, "database": _fix_db, "design": _fix_design},
+                                            _recheck,
+                                            progress=lambda step: st.write(f"Running {step}…" if step != "quality" else "Re-running quality review…"),
+                                        )
+                                        _status.update(label="Done", state="complete")
+                                    st.session_state.requirements_for_review = _out["requirements"]
+                                    if _out["design"] is not None:
+                                        st.session_state.interface_design = _out["design"]
+                                    _new = _out["report"]
+                                    if isinstance(_new, dict) and "error" not in _new:
+                                        st.session_state.quality_report = _new
+                                    for _kind, _val in (("requirements", _out["requirements"]), ("design", _out["design"]), ("quality_report", _new)):
+                                        try:
+                                            if isinstance(_val, dict) and "error" not in _val:
+                                                save_artifact(st.session_state.session_id, _kind, _val)
+                                        except Exception:
+                                            pass
+                                    st.session_state["fix_gaps_summary"] = {
+                                        "steps": _out["steps"], "checks_before": _before,
+                                        "checks_after": len(failing_checks(_new)) if isinstance(_new, dict) else _before,
+                                    }
+                                    st.rerun()
+
+                        if report.get("required_fixes"):
+                            with st.expander(f"Required fixes ({len(report['required_fixes'])})"):
+                                for f in report["required_fixes"]:
+                                    st.write(f"• {_short(f, 220)}")
+
+                        if report.get("recommendations"):
+                            with st.expander(f"Recommendations ({len(report['recommendations'])})"):
+                                for r in report["recommendations"]:
+                                    st.write(f"• {_short(r, 220)}")
+
+                        with st.expander("View full JSON"):
+                            st.json(report)
+
+                        st.download_button(
+                            "📥 Download Quality Report JSON",
+                            data=json.dumps(report, indent=2),
+                            file_name="quality_report.json",
+                            mime="application/json",
+                            width="stretch",
                         )
-                        return
-                    a, b, c = st.columns(3)
-                    a.metric("Files written", len(write["written"]))
-                    b.metric("Parsed clean", len(syntax["ok"]) if syntax else 0)
-                    # A failure is the interesting number, so it gets a delta
-                    # that reads as bad rather than sitting as a bare zero.
-                    failed = len(syntax["failed"]) if syntax else 0
-                    c.metric("Parse failures", failed,
-                             delta=None if not failed else f"-{failed}",
-                             delta_color="inverse")
-                    if write["refused"]:
-                        st.error(
-                            "Refused unsafe paths: "
-                            + ", ".join(f"`{r['path']}` ({r['why']})"
-                                        for r in write["refused"])
-                        )
-                    if syntax and syntax["failed"]:
-                        with st.expander("Parse failures", expanded=True):
-                            for f in syntax["failed"]:
-                                st.markdown(f"**{f['path']}**")
-                                st.code(f["error"], language="text")
-                    if syntax and syntax["skipped"]:
-                        st.caption(
-                            f"{len(syntax['skipped'])} file(s) had no checker "
-                            "for their type — reported as unchecked, not as passing."
-                        )
-                    with st.expander(f"{len(write['written'])} files", expanded=False):
-                        for p in write["written"]:
-                            st.markdown(f"- `{p}`")
+                else:
+                    st.info("Generate requirements first (Chat → Review) to enable quality checks.")
 
-                left, right = st.columns(2)
+            # TAB 7: BUILD -- turn the specifications into code, two ways
 
-                with left:
-                    st.markdown("#### Template")
-                    st.caption("Deterministic, no model call, no cost.")
-                    if st.button("Generate from template", width="stretch",
-                                 disabled=not (_sch_ok or _des_ok)):
-                        import tempfile
-                        from pathlib import Path as _P
-                        from agents.implementation_agent import (
-                            check_syntax as _chk, write_files as _wf)
-                        from utils.code_scaffold import build_scaffold_files as _bsf
-                        with st.spinner("Deriving the application…"):
-                            try:
-                                scaffold = _bsf(_req, _des if _des_ok else None,
-                                                _sch if _sch_ok else None)
-                                art = {"stack": "template-express-sqlite-vite",
-                                       "files": [{"path": p, "content": c}
-                                                 for p, c in scaffold.items()]}
+            with build_tab:
+                st.markdown("## ⚙️ Build")
+                st.caption(
+                    "Turn the approved specification into a runnable application. "
+                    "Two generators, the same inputs: the template derives code "
+                    "deterministically from the tables, screens and colours; the "
+                    "model writes it. Both are parsed afterwards, so this is the "
+                    "one place in the pipeline where quality is measured rather "
+                    "than judged."
+                )
+
+                _req = st.session_state.get("requirements_for_review")
+                _des = st.session_state.get("interface_design")
+                _sch = (_req or {}).get("database_schema") if isinstance(_req, dict) else None
+                _req_ok = isinstance(_req, dict) and "error" not in _req
+                _sch_ok = isinstance(_sch, dict) and bool(_sch.get("tables"))
+                _des_ok = isinstance(_des, dict) and "error" not in _des
+
+                if not _req_ok:
+                    st.info("Generate requirements first (Chat → Review) to enable the build.")
+                else:
+                    cols = st.columns(3)
+                    cols[0].metric("Requirements", "ready")
+                    cols[1].metric("Schema", "ready" if _sch_ok else "missing")
+                    cols[2].metric("Design", "ready" if _des_ok else "missing")
+                    if not (_sch_ok or _des_ok):
+                        st.warning(
+                            "Add a database schema or a design first — the generators "
+                            "derive the tables and screens from them."
+                        )
+
+                    def _render_build(result, label):
+                        """Show what was written, what was refused, what parsed."""
+                        write, syntax = result.get("write"), result.get("syntax")
+                        if not write:
+                            st.error(
+                                f"{label} produced nothing: "
+                                f"{(result.get('artifact') or {}).get('error', 'unknown')}"
+                            )
+                            return
+                        a, b, c = st.columns(3)
+                        a.metric("Files written", len(write["written"]))
+                        b.metric("Parsed clean", len(syntax["ok"]) if syntax else 0)
+                        # A failure is the interesting number, so it gets a delta
+                        # that reads as bad rather than sitting as a bare zero.
+                        failed = len(syntax["failed"]) if syntax else 0
+                        c.metric("Parse failures", failed,
+                                 delta=None if not failed else f"-{failed}",
+                                 delta_color="inverse")
+                        if write["refused"]:
+                            st.error(
+                                "Refused unsafe paths: "
+                                + ", ".join(f"`{r['path']}` ({r['why']})"
+                                            for r in write["refused"])
+                            )
+                        if syntax and syntax["failed"]:
+                            with st.expander("Parse failures", expanded=True):
+                                for f in syntax["failed"]:
+                                    st.markdown(f"**{f['path']}**")
+                                    st.code(f["error"], language="text")
+                        if syntax and syntax["skipped"]:
+                            st.caption(
+                                f"{len(syntax['skipped'])} file(s) had no checker "
+                                "for their type — reported as unchecked, not as passing."
+                            )
+                        with st.expander(f"{len(write['written'])} files", expanded=False):
+                            for p in write["written"]:
+                                st.markdown(f"- `{p}`")
+
+                    left, right = st.columns(2)
+
+                    with left:
+                        st.markdown("#### Template")
+                        st.caption("Deterministic, no model call, no cost.")
+                        if st.button("Generate from template", width="stretch",
+                                     disabled=not (_sch_ok or _des_ok)):
+                            import tempfile
+                            from pathlib import Path as _P
+                            from agents.implementation_agent import (
+                                check_syntax as _chk, write_files as _wf)
+                            from utils.code_scaffold import build_scaffold_files as _bsf
+                            with st.spinner("Deriving the application…"):
+                                try:
+                                    scaffold = _bsf(_req, _des if _des_ok else None,
+                                                    _sch if _sch_ok else None)
+                                    art = {"stack": "template-express-sqlite-vite",
+                                           "files": [{"path": p, "content": c}
+                                                     for p, c in scaffold.items()]}
+                                    target = _P(tempfile.mkdtemp()) / "app"
+                                    w = _wf(art, target)
+                                    st.session_state.build_template = {
+                                        "artifact": art, "write": w,
+                                        "syntax": _chk(_P(w["root"]), w["written"]),
+                                    }
+                                except Exception as exc:  # noqa: BLE001
+                                    st.session_state.build_template = {
+                                        "artifact": {"error": f"{type(exc).__name__}: {exc}"},
+                                        "write": None, "syntax": None}
+                        if st.session_state.get("build_template"):
+                            _render_build(st.session_state.build_template, "Template")
+
+                    with right:
+                        st.markdown("#### Model")
+                        st.caption("One model call. Costs credit.")
+                        # The key comes from the environment, as everywhere else in
+                        # this file; `analyzer.api_key` is the same value and is
+                        # what the pipeline call site uses.
+                        _key = (getattr(st.session_state.get("analyzer"), "api_key", None)
+                                or os.getenv("ANTHROPIC_API_KEY") or "")
+                        if not _key:
+                            st.caption("Set ANTHROPIC_API_KEY in .env to enable this.")
+                        if st.button("Generate with the model", width="stretch",
+                                     disabled=not (_sch_ok or _des_ok) or not _key):
+                            import tempfile
+                            from pathlib import Path as _P
+                            from agents.implementation_agent import generate_and_write
+                            with st.spinner("Writing the application…"):
                                 target = _P(tempfile.mkdtemp()) / "app"
-                                w = _wf(art, target)
-                                st.session_state.build_template = {
-                                    "artifact": art, "write": w,
-                                    "syntax": _chk(_P(w["root"]), w["written"]),
-                                }
-                            except Exception as exc:  # noqa: BLE001
-                                st.session_state.build_template = {
-                                    "artifact": {"error": f"{type(exc).__name__}: {exc}"},
-                                    "write": None, "syntax": None}
-                    if st.session_state.get("build_template"):
-                        _render_build(st.session_state.build_template, "Template")
+                                st.session_state.build_model = generate_and_write(
+                                    _key, _req, _sch or {},
+                                    _des if _des_ok else {}, target)
+                        if st.session_state.get("build_model"):
+                            _render_build(st.session_state.build_model, "Model")
 
-                with right:
-                    st.markdown("#### Model")
-                    st.caption("One model call. Costs credit.")
-                    # The key comes from the environment, as everywhere else in
-                    # this file; `analyzer.api_key` is the same value and is
-                    # what the pipeline call site uses.
-                    _key = (getattr(st.session_state.get("analyzer"), "api_key", None)
-                            or os.getenv("ANTHROPIC_API_KEY") or "")
-                    if not _key:
-                        st.caption("Set ANTHROPIC_API_KEY in .env to enable this.")
-                    if st.button("Generate with the model", width="stretch",
-                                 disabled=not (_sch_ok or _des_ok) or not _key):
-                        import tempfile
-                        from pathlib import Path as _P
-                        from agents.implementation_agent import generate_and_write
-                        with st.spinner("Writing the application…"):
-                            target = _P(tempfile.mkdtemp()) / "app"
-                            st.session_state.build_model = generate_and_write(
-                                _key, _req, _sch or {},
-                                _des if _des_ok else {}, target)
-                    if st.session_state.get("build_model"):
-                        _render_build(st.session_state.build_model, "Model")
+                    if st.session_state.get("build_template") and st.session_state.get("build_model"):
+                        t = st.session_state.build_template.get("syntax") or {}
+                        m = st.session_state.build_model.get("syntax") or {}
+                        st.markdown("#### Side by side")
+                        st.caption(
+                            "Parsing is a floor, not a quality score: it says the code "
+                            "is syntactically valid, not that it implements the "
+                            "requirements. Running it and passing the acceptance tests "
+                            "is the stronger claim, and neither generator is checked "
+                            "that far yet."
+                        )
+                        st.table({
+                            "": ["files", "parsed clean", "parse failures", "unchecked"],
+                            "Template": [len((st.session_state.build_template.get("write") or {}).get("written", [])),
+                                         len(t.get("ok", [])), len(t.get("failed", [])),
+                                         len(t.get("skipped", []))],
+                            "Model": [len((st.session_state.build_model.get("write") or {}).get("written", [])),
+                                      len(m.get("ok", [])), len(m.get("failed", [])),
+                                      len(m.get("skipped", []))],
+                        })
 
-                if st.session_state.get("build_template") and st.session_state.get("build_model"):
-                    t = st.session_state.build_template.get("syntax") or {}
-                    m = st.session_state.build_model.get("syntax") or {}
-                    st.markdown("#### Side by side")
-                    st.caption(
-                        "Parsing is a floor, not a quality score: it says the code "
-                        "is syntactically valid, not that it implements the "
-                        "requirements. Running it and passing the acceptance tests "
-                        "is the stronger claim, and neither generator is checked "
-                        "that far yet."
-                    )
-                    st.table({
-                        "": ["files", "parsed clean", "parse failures", "unchecked"],
-                        "Template": [len((st.session_state.build_template.get("write") or {}).get("written", [])),
-                                     len(t.get("ok", [])), len(t.get("failed", [])),
-                                     len(t.get("skipped", []))],
-                        "Model": [len((st.session_state.build_model.get("write") or {}).get("written", [])),
-                                  len(m.get("ok", [])), len(m.get("failed", [])),
-                                  len(m.get("skipped", []))],
-                    })
+                    # ----------------------------------------------------------
+                    # Deploy
+                    # ----------------------------------------------------------
+                    # The objective names deployment as an organizational
+                    # function, and it was the only named one with nothing behind
+                    # it: the build wrote an application and stopped, so the work
+                    # ended at "here are some files" and never reached "here is
+                    # how this runs on a machine that is not yours".
+                    _built = (st.session_state.get("build_template")
+                              or st.session_state.get("build_model"))
+                    _built_root = ((_built or {}).get("write") or {}).get("root")
+                    if _built_root:
+                        st.markdown("---")
+                        st.markdown("#### Deploy")
+                        st.caption(
+                            "Derived from the application on disk, not from the "
+                            "requirements: what is packaged is what was actually "
+                            "built. Deterministic — no model call, no cost — "
+                            "because deploying a known stack is a template "
+                            "problem, and a model that invents a port or a base "
+                            "image produces something that looks deployable and "
+                            "is not."
+                        )
+                        if st.button("Generate deployment files", width="stretch",
+                                     key="gen_deploy"):
+                            from pathlib import Path as _P
+                            from agents.deployment_agent import generate_and_write as _dep
+                            with st.spinner("Packaging the application…"):
+                                _art, _rep = _dep(_P(_built_root))
+                                st.session_state.deployment = {"artifact": _art,
+                                                               "write": _rep}
+                        _dep_state = st.session_state.get("deployment")
+                        if _dep_state:
+                            _art = _dep_state.get("artifact") or {}
+                            if _art.get("error"):
+                                st.error(_art["error"])
+                            else:
+                                _rep = _dep_state.get("write") or {}
+                                d1, d2, d3 = st.columns(3)
+                                d1.metric("Target", _art.get("target", "—"))
+                                d2.metric("Services", len(_art.get("services", [])))
+                                d3.metric("Files written", len(_rep.get("written", [])))
+                                # A note that begins DATA LOSS is the one thing in
+                                # this panel that must not be left to an expander.
+                                for _n in _art.get("notes", []):
+                                    (st.error if str(_n).startswith("DATA LOSS")
+                                     else st.info)(_n)
+                                if _art.get("urls"):
+                                    st.markdown("**Once it is up**")
+                                    for _label, _url in _art["urls"].items():
+                                        st.markdown(f"- {_label}: `{_url}`")
+                                st.markdown("**Run it**")
+                                st.code("\n".join(_art.get("run_instructions", [])),
+                                        language="bash")
+                                if _rep.get("skipped"):
+                                    st.warning("Refused: "
+                                               + ", ".join(str(x) for x in _rep["skipped"]))
+                                with st.expander(
+                                        f"{len(_rep.get('written', []))} deployment files",
+                                        expanded=False):
+                                    for _f in _art.get("files", []):
+                                        st.markdown(
+                                            f"- `{_f.get('path')}` — "
+                                            f"{_f.get('purpose', '')}")
 
-                # ----------------------------------------------------------
-                # Deploy
-                # ----------------------------------------------------------
-                # The objective names deployment as an organizational
-                # function, and it was the only named one with nothing behind
-                # it: the build wrote an application and stopped, so the work
-                # ended at "here are some files" and never reached "here is
-                # how this runs on a machine that is not yours".
-                _built = (st.session_state.get("build_template")
-                          or st.session_state.get("build_model"))
-                _built_root = ((_built or {}).get("write") or {}).get("root")
-                if _built_root:
-                    st.markdown("---")
-                    st.markdown("#### Deploy")
-                    st.caption(
-                        "Derived from the application on disk, not from the "
-                        "requirements: what is packaged is what was actually "
-                        "built. Deterministic — no model call, no cost — "
-                        "because deploying a known stack is a template "
-                        "problem, and a model that invents a port or a base "
-                        "image produces something that looks deployable and "
-                        "is not."
-                    )
-                    if st.button("Generate deployment files", width="stretch",
-                                 key="gen_deploy"):
-                        from pathlib import Path as _P
-                        from agents.deployment_agent import generate_and_write as _dep
-                        with st.spinner("Packaging the application…"):
-                            _art, _rep = _dep(_P(_built_root))
-                            st.session_state.deployment = {"artifact": _art,
-                                                           "write": _rep}
-                    _dep_state = st.session_state.get("deployment")
-                    if _dep_state:
-                        _art = _dep_state.get("artifact") or {}
-                        if _art.get("error"):
-                            st.error(_art["error"])
-                        else:
-                            _rep = _dep_state.get("write") or {}
-                            d1, d2, d3 = st.columns(3)
-                            d1.metric("Target", _art.get("target", "—"))
-                            d2.metric("Services", len(_art.get("services", [])))
-                            d3.metric("Files written", len(_rep.get("written", [])))
-                            # A note that begins DATA LOSS is the one thing in
-                            # this panel that must not be left to an expander.
-                            for _n in _art.get("notes", []):
-                                (st.error if str(_n).startswith("DATA LOSS")
-                                 else st.info)(_n)
-                            if _art.get("urls"):
-                                st.markdown("**Once it is up**")
-                                for _label, _url in _art["urls"].items():
-                                    st.markdown(f"- {_label}: `{_url}`")
-                            st.markdown("**Run it**")
-                            st.code("\n".join(_art.get("run_instructions", [])),
-                                    language="bash")
-                            if _rep.get("skipped"):
-                                st.warning("Refused: "
-                                           + ", ".join(str(x) for x in _rep["skipped"]))
-                            with st.expander(
-                                    f"{len(_rep.get('written', []))} deployment files",
-                                    expanded=False):
-                                for _f in _art.get("files", []):
-                                    st.markdown(
-                                        f"- `{_f.get('path')}` — "
-                                        f"{_f.get('purpose', '')}")
-
-        # TAB 8: SUPPORT
+            # TAB 8: SUPPORT
         with tab_support:
             st.session_state.active_tab = 6
             st.markdown("## 🎧 Support Manager Agent")
@@ -4258,143 +4257,3 @@ def main() -> None:
         # only a session id, so there was a history with no owner. This tab is
         # that record: customers hold projects, projects hold sessions, and a
         # session already holds artifacts.
-        with tab_clients:
-            st.session_state.active_tab = 8
-            st.markdown("### 🏢 Clients and projects")
-            st.caption(
-                "A project's current state is the newest artifact of each kind "
-                "across every session attached to it -- not one session's "
-                "output, since work usually spans several."
-            )
-
-            _customers = list_customers()
-
-            col_new_c, col_new_p = st.columns(2)
-            with col_new_c:
-                with st.form("new_customer", clear_on_submit=True):
-                    st.markdown("**New customer**")
-                    _cname = st.text_input("Name", key="cust_name")
-                    _ccontact = st.text_input("Contact", key="cust_contact")
-                    if st.form_submit_button("Add customer", width="stretch"):
-                        if add_customer(_cname, _ccontact):
-                            st.success(f"Added {_cname}.")
-                            st.rerun()
-                        else:
-                            st.warning("A customer needs a name.")
-
-            with col_new_p:
-                with st.form("new_project", clear_on_submit=True):
-                    st.markdown("**New project**")
-                    if _customers:
-                        _owner = st.selectbox(
-                            "Customer",
-                            options=[c["id"] for c in _customers],
-                            format_func=lambda cid: next(
-                                c["name"] for c in _customers if c["id"] == cid),
-                            key="proj_owner",
-                        )
-                        _pname = st.text_input("Project name", key="proj_name")
-                        _pstatus = st.selectbox(
-                            "Status", options=list(PROJECT_STATUSES),
-                            key="proj_status")
-                        if st.form_submit_button("Add project", width="stretch"):
-                            if add_project(_owner, _pname, _pstatus):
-                                st.success(f"Added {_pname}.")
-                                st.rerun()
-                            else:
-                                st.warning("A project needs a customer and a name.")
-                    else:
-                        st.caption("Add a customer first.")
-                        st.form_submit_button("Add project", disabled=True)
-
-            _projects = list_projects()
-            if not _projects:
-                st.info(
-                    "No projects yet. Add a customer and a project, then attach "
-                    "this working session to it so the work has an owner."
-                )
-            else:
-                st.markdown("---")
-                st.markdown("#### Portfolio")
-                for _p in _projects:
-                    _head = (f"{_p['customer_name'] or 'unknown customer'} — "
-                             f"{_p['name']}  ·  {_p['status']}  ·  "
-                             f"{_p['session_count']} session"
-                             f"{'s' if _p['session_count'] != 1 else ''}")
-                    with st.expander(_head, expanded=False):
-                        _c1, _c2 = st.columns([2, 3])
-                        with _c1:
-                            _new_status = st.selectbox(
-                                "Status", options=list(PROJECT_STATUSES),
-                                index=list(PROJECT_STATUSES).index(_p["status"])
-                                if _p["status"] in PROJECT_STATUSES else 0,
-                                key=f"status_{_p['id']}",
-                            )
-                            if _new_status != _p["status"]:
-                                if st.button("Save status",
-                                             key=f"savestatus_{_p['id']}"):
-                                    if set_project_status(_p["id"], _new_status):
-                                        st.rerun()
-                        with _c2:
-                            _this = st.session_state.get("session_id", "")
-                            _attached = project_sessions(_p["id"])
-                            if _this and _this in _attached:
-                                st.caption(
-                                    f"This session ({_this}) is attached to "
-                                    f"this project.")
-                            elif _this:
-                                if st.button(
-                                        "Attach this working session",
-                                        key=f"attach_{_p['id']}",
-                                        width="stretch"):
-                                    if link_session_to_project(_p["id"], _this):
-                                        st.success("Attached.")
-                                        st.rerun()
-                                    else:
-                                        st.warning("Could not attach.")
-
-                        if _attached:
-                            st.markdown("**Sessions**")
-                            for _sid in _attached:
-                                st.write(f"• `{_sid}`")
-
-                        _latest = project_latest_artifacts(_p["id"])
-                        if _latest:
-                            st.markdown("**Latest work across the project**")
-                            st.write(", ".join(sorted(_latest)))
-                            # Loading a project loads the newest of each kind,
-                            # which may come from several sessions at once --
-                            # something resuming a single session cannot do.
-                            if st.button("Load this project's work into the app",
-                                         key=f"load_{_p['id']}",
-                                         width="stretch"):
-                                _landed = []
-                                for _kind, _state_key in _RESUMABLE.items():
-                                    _payload = _latest.get(_kind)
-                                    if (isinstance(_payload, dict) and _payload
-                                            and "error" not in _payload):
-                                        st.session_state[_state_key] = _payload
-                                        _landed.append(_kind)
-                                if "requirements" in _landed:
-                                    st.session_state.requirements_confirmed = True
-                                if _landed:
-                                    st.session_state.resumed_from = (
-                                        f"project {_p['name']}")
-                                    st.success("Loaded " + ", ".join(sorted(_landed)))
-                                    st.rerun()
-                                else:
-                                    st.warning(
-                                        "This project holds no artifact this app "
-                                        "can load.")
-                            with st.expander("View JSON"):
-                                st.json(_latest)
-                        else:
-                            st.caption(
-                                "No artifacts yet. Attach a session that has "
-                                "produced some.")
-
-        # TAB 8: TRACEABILITY
-
-
-if __name__ == "__main__":
-    main()
