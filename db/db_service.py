@@ -153,65 +153,73 @@ def _init_sqlite_fallback():
     with _sqlite_init_lock:
         if _sqlite_conn is not None:  # re-check after acquiring lock
             return
+
+        # Inside the lock, not after it. The re-check used to be the whole
+        # body of the `with`, so the connect and the CREATE TABLEs ran
+        # unlocked: two threads could both pass the check, both connect, and
+        # the second assignment would replace a connection the first was
+        # already writing through. Streamlit runs script runs on threads, so
+        # this was reachable, and the symptom would have been a write that
+        # silently went to a discarded connection.
+        _sqlite_conn = sqlite3.connect("app.db", check_same_thread=False)
+        _sqlite_conn.row_factory = sqlite3.Row
+        cursor = _sqlite_conn.cursor()
     
-    _sqlite_conn = sqlite3.connect("app.db", check_same_thread=False)
-    _sqlite_conn.row_factory = sqlite3.Row
-    cursor = _sqlite_conn.cursor()
+        # Create tables
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS sessions (
+                id TEXT PRIMARY KEY,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
     
-    # Create tables
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS sessions (
-            id TEXT PRIMARY KEY,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-        )
-    """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                type TEXT NOT NULL,
+                screen TEXT,
+                field TEXT,
+                value TEXT,
+                button TEXT,
+                nav_from TEXT,
+                nav_to TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+            )
+        """)
     
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS events (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            session_id TEXT NOT NULL,
-            type TEXT NOT NULL,
-            screen TEXT,
-            field TEXT,
-            value TEXT,
-            button TEXT,
-            nav_from TEXT,
-            nav_to TEXT,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
-        )
-    """)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS artifacts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                session_id TEXT NOT NULL,
+                kind TEXT NOT NULL,
+                version INTEGER NOT NULL DEFAULT 1,
+                payload_json TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
+            )
+        """)
     
-    cursor.execute("""
-        CREATE TABLE IF NOT EXISTS artifacts (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            session_id TEXT NOT NULL,
-            kind TEXT NOT NULL,
-            version INTEGER NOT NULL DEFAULT 1,
-            payload_json TEXT NOT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY (session_id) REFERENCES sessions(id) ON DELETE CASCADE
-        )
-    """)
+        # Create indexes
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS ix_events_session_time 
+            ON events(session_id, created_at DESC)
+        """)
     
-    # Create indexes
-    cursor.execute("""
-        CREATE INDEX IF NOT EXISTS ix_events_session_time 
-        ON events(session_id, created_at DESC)
-    """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS ix_events_session_type 
+            ON events(session_id, type)
+        """)
     
-    cursor.execute("""
-        CREATE INDEX IF NOT EXISTS ix_events_session_type 
-        ON events(session_id, type)
-    """)
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS ix_artifacts_session_kind_version 
+            ON artifacts(session_id, kind, version DESC)
+        """)
     
-    cursor.execute("""
-        CREATE INDEX IF NOT EXISTS ix_artifacts_session_kind_version 
-        ON artifacts(session_id, kind, version DESC)
-    """)
-    
-    _sqlite_conn.commit()
+        _sqlite_conn.commit()
+
 
 def _ensure_session(sid: str) -> None:
     """Ensure a session exists in the database."""
@@ -485,11 +493,19 @@ def list_sessions(limit: int = 25,
                     shown = {k for k in shown if k in ARTIFACT_KIND_ALIASES}
                     if not shown:
                         continue
+                # Artifacts, not kinds. The SQLite branch returns
+                # COUNT(artifacts.id) under this name and the owner console
+                # shows it as "Revisions", so counting distinct kinds here
+                # capped it at five and made a session that had been redone
+                # a dozen times look like one that had been run once. The
+                # two backends have to answer the same question.
+                revisions = (s.query(Artifact)
+                             .filter(Artifact.session_id == sid).count())
                 out.append({"id": sid,
                             "created_at": str(created),
                             "updated_at": str(updated),
                             "kinds": sorted(shown),
-                            "artifact_count": len(kinds)})
+                            "artifact_count": int(revisions)})
                 if len(out) >= int(limit):
                     break
             return out

@@ -213,3 +213,41 @@ class TestTheCrewArmsSeeTheSameThing:
             json.dumps({"tables": []}),
         )
         assert "Moderation Queue" in out
+
+
+# ---------------------------------------------------------------------------
+# The direct design fallback's error path
+# ---------------------------------------------------------------------------
+
+def test_an_unparseable_direct_design_returns_an_error_not_a_nameerror():
+    """The 200-but-unparseable branch referred to a variable never assigned.
+
+    `_direct_design_fallback` has no `content`, so reaching this branch
+    raised NameError. The harness catches any exception from an agent and
+    records it as that step's error, so a design the model phrased badly
+    was filed as a crash in our own code, and the raw reply the error dict
+    exists to carry was lost.
+    """
+    from unittest.mock import patch
+
+    from agents.design_agent import DesignGenerationAgent
+
+    class _Resp:
+        status_code = 200
+        text = "I'd be happy to help with that design!"
+
+        @staticmethod
+        def json():
+            return {"content": [{"type": "text", "text": "not json at all"}]}
+
+    agent = DesignGenerationAgent.__new__(DesignGenerationAgent)
+    agent.api_key = "test-key"
+    agent.api_base = "https://api.anthropic.com/v1"
+    agent.headers = {}
+    agent.role_spec = None
+
+    with patch("agents.design_agent.requests.post", return_value=_Resp()):
+        got = agent._direct_design_fallback("a shop app")
+
+    assert got["error"] == "Could not parse UI design JSON"
+    assert got["raw_response"].startswith("I'd be happy")

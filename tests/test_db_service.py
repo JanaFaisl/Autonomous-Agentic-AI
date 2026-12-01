@@ -554,3 +554,66 @@ class TestUsageRecording:
     def test_no_usage_recorded_is_an_empty_map_not_an_error(self):
         from db.db_service import usage_by_session
         assert usage_by_session() == {}
+
+
+# ---------------------------------------------------------------------------
+# The sqlite fallback's double-checked lock
+# ---------------------------------------------------------------------------
+
+def test_only_one_connection_is_made_when_threads_race():
+    """The lock used to guard the re-check and nothing else.
+
+    `with _sqlite_init_lock:` held only the second `if`, so the connect and
+    the CREATE TABLEs ran outside it. Two threads could both find the global
+    empty, both connect, and the second assignment would replace a connection
+    the first was already writing through — a lost write, with nothing raised.
+    Streamlit serves script runs on threads, so this was reachable.
+    """
+    import threading
+    import time
+
+    import db.db_service as db_mod
+
+    made = []
+    real_connect = db_mod.sqlite3.connect
+
+    def slow_connect(*args, **kwargs):
+        time.sleep(0.05)          # widen the window the old code left open
+        conn = real_connect(":memory:", check_same_thread=False)
+        made.append(conn)
+        return conn
+
+    saved_conn, saved_connect = db_mod._sqlite_conn, db_mod.sqlite3.connect
+    db_mod._sqlite_conn = None
+    db_mod.sqlite3.connect = slow_connect
+    try:
+        threads = [threading.Thread(target=db_mod._init_sqlite_fallback)
+                   for _ in range(8)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join()
+        assert len(made) == 1, f"{len(made)} connections were opened, not 1"
+        assert db_mod._sqlite_conn is made[0]
+    finally:
+        for conn in made:
+            conn.close()
+        db_mod.sqlite3.connect = saved_connect
+        db_mod._sqlite_conn = saved_conn
+
+
+def test_artifact_count_means_artifacts_not_kinds(use_memory_db):
+    """The owner console shows this as "Revisions".
+
+    The two backends disagreed: SQLite counted artifact rows, SQLAlchemy
+    counted distinct kinds, which capped the figure at five however many
+    times a session had been redone. Only the SQLite branch runs here, so
+    this pins the meaning the other one was made to match.
+    """
+    from db.db_service import list_sessions, save_artifact
+    for version in range(7):
+        save_artifact("busy", "requirements", {"v": version})
+    save_artifact("busy", "design", {"v": 1})
+    row = next(s for s in list_sessions() if s["id"] == "busy")
+    assert row["kinds"] == ["design", "requirements"]     # two kinds
+    assert row["artifact_count"] == 8                     # eight artifacts

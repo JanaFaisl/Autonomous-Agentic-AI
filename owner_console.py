@@ -361,6 +361,7 @@ def render_experiments() -> None:
                 "Wall clock": hours(b["latency_s"]),
                 "Tokens": thousands(b["tokens"]),
                 "Cost": money(b["cost_usd"]),
+                "Last run": b["last_run"] or "—",
             } for name, b in sorted(_by_experiment.items())],
             width="stretch", hide_index=True,
         )

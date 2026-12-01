@@ -141,6 +141,7 @@ def read_run(path: Path, root: Path) -> Optional[Dict[str, Any]]:
         "tokens": sum((usage or {}).get(f, 0) for f in USAGE_FIELDS),
         "cost_usd": cost,
         "unpriced_model": model if (usage is not None and cost is None) else "",
+        "when": when,
         "errors": errors,
         "fallbacks": sum(int(v or 0) for v in
                          (metrics.get("fallbacks") or {}).values()
@@ -179,6 +180,7 @@ def group(runs_: List[Dict[str, Any]], key: str) -> Dict[str, Dict[str, Any]]:
             "runs": 0, "completed": 0, "latency_s": 0.0, "calls": 0,
             "tokens": 0, "cost_usd": None, "metered": 0, "errors": 0,
             "projects": set(), "arms": set(), "models": set(),
+            "last_run": "",
         })
         bucket["runs"] += 1
         bucket["completed"] += 1 if run["completed"] else 0
@@ -190,6 +192,8 @@ def group(runs_: List[Dict[str, Any]], key: str) -> Dict[str, Dict[str, Any]]:
             bucket["arms"].add(run["arm"])
         if run["model"]:
             bucket["models"].add(run["model"])
+        if run["when"] > bucket["last_run"]:
+            bucket["last_run"] = run["when"]
         if run["metered"]:
             bucket["metered"] += 1
             bucket["calls"] += run["calls"]

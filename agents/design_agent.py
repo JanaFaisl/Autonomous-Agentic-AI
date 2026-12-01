@@ -407,7 +407,13 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
                 return {
                     "error": "Could not parse UI design JSON",
                     "solution": "Direct API returned non-JSON output. Please retry.",
-                    "raw_response": (content or "")[:4000],
+                    # `resp.text`, not a `content` variable: this function
+                    # never had one. Reaching this branch raised NameError
+                    # instead of returning the error, so a design the model
+                    # phrased unparseably was recorded by the harness as a
+                    # crash in our own code -- and the raw reply this field
+                    # exists to carry was lost with it.
+                    "raw_response": (resp.text or "")[:4000],
                 }
             if resp.status_code == 401:
                 return {

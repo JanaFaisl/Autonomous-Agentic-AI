@@ -164,6 +164,27 @@ class TestGrouping:
                         errors={"design": "timed out"}))
         return runs(root)
 
+    def test_the_last_run_reaches_the_group(self):
+        """It was computed and dropped: the row never carried the timestamp.
+
+        pyflakes found it as an assigned-but-unused local, which on this page
+        meant the experiments table had no date in it at all.
+        """
+        rows = [{"experiment": "e", "arm": "", "run": "", "project": 1,
+                 "model": "", "completed": True, "latency_s": 1.0,
+                 "metered": False, "calls": 0, "tokens": 0, "cost_usd": None,
+                 "errors": [], "when": when}
+                for when in ("2026-01-02 10:00", "2026-11-30 14:42",
+                             "2026-06-01 09:00")]
+        assert group(rows, "experiment")["e"]["last_run"] == "2026-11-30 14:42"
+
+    def test_a_run_whose_file_has_no_timestamp_does_not_win(self):
+        rows = [{"experiment": "e", "arm": "", "run": "", "project": 1,
+                 "model": "", "completed": True, "latency_s": 0.0,
+                 "metered": False, "calls": 0, "tokens": 0, "cost_usd": None,
+                 "errors": [], "when": w} for w in ("", "2026-03-03 03:03")]
+        assert group(rows, "experiment")["e"]["last_run"] == "2026-03-03 03:03"
+
     def test_by_experiment(self, three):
         got = group(three, "experiment")
         assert got["runs_a"]["runs"] == 2
