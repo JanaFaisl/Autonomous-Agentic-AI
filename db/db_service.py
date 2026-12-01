@@ -97,6 +97,10 @@ if SQLALCHEMY_AVAILABLE:
     class Session(Base):
         __tablename__ = "sessions"
         id = Column(String(64), primary_key=True)  # your session_id
+        # The browser this session's work belongs to; see `set_current_owner`.
+        # Nullable, because every session stored before it existed has none,
+        # and because the harness writes sessions that belong to no browser.
+        owner = Column(String(64), nullable=True)
         created_at = Column(DateTime, default=_now, nullable=False)
         updated_at = Column(DateTime, default=_now, onupdate=_now, nullable=False)
 
@@ -221,17 +225,66 @@ def _init_sqlite_fallback():
         _sqlite_conn.commit()
 
 
+# Who the work belongs to.
+#
+# There is no authentication in this system, so there is no user to key on.
+# What there is, is a browser: the app mints a token on first visit and keeps
+# it in the page's URL, and every session that browser opens is stamped with
+# it. That is not identity -- anyone holding the URL holds the token -- but it
+# is enough for the one thing it has to do, which is stop the resume list
+# offering one visitor the work of another.
+#
+# Set per script run by the app, like `core.direct_mode`'s switches, so the
+# dozen call sites that save artifacts did not each have to grow a parameter.
+# It stays None in the harness and in the owner console, and a row written
+# with None belongs to nobody and is offered to nobody.
+_CURRENT_OWNER: Optional[str] = None
+_owner_column_ready = False
+
+
+def set_current_owner(token: Optional[str]) -> None:
+    """Stamp sessions created from here on with this browser's token."""
+    global _CURRENT_OWNER
+    _CURRENT_OWNER = str(token).strip() if token else None
+
+
+def _ensure_owner_column() -> None:
+    """Add `sessions.owner` to a database made before it existed.
+
+    `CREATE TABLE` only runs for a new file, and app.db is older than this
+    column, so the migration has to be its own step. ALTER TABLE ADD COLUMN
+    raises once the column is there, which is the success case on every run
+    after the first.
+    """
+    global _owner_column_ready
+    if _owner_column_ready:
+        return
+    try:
+        _run("ALTER TABLE sessions ADD COLUMN owner TEXT")
+    except Exception:  # noqa: BLE001 -- already added, which is fine
+        pass
+    _owner_column_ready = True
+
+
 def _ensure_session(sid: str) -> None:
-    """Ensure a session exists in the database."""
+    """Ensure a session exists, stamped with whoever is working in it."""
     if not SQLALCHEMY_AVAILABLE:
         # SQLite fallback
         if _sqlite_conn is None:
             _init_sqlite_fallback()
+        _ensure_owner_column()
         cursor = _sqlite_conn.cursor()
-        cursor.execute("INSERT OR IGNORE INTO sessions (id) VALUES (?)", (sid,))
+        cursor.execute("INSERT OR IGNORE INTO sessions (id, owner) VALUES (?, ?)",
+                       (sid, _CURRENT_OWNER))
+        # A session that existed before the owner was known is claimed on the
+        # next write, but never re-assigned: the first browser to work in it
+        # keeps it.
+        cursor.execute("UPDATE sessions SET owner = ? "
+                       "WHERE id = ? AND (owner IS NULL OR owner = '')",
+                       (_CURRENT_OWNER, sid))
         _sqlite_conn.commit()
         return
-    
+
     with db_session() as s:
         obj = s.get(Session, sid)
         if obj is None:
@@ -427,7 +480,8 @@ def canonical_kind(kind: str) -> str:
 
 
 def list_sessions(limit: int = 25,
-                  resumable_only: bool = True) -> List[Dict[str, Any]]:
+                  resumable_only: bool = True,
+                  owner: Optional[str] = None) -> List[Dict[str, Any]]:
     """Prior sessions, newest first, each with the artifact kinds it holds.
 
     Without this, nothing can resume. Artifacts were already being saved for
@@ -442,23 +496,34 @@ def list_sessions(limit: int = 25,
     loadable -- a saved chat transcript is the first of them -- so a session
     holding nothing else would be offered and then resume to nothing. Pass
     False to see the store as it is, which is what the owner console wants.
+
+    `owner` scopes the listing to one browser's work. The client app always
+    passes one, because the resume picker it fills must never offer a visitor
+    somebody else's project; the owner console passes none, because seeing
+    every session is its whole purpose. A session stamped with no owner --
+    every session stored before this existed -- belongs to nobody and is
+    offered to nobody, which is the safe direction for the default to fail in.
     """
     try:
         if not SQLALCHEMY_AVAILABLE:
             if _sqlite_conn is None:
                 _init_sqlite_fallback()
+            _ensure_owner_column()
             cur = _sqlite_conn.cursor()
+            where = "WHERE s.owner = ?" if owner else ""
+            params = ([str(owner)] if owner else []) + [int(limit)]
             cur.execute(
-                """
+                f"""
                 SELECT s.id, s.created_at, s.updated_at,
                        GROUP_CONCAT(DISTINCT a.kind), COUNT(a.id)
                 FROM sessions s LEFT JOIN artifacts a ON a.session_id = s.id
+                {where}
                 GROUP BY s.id
                 HAVING COUNT(a.id) > 0
                 ORDER BY s.updated_at DESC, s.id DESC
                 LIMIT ?
                 """,
-                (int(limit),),
+                tuple(params),
             )
             listed: List[Dict[str, Any]] = []
             for r in cur.fetchall():
@@ -476,12 +541,11 @@ def list_sessions(limit: int = 25,
             return listed
 
         with db_session() as s:
-            rows = (
-                s.query(Session.id, Session.created_at, Session.updated_at)
-                .order_by(Session.updated_at.desc())
-                .limit(int(limit) * 3)
-                .all()
-            )
+            query = s.query(Session.id, Session.created_at, Session.updated_at)
+            if owner:
+                query = query.filter(Session.owner == str(owner))
+            rows = (query.order_by(Session.updated_at.desc())
+                    .limit(int(limit) * 3).all())
             out: List[Dict[str, Any]] = []
             for sid, created, updated in rows:
                 kinds = [k for (k,) in s.query(Artifact.kind)

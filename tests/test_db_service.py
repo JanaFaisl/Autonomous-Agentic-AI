@@ -67,6 +67,8 @@ def use_memory_db(monkeypatch):
     # to be cleared too or the second test finds no tables.
     monkeypatch.setattr(db_mod, "_portfolio_ready", False, raising=False)
     monkeypatch.setattr(db_mod, "_usage_ready", False, raising=False)
+    monkeypatch.setattr(db_mod, "_owner_column_ready", False, raising=False)
+    monkeypatch.setattr(db_mod, "_CURRENT_OWNER", None, raising=False)
 
     yield
 
@@ -74,6 +76,8 @@ def use_memory_db(monkeypatch):
     db_mod._sqlite_conn = None
     db_mod._portfolio_ready = False
     db_mod._usage_ready = False
+    db_mod._owner_column_ready = False
+    db_mod._CURRENT_OWNER = None
 
 
 @pytest.fixture
@@ -617,3 +621,84 @@ def test_artifact_count_means_artifacts_not_kinds(use_memory_db):
     row = next(s for s in list_sessions() if s["id"] == "busy")
     assert row["kinds"] == ["design", "requirements"]     # two kinds
     assert row["artifact_count"] == 8                     # eight artifacts
+
+
+
+# ---------------------------------------------------------------------------
+# Whose work a session is
+#
+# There is no sign-in, so there is no user to key on. What the app has is a
+# browser token it keeps in the page URL. These tests hold the one thing that
+# has to be true of it: the resume picker must never offer one visitor the
+# work of another.
+# ---------------------------------------------------------------------------
+
+class TestSessionOwnership:
+
+    def test_each_browser_sees_only_its_own_work(self):
+        from db.db_service import list_sessions, save_artifact, set_current_owner
+        set_current_owner("alice")
+        save_artifact("s-alice", "requirements", {"project_name": "Alice"})
+        set_current_owner("bob")
+        save_artifact("s-bob", "requirements", {"project_name": "Bob"})
+
+        assert [s["id"] for s in list_sessions(owner="alice")] == ["s-alice"]
+        assert [s["id"] for s in list_sessions(owner="bob")] == ["s-bob"]
+
+    def test_a_stranger_sees_nothing(self):
+        from db.db_service import list_sessions, save_artifact, set_current_owner
+        set_current_owner("alice")
+        save_artifact("s-alice", "requirements", {"project_name": "Alice"})
+        assert list_sessions(owner="carol") == []
+
+    def test_work_stored_before_owners_existed_belongs_to_nobody(self):
+        """The safe direction to fail in: unknown owner is not "mine"."""
+        from db.db_service import list_sessions, save_artifact, set_current_owner
+        set_current_owner(None)
+        save_artifact("s-old", "requirements", {"project_name": "Old"})
+        assert list_sessions(owner="alice") == []
+        assert list_sessions(owner="anyone-at-all") == []
+
+    def test_the_owner_console_still_sees_every_session(self):
+        """Passing no owner is not a filter, and that is what the console wants."""
+        from db.db_service import list_sessions, save_artifact, set_current_owner
+        set_current_owner("alice")
+        save_artifact("s-alice", "requirements", {"project_name": "Alice"})
+        set_current_owner(None)
+        save_artifact("s-old", "requirements", {"project_name": "Old"})
+        assert len(list_sessions(resumable_only=False)) == 2
+
+    def test_the_first_browser_to_work_in_a_session_keeps_it(self):
+        from db.db_service import list_sessions, save_artifact, set_current_owner
+        set_current_owner("alice")
+        save_artifact("shared", "requirements", {"v": 1})
+        set_current_owner("bob")
+        save_artifact("shared", "requirements", {"v": 2})
+        assert [s["id"] for s in list_sessions(owner="alice")] == ["shared"]
+        assert list_sessions(owner="bob") == []
+
+    def test_an_unowned_session_is_claimed_by_the_first_browser_to_write(self):
+        from db.db_service import list_sessions, save_artifact, set_current_owner
+        set_current_owner(None)
+        save_artifact("drifting", "requirements", {"v": 1})
+        set_current_owner("alice")
+        save_artifact("drifting", "requirements", {"v": 2})
+        assert [s["id"] for s in list_sessions(owner="alice")] == ["drifting"]
+
+
+def test_the_app_never_lists_sessions_without_an_owner():
+    """A missing `owner=` here is how one visitor sees another's projects.
+
+    The default is no filter, because the owner console needs it; so the
+    client app has to pass a token at every call, and only a reading of the
+    source can say whether it does.
+    """
+    import pathlib
+    import re
+    src = (pathlib.Path(__file__).resolve().parents[1]
+           / "ui" / "main_ui.py").read_text()
+    calls = re.findall(r"list_sessions\(([^)]*)\)", src, re.S)
+    real = [c for c in calls if "*args" not in c]
+    assert real, "no call found -- has the resume picker moved?"
+    for call in real:
+        assert "owner=" in call, f"list_sessions called without an owner: {call}"

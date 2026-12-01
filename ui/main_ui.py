@@ -7,6 +7,7 @@ import time
 import warnings
 import sys
 import io
+import uuid
 from typing import Dict, List, Any, Optional, Tuple
 
 import requests
@@ -42,7 +43,7 @@ try:
     # which client a session was filed under.
     from db import (
         init_db, save_input, save_click, save_navigation, save_artifact,
-        list_sessions, load_session_artifacts,
+        list_sessions, load_session_artifacts, set_current_owner,
     )
     # Initialize database on import
     init_db()
@@ -55,6 +56,7 @@ except ImportError:
     def save_artifact(*args, **kwargs): return 0
     def list_sessions(*args, **kwargs): return []
     def load_session_artifacts(*args, **kwargs): return {}
+    def set_current_owner(*args, **kwargs): pass
 
 
 # The artifact kinds, and the session_state key each one is held under while
@@ -1491,6 +1493,27 @@ def ensure_state() -> None:
         api_key = os.getenv("ANTHROPIC_API_KEY")
         st.session_state.analyzer = RequirementsAnalystAgent() if api_key else None
 
+    # Whose browser this is.
+    #
+    # There is no sign-in, so there is no user to ask. The token lives in the
+    # page's URL: minted on the first visit, carried by every reload of that
+    # URL, and stamped on every session opened from it. Someone arriving at a
+    # bare address gets a new one and sees an empty resume list -- which is
+    # the right way round, because the alternative was showing them everyone
+    # else's projects. Anyone holding the URL holds the token, so this scopes
+    # work; it does not authenticate anyone, and it is not a substitute for
+    # the auth module this system deliberately does not have.
+    try:
+        _owner = st.query_params.get("w")
+        if not _owner:
+            _owner = uuid.uuid4().hex[:16]
+            st.query_params["w"] = _owner
+        st.session_state.owner_token = _owner
+        set_current_owner(_owner)
+    except Exception:  # noqa: BLE001 -- no token is better than no app
+        st.session_state.owner_token = ""
+        set_current_owner(None)
+
     # Initialize session ID for prototype persistence
     if "session_id" not in st.session_state:
         st.session_state.session_id = f"session_{int(time.time() * 1000)}"
@@ -1765,7 +1788,10 @@ def main() -> None:
             # Resume. Offered only when there is nothing in this session yet,
             # so it cannot quietly overwrite work in progress.
             if not st.session_state.get("requirements_for_review"):
-                _prior = list_sessions(limit=15)
+                # `owner=` is not optional here: without it this picker
+                # lists every session in the store, including other people's.
+                _prior = list_sessions(
+                    limit=15, owner=st.session_state.get("owner_token"))
                 if _prior:
                     with st.expander(
                         f"↩️ Continue earlier work ({len(_prior)} saved "
