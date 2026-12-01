@@ -23,10 +23,17 @@ import os
 import streamlit as st
 from dotenv import load_dotenv
 
+from core.usage_meter import PRICES_READ_ON
 from ui.owner_history import (STAGE_LABELS, STAGES, PASSCODE_ENV, corpus_summary,
-                              history, matches, passcode_configured, passcode_ok)
+                              history, matches, money, passcode_configured,
+                              passcode_ok, thousands)
 
-load_dotenv(override=True)
+# Not override=True: a passcode already in the environment wins over the one
+# in `.env`. That is the way round an operator expects -- it lets the console
+# be started against another store or another passcode without editing a file
+# that holds the API key -- and the client app's own `override=True` is
+# unaffected, since this is a separate process.
+load_dotenv()
 
 st.set_page_config(page_title="Owner console", page_icon="🔒", layout="wide")
 
@@ -117,6 +124,25 @@ m[4].metric("Arabic / English", f"{totals['arabic']} / {totals['english']}")
 m[5].metric("Reviewed clean",
             f"{totals['clean_reviews']}/{totals['reviewed']}"
             if totals["reviewed"] else "—")
+
+s = st.columns(4)
+s[0].metric("Spend", money(totals["cost_usd"]))
+s[1].metric("Tokens", thousands(totals["tokens"]))
+s[2].metric("Model calls", totals["calls"] or "—")
+s[3].metric("Metered sessions", f"{totals['metered']}/{totals['sessions']}")
+
+if totals["unmetered"]:
+    st.caption(
+        f"{totals['unmetered']} of these ran before the meter existed: their "
+        f"spend is unknown, which is not the same as zero, and the figures "
+        f"above cover the {totals['metered']} that were measured."
+    )
+if totals["unpriced_models"]:
+    st.caption(
+        "Not priced, so left out of the total: "
+        + ", ".join(totals["unpriced_models"])
+        + f" — not on the rate card read {PRICES_READ_ON}."
+    )
 if totals["first_day"]:
     st.caption(
         f"{totals['first_day']} → {totals['last_day']}  ·  "
@@ -147,6 +173,9 @@ st.dataframe(
         "Revisions": r["revisions"],
         "Failing checks": len(r["failing_checks"]),
         "Turns": r["turns"],
+        "Tokens": thousands(r["tokens"]),
+        "Cost": money(r["cost_usd"]),
+        "Calls": r["calls"] or "—",
         "Client": owner_of.get(r["session_id"], "—"),
         "Last seen": r["last_seen"],
     } for r in shown],
@@ -197,6 +226,20 @@ for r in shown:
                 st.caption(f"{r['tables']} table(s) in the schema")
             if r["session_id"] in owner_of:
                 st.caption(f"Filed under {owner_of[r['session_id']]}")
+
+        if r["metered"]:
+            st.markdown(
+                f"**What it cost** — {money(r['cost_usd'])} over "
+                f"{r['calls']} model call(s), {thousands(r['tokens'])} tokens"
+                + (f"  ·  {', '.join(r['models'])}" if r["models"] else "")
+            )
+            if r["unpriced_models"]:
+                st.caption("Not priced: " + ", ".join(r["unpriced_models"]))
+        else:
+            st.caption(
+                "Nothing was metered for this session: it ran before the "
+                "meter existed, so its cost is unknown rather than zero."
+            )
 
         if r["reviewed"]:
             if r["failing_checks"]:

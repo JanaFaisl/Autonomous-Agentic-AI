@@ -1309,3 +1309,112 @@ def project_latest_artifacts(project_id: str) -> Dict[str, Any]:
     except Exception:  # noqa: BLE001
         return {}
     return _newest_by_canonical(rows)
+
+
+# ---------------------------------------------------------------------------
+# Token usage per session
+#
+# Nothing in the app path recorded what a session cost. The six agents each
+# POST to the Messages API and read the text out of the reply, discarding
+# `usage`; the evaluation harness meters its own runs at the HTTP layer, but
+# that is a separate process and its numbers are per experiment, not per
+# visitor. So the store knew what every visitor asked for and not what
+# answering them spent.
+#
+# One row per model call, keyed by session. Rows, not a running total: a total
+# can only be read, while rows can be grouped by model, counted, and re-priced
+# when a rate card changes -- and prices do change, so the cost is derived at
+# read time from the tokens, never frozen into the row.
+# ---------------------------------------------------------------------------
+
+_USAGE = "session_usage"
+_usage_ready = False
+
+USAGE_FIELDS = ("input_tokens", "output_tokens",
+                "cache_creation_input_tokens", "cache_read_input_tokens")
+
+
+def _ensure_usage() -> None:
+    """Create the usage table once per process. Safe to call repeatedly."""
+    global _usage_ready
+    if _usage_ready:
+        return
+    try:
+        _run(f"""CREATE TABLE IF NOT EXISTS {_USAGE} (
+                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                 session_id TEXT NOT NULL,
+                 model TEXT NOT NULL,
+                 input_tokens INTEGER NOT NULL DEFAULT 0,
+                 output_tokens INTEGER NOT NULL DEFAULT 0,
+                 cache_creation_input_tokens INTEGER NOT NULL DEFAULT 0,
+                 cache_read_input_tokens INTEGER NOT NULL DEFAULT 0,
+                 created_at TEXT NOT NULL)""")
+        _run(f"CREATE INDEX IF NOT EXISTS ix_{_USAGE}_session "
+             f"ON {_USAGE}(session_id)")
+        _usage_ready = True
+    except Exception:  # noqa: BLE001 -- the app runs without accounting
+        logger.error("usage table unavailable", exc_info=True)
+
+
+def record_usage(session_id: str, model: str,
+                 usage: Dict[str, Any]) -> bool:
+    """Store one model call's token counts. Never raises.
+
+    Accounting must not be able to fail a user's request, so every error path
+    here returns False and the caller carries on.
+    """
+    if not session_id or not model:
+        return False
+    counts = []
+    for field in USAGE_FIELDS:
+        try:
+            counts.append(max(0, int((usage or {}).get(field) or 0)))
+        except (TypeError, ValueError):
+            counts.append(0)
+    if not any(counts):
+        return False          # a reply with no tokens is not a call to bill
+    _ensure_usage()
+    p = _placeholder()
+    try:
+        _run(f"""INSERT INTO {_USAGE}
+                 (session_id, model, input_tokens, output_tokens,
+                  cache_creation_input_tokens, cache_read_input_tokens,
+                  created_at)
+                 VALUES ({p}, {p}, {p}, {p}, {p}, {p}, {p})""",
+             (str(session_id), str(model), *counts, _now().isoformat()))
+        return True
+    except Exception:  # noqa: BLE001
+        logger.error("record_usage failed", exc_info=True)
+        return False
+
+
+def usage_by_session() -> Dict[str, List[Dict[str, Any]]]:
+    """Every session's calls, grouped by model: {session_id: [{model, ...}]}.
+
+    Grouped in SQL and fetched in one query, because the owner console reads
+    every session at once and a per-session query there would be one round
+    trip per row on screen.
+    """
+    _ensure_usage()
+    try:
+        rows = _run(
+            f"""SELECT session_id, model, COUNT(*),
+                       SUM(input_tokens), SUM(output_tokens),
+                       SUM(cache_creation_input_tokens),
+                       SUM(cache_read_input_tokens)
+                FROM {_USAGE}
+                GROUP BY session_id, model
+                ORDER BY session_id""", (), fetch=True) or []
+    except Exception:  # noqa: BLE001
+        return {}
+    out: Dict[str, List[Dict[str, Any]]] = {}
+    for sid, model, calls, inp, outp, cw, cr in rows:
+        out.setdefault(str(sid), []).append({
+            "model": str(model),
+            "calls": int(calls or 0),
+            "input_tokens": int(inp or 0),
+            "output_tokens": int(outp or 0),
+            "cache_creation_input_tokens": int(cw or 0),
+            "cache_read_input_tokens": int(cr or 0),
+        })
+    return out

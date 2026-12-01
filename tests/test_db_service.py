@@ -66,12 +66,14 @@ def use_memory_db(monkeypatch):
     # module global. The database here is fresh per test, so that memory has
     # to be cleared too or the second test finds no tables.
     monkeypatch.setattr(db_mod, "_portfolio_ready", False, raising=False)
+    monkeypatch.setattr(db_mod, "_usage_ready", False, raising=False)
 
     yield
 
     conn.close()
     db_mod._sqlite_conn = None
     db_mod._portfolio_ready = False
+    db_mod._usage_ready = False
 
 
 @pytest.fixture
@@ -491,3 +493,64 @@ class TestResumableOnly:
         assert offered["kinds"] == ["requirements"]
         # but the row still counts every artifact the session holds
         assert offered["artifact_count"] == 2
+
+
+
+# ---------------------------------------------------------------------------
+# Token usage per session
+# ---------------------------------------------------------------------------
+
+class TestUsageRecording:
+
+    def test_a_call_is_stored_and_grouped_by_model(self):
+        from db.db_service import record_usage, usage_by_session
+        assert record_usage("s1", "claude-opus-5-5", {
+            "input_tokens": 100, "output_tokens": 20,
+            "cache_creation_input_tokens": 5, "cache_read_input_tokens": 7}) is True
+        assert record_usage("s1", "claude-opus-5-5",
+                            {"input_tokens": 50, "output_tokens": 10}) is True
+        assert record_usage("s1", "claude-sonnet-5-5",
+                            {"input_tokens": 1, "output_tokens": 1}) is True
+
+        rows = usage_by_session()["s1"]
+        by_model = {r["model"]: r for r in rows}
+        assert by_model["claude-opus-5-5"]["calls"] == 2
+        assert by_model["claude-opus-5-5"]["input_tokens"] == 150
+        assert by_model["claude-opus-5-5"]["output_tokens"] == 30
+        assert by_model["claude-opus-5-5"]["cache_creation_input_tokens"] == 5
+        assert by_model["claude-opus-5-5"]["cache_read_input_tokens"] == 7
+        assert by_model["claude-sonnet-5-5"]["calls"] == 1
+
+    def test_sessions_do_not_borrow_each_other_s_spend(self):
+        from db.db_service import record_usage, usage_by_session
+        record_usage("s1", "claude-opus-5-5", {"input_tokens": 100})
+        record_usage("s2", "claude-opus-5-5", {"input_tokens": 7})
+        spend = usage_by_session()
+        assert spend["s1"][0]["input_tokens"] == 100
+        assert spend["s2"][0]["input_tokens"] == 7
+
+    def test_a_reply_with_no_tokens_is_not_a_call_to_bill(self):
+        from db.db_service import record_usage, usage_by_session
+        assert record_usage("s1", "claude-opus-5-5", {}) is False
+        assert record_usage("s1", "claude-opus-5-5",
+                            {"input_tokens": 0, "output_tokens": 0}) is False
+        assert usage_by_session() == {}
+
+    def test_a_call_with_no_session_is_dropped_not_misfiled(self):
+        """Attributing a call to "" would pool every unattributed call."""
+        from db.db_service import record_usage, usage_by_session
+        assert record_usage("", "claude-opus-5-5", {"input_tokens": 10}) is False
+        assert record_usage("s1", "", {"input_tokens": 10}) is False
+        assert usage_by_session() == {}
+
+    def test_rubbish_counts_do_not_raise(self):
+        from db.db_service import record_usage, usage_by_session
+        assert record_usage("s1", "m", {"input_tokens": "lots",
+                                        "output_tokens": None,
+                                        "cache_read_input_tokens": -5}) is False
+        record_usage("s1", "m", {"input_tokens": "lots", "output_tokens": 3})
+        assert usage_by_session()["s1"][0]["output_tokens"] == 3
+
+    def test_no_usage_recorded_is_an_empty_map_not_an_error(self):
+        from db.db_service import usage_by_session
+        assert usage_by_session() == {}

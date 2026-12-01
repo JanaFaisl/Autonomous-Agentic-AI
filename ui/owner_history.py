@@ -185,8 +185,16 @@ def transcript(chat: Optional[Dict[str, Any]]) -> List[Dict[str, str]]:
 
 def summarise_session(session: Dict[str, Any],
                       artifacts: Dict[str, Any],
-                      chat: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-    """One row of the history: who came, what they wanted, how far it got."""
+                      chat: Optional[Dict[str, Any]] = None,
+                      usage: Optional[List[Dict[str, Any]]] = None
+                      ) -> Dict[str, Any]:
+    """One row of the history: who came, what they wanted, what it cost.
+
+    `usage` is that session's model calls grouped by model. None and [] are
+    not the same thing and must not be shown the same way: no metering was
+    running when the older sessions ran, so their spend is unknown, which is
+    not zero. `metered` carries that difference to the page.
+    """
     req = artifacts.get("requirements") if isinstance(
         artifacts.get("requirements"), dict) else {}
     name = str((req or {}).get("project_name") or "").strip()
@@ -197,6 +205,7 @@ def summarise_session(session: Dict[str, Any],
     failing = failing_checks(quality)
     stages = [s for s in STAGES
               if isinstance(artifacts.get(s), dict) and artifacts[s]]
+    spend = summarise_usage(usage or [])
     return {
         "session_id": str(session.get("id") or ""),
         "first_seen": str(session.get("created_at") or "")[:19],
@@ -218,6 +227,12 @@ def summarise_session(session: Dict[str, Any],
         "turns": len(msgs),
         "transcript": msgs,
         "artifacts": artifacts,
+        "metered": bool(usage),
+        "calls": spend["calls"],
+        "tokens": spend["tokens"],
+        "cost_usd": spend["cost_usd"],
+        "unpriced_models": spend["unpriced_models"],
+        "models": spend["models"],
     }
 
 
@@ -225,12 +240,30 @@ def summarise_session(session: Dict[str, Any],
 # Reading all of them
 # ---------------------------------------------------------------------------
 
+def summarise_usage(usage: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Totals for one session's model calls, priced by the current card."""
+    from core.usage_meter import summarise
+    return summarise(usage)
+
+
 def corpus_summary(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     """The totals above the table, so the shape of the record is visible at once."""
     named = [r for r in rows if r["app_name"]]
     reviewed = [r for r in rows if r["reviewed"]]
     days = sorted({r["first_seen"][:10] for r in rows if r["first_seen"]})
+    metered = [r for r in rows if r.get("metered")]
+    priced = [r for r in metered if r.get("cost_usd") is not None]
     return {
+        # Spend is totalled over the metered sessions only, and the count of
+        # them travels with it: a total that silently averaged in sessions
+        # nobody measured would read as if the whole corpus cost that much.
+        "metered": len(metered),
+        "unmetered": len(rows) - len(metered),
+        "calls": sum(r.get("calls") or 0 for r in metered),
+        "tokens": sum(r.get("tokens") or 0 for r in metered),
+        "cost_usd": sum(r["cost_usd"] for r in priced) if priced else None,
+        "unpriced_models": sorted({m for r in metered
+                                   for m in (r.get("unpriced_models") or [])}),
         "sessions": len(rows),
         "named_apps": len(named),
         "complete": sum(1 for r in rows if r["complete"]),
@@ -253,9 +286,10 @@ def history(limit: int = 500) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     above can be tested without a database behind them.
     """
     from db.db_service import (list_sessions, load_session_artifacts,
-                               get_latest_artifact)
+                               get_latest_artifact, usage_by_session)
 
     rows: List[Dict[str, Any]] = []
+    spend = usage_by_session() or {}
     for session in list_sessions(limit=limit,
                                  resumable_only=False) or []:
         sid = session.get("id") or ""
@@ -263,8 +297,30 @@ def history(limit: int = 500) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
             continue
         artifacts = load_session_artifacts(sid) or {}
         chat = get_latest_artifact(sid, CHAT_KIND)
-        rows.append(summarise_session(session, artifacts, chat))
+        rows.append(summarise_session(session, artifacts, chat,
+                                      spend.get(sid)))
     return rows, corpus_summary(rows)
+
+
+def money(amount: Optional[float]) -> str:
+    """A cost for display. "—" when it was never measured, not "$0.00".
+
+    Sub-cent spends are real and common -- a chat turn costs a fraction of a
+    cent -- so a figure under a cent is shown to four places rather than
+    rounded away to nothing.
+    """
+    if amount is None:
+        return "\u2014"
+    if amount and amount < 0.01:
+        return f"${amount:.4f}"
+    return f"${amount:,.2f}"
+
+
+def thousands(n: Optional[int]) -> str:
+    """A token count for display, blank where nothing was metered."""
+    if not n:
+        return "\u2014"
+    return f"{int(n):,}"
 
 
 def matches(row: Dict[str, Any], needle: str) -> bool:

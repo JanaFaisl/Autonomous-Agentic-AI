@@ -1502,6 +1502,16 @@ def ensure_state() -> None:
     if "session_id" not in st.session_state:
         st.session_state.session_id = f"session_{int(time.time() * 1000)}"
 
+    # Meter what this visitor costs. Installed here, right after the id they
+    # will be billed against exists, and idempotent, so Streamlit re-running
+    # the script on every interaction patches nothing twice. The agents are
+    # untouched: each still posts its own request and reads its own reply.
+    try:
+        from core.usage_meter import install as _install_usage_meter
+        _install_usage_meter(lambda: st.session_state.get("session_id", ""))
+    except Exception:  # noqa: BLE001 -- accounting must not block the app
+        pass
+
     st.session_state.setdefault("dark_mode", False)
     st.session_state.setdefault("language", "en")
     st.session_state.setdefault("chat_history", [])
