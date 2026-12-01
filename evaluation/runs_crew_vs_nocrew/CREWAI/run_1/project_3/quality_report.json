@@ -1,0 +1,34 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Login / Forgot Password",
+      "message": "The Login screen offers a 'Forgot password?' reset flow, but the database has no password-reset token table (only email_verification_tokens and refresh_tokens), and the requirements do not list password reset."
+    },
+    {
+      "severity": "Medium",
+      "item": "Admin Console / Doctor Form",
+      "message": "The Doctor Form collects only name, email, license number, department, specialties and photo URL, but users.password_hash is NOT NULL, so no credential or invitation step is defined for admin-created doctor accounts."
+    }
+  ],
+  "required_fixes": [
+    "Add a password-reset token table (or reuse a generic token table with a purpose column) to the database, or remove the 'Forgot password?' link from the Login screen.",
+    "Define how admin-created doctor accounts get credentials, for example an invite or set-password email using a token table. Alternatively, allow a nullable password_hash with an activation flow."
+  ],
+  "recommendations": [
+    "Add the optional Forgot Password and doctor-invite flows to the requirements, so the design and database changes trace back to a stated feature.",
+    "Add CHECK constraints for the enumerated varchar columns (role, status, channel, delivery_status). Also document how time_slots are regenerated when working hours or time-off change.",
+    "Document the ownership boundary for the extra Save Doctor (favorite_doctors) feature, or record it as an approved scope addition in the requirements."
+  ]
+}

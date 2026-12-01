@@ -1,0 +1,250 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores registered user accounts used for registration, sign in, sign out and the Account screen (display name). Each user owns their own tasks.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": null
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Used as the sign-in identifier; store lower-cased and validate format"
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Salted hash (e.g. bcrypt/argon2); never store plain-text passwords"
+        },
+        {
+          "name": "display_name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Name shown on the Account screen"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "email"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "tasks",
+      "purpose": "Stores tasks created by users (create, edit title/description, complete/incomplete, delete, list/filter by status, search by title).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": null
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id; ON DELETE CASCADE"
+        },
+        {
+          "name": "title",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Required, must be non-empty (validated in API and via CHECK constraint on trimmed length > 0)"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional details"
+        },
+        {
+          "name": "is_completed",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "false = active/incomplete, true = completed; can be toggled back"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Set when marked complete; cleared when marked incomplete"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Updated on edit or status change"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "user_id, is_completed",
+        "user_id, created_at",
+        "title"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each task belongs to exactly one user; a user owns many tasks. Deleting a task is a permanent hard delete"
+        }
+      ]
+    },
+    {
+      "name": "user_sessions",
+      "purpose": "Tracks authenticated sessions so users can sign in, remain signed in until expiry, and sign out (session revoked).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": null
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id; ON DELETE CASCADE"
+        },
+        {
+          "name": "token_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Hash of the session/refresh token; raw token is never stored"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Session expiry time"
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Set on sign out"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "token_hash",
+        "expires_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each session belongs to one user; a user can have many sessions"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "The requirements define a single user role (User); no roles or permissions tables are needed.",
+    "User authentication and account management (registration, sign in, sign out, display name) is included to support the Sign In and Account screens and is assumed to be added to the Requirements as a new feature.",
+    "Task editing (title and description) and title search are included and assumed to be added to the Requirements; search is supported by an index on title (a trigram or full-text index can be added in PostgreSQL if needed).",
+    "Each task belongs to exactly one user; there is no task sharing, so no many-to-many relationships exist and no junction tables are required.",
+    "Relationships are declared only on the table that holds the foreign key column (tasks.user_id and user_sessions.user_id both reference users.id); the one-to-many side is implied and not listed on users.",
+    "Tasks are permanently hard-deleted per F3; there is no soft-delete column.",
+    "Task status is modeled as a boolean is_completed (active vs completed) with an optional completed_at timestamp.",
+    "Primary keys are uuid values generated by the database (gen_random_uuid(), requires pgcrypto or PostgreSQL 13+).",
+    "Foreign keys use ON DELETE CASCADE so deleting a user removes their tasks and sessions.",
+    "Passwords are stored only as salted hashes in users.password_hash, and session tokens only as hashes in user_sessions.token_hash; password hashing and session expiry should be added as security non-functional requirements.",
+    "The email column is stored lower-cased to enforce case-insensitive uniqueness.",
+    "The sessions table assumes server-side session or refresh-token tracking; if stateless JWTs without revocation are used, user_sessions may be omitted.",
+    "Timestamps are stored in UTC."
+  ]
+}
