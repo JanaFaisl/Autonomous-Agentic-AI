@@ -14,6 +14,44 @@ from core.utils import parse_json_from_text, extract_crewai_output, create_error
 from core.prompts import build_quality_prompt
 from utils.io_suppression import suppress_stderr, suppress_io
 
+def _with_plan_defects(report: Dict[str, Any],
+                       cycle_plan: Optional[Dict[str, Any]],
+                       requirements: Optional[Dict[str, Any]] = None
+                       ) -> Dict[str, Any]:
+    """Add the plan's provable defects to the report's `required_fixes`.
+
+    `required_fixes` and not `issues`, because that is the field
+    `_gate_of` fails on and `targets_of` reads to decide which artifact a
+    repair should regenerate -- and every note names a task, so the plan
+    vocabulary routes it to `cycle_plan` without further work.
+
+    Merged, never replaced: a fix the model already wrote stays, and a note
+    it already made in the same words is not added twice. Only an exact
+    match is treated as a duplicate, so two wordings of one defect can still
+    both appear; that costs a line in a report, where dropping a real fix
+    would cost the repair.
+    """
+    if not isinstance(report, dict) or not isinstance(cycle_plan, dict):
+        return report
+    try:
+        from core.plan_checks import defect_notes
+        notes = defect_notes(cycle_plan, requirements)
+    except Exception:  # noqa: BLE001 -- a check must not fail a review
+        return report
+    if not notes:
+        return report
+
+    fixes = [f for f in (report.get("required_fixes") or [])
+             if isinstance(f, str)]
+    seen = {f.strip().casefold() for f in fixes}
+    added = [n for n in notes if n.strip().casefold() not in seen]
+    if not added:
+        return report
+    merged = dict(report)
+    merged["required_fixes"] = fixes + added
+    return merged
+
+
 class QualityManagerAgent:
     """TSPi Quality Manager: inspects artifacts and produces a quality report."""
 
@@ -112,8 +150,23 @@ class QualityManagerAgent:
         requirements: Dict[str, Any],
         design: Optional[Dict[str, Any]] = None,
         database_schema: Optional[Dict[str, Any]] = None,
+        cycle_plan: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
-        """Generate quality inspection report from requirements, design, and database schema."""
+        """Quality report from the requirements, design, schema and plan.
+
+        `cycle_plan` is read by `core.plan_checks`, not by the model: a plan
+        whose tasks wait on each other in a circle, or on a task nobody wrote,
+        is a defect that can be proved rather than judged. Those defects are
+        appended to `required_fixes`, which is the field the gate reads, so
+        the repair cycle aims at the plan exactly as it does at the design.
+
+        This is a treatment change and is recorded as one. On the corpus as it
+        stands it is inert for the arms being compared: across 205 stored
+        plans, no CREW, CREWAI, NOCREW or ANTHROPIC plan has a cycle, a
+        dangling dependency or an unknown assignee. It fires on the
+        single-prompt and ablated arms, whose plans carry no estimates and no
+        feature links at all.
+        """
         if not self.api_key:
             return create_error_response(ERROR_NO_API_KEY, SOLUTION_ADD_API_KEY)
 
@@ -134,21 +187,23 @@ class QualityManagerAgent:
                 if hasattr(crew_result, "tasks_output") and crew_result.tasks_output:
                     task_out = crew_result.tasks_output[0]
                     if hasattr(task_out, "json_dict") and isinstance(task_out.json_dict, dict):
-                        return task_out.json_dict
+                        return _with_plan_defects(task_out.json_dict,
+                                                  cycle_plan, requirements)
                     if hasattr(task_out, "json") and isinstance(task_out.json, dict):
-                        return task_out.json
+                        return _with_plan_defects(task_out.json,
+                                                  cycle_plan, requirements)
 
                 raw = extract_crewai_output(crew_result)
                 parsed = parse_json_from_text(raw) if raw else {}
                 if isinstance(parsed, dict) and "error" not in parsed:
-                    return parsed
+                    return _with_plan_defects(parsed, cycle_plan, requirements)
             except Exception:
                 pass
 
         # 2) Fallback to direct Anthropic API if CrewAI unavailable or failed
         result = self._direct_api_call(prompt)
         if "error" not in result:
-            return result
+            return _with_plan_defects(result, cycle_plan, requirements)
 
         return result
 

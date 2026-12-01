@@ -60,6 +60,7 @@ from core.prompts import (
     build_support_prompt,
 )
 from core.design_catalog import expand as expand_catalog
+from agents.quality_agent import _with_plan_defects
 from agents.crew_tools import counters as tool_counters
 from agents.crew_tools import publish as publish_artifact
 from agents.crew_tools import reset as reset_artifacts
@@ -973,6 +974,15 @@ class UnifiedCrewPipeline:
                 # because `ui/prototype_render.py` draws the preview from
                 # those fields and does not know about the catalog.
                 expand_catalog(artifacts[key])
+            if key == "quality_report":
+                # The same merge `QualityManagerAgent` performs on the direct
+                # path. Both have to, or the arms would not be reviewed by
+                # the same standard: the crew's quality task never goes
+                # through that agent, so its report would be the only one
+                # the plan's provable defects never reached.
+                artifacts[key] = _with_plan_defects(
+                    artifacts[key], artifacts.get("cycle_plan"),
+                    artifacts.get("requirements"))
 
         usage = getattr(result, "token_usage", None)
         tokens = {}

@@ -1154,7 +1154,8 @@ def run_full_pipeline(api_key: str, session_id: str) -> Dict[str, Any]:
             elif step == "quality":
                 quality_agent = QualityManagerAgent(api_key)
                 report = quality_agent.generate_quality_report(
-                    req, st.session_state.get("interface_design"), db_schema
+                    req, st.session_state.get("interface_design"), db_schema,
+                    st.session_state.get("cycle_plan")
                 )
                 st.session_state.quality_report = report
                 if "error" not in report:
@@ -3676,7 +3677,9 @@ def main() -> None:
                     if analyzer and analyzer.api_key:
                         quality_agent = QualityManagerAgent(analyzer.api_key)
                         with st.spinner("Generating quality report…"):
-                            report = quality_agent.generate_quality_report(req, design, db_schema)
+                            report = quality_agent.generate_quality_report(
+                                req, design, db_schema,
+                                st.session_state.get("cycle_plan"))
                         if isinstance(report, dict) and "error" not in report:
                             st.session_state.quality_report = report
                             try:
@@ -3891,7 +3894,9 @@ def main() -> None:
                                     return DesignGenerationAgent(_key).generate_design(r, feedback=msgs)
 
                                 def _recheck(r, d):
-                                    return QualityManagerAgent(_key).generate_quality_report(r, d, r.get("database_schema"))
+                                    return QualityManagerAgent(_key).generate_quality_report(
+                                        r, d, r.get("database_schema"),
+                                        st.session_state.get("cycle_plan"))
 
                                 _before = len(failing_checks(report))
                                 with st.status("Fixing issues…", expanded=True) as _status:

@@ -175,3 +175,94 @@ class TestSummaryAndNotes:
                      {"tasks": [None, "T1", 7]}):
             assert summary(junk)["tasks"] == 0
             assert defect_notes(junk) == []
+
+
+# ---------------------------------------------------------------------------
+# Feeding the gate
+#
+# `required_fixes` is the field `_gate_of` fails on and `targets_of` reads to
+# pick the artifact a repair regenerates. Putting the plan's provable defects
+# there is what makes the gate act on them.
+# ---------------------------------------------------------------------------
+
+class TestTheGateIsFed:
+
+    def _merge(self, report, plan, req=None):
+        from agents.quality_agent import _with_plan_defects
+        return _with_plan_defects(report, plan, req)
+
+    def test_a_circular_plan_becomes_a_required_fix(self):
+        report = {"checklist": {"traceable": True}, "issues": [],
+                  "required_fixes": []}
+        plan = _plan(_task("T1", depends_on=["T2"]),
+                     _task("T2", depends_on=["T1"]))
+        got = self._merge(report, plan)
+        assert len(got["required_fixes"]) == 1
+        assert "circle" in got["required_fixes"][0]
+
+    def test_a_clean_plan_leaves_the_report_untouched(self):
+        report = {"required_fixes": []}
+        plan = _plan(_task("T1"), _task("T2", depends_on=["T1"]))
+        assert self._merge(report, plan) is report
+
+    def test_the_model_s_own_fixes_are_kept(self):
+        report = {"required_fixes": ["Rename the orders table"]}
+        plan = _plan(_task("T1", depends_on=["T9"]))
+        got = self._merge(report, plan)
+        assert got["required_fixes"][0] == "Rename the orders table"
+        assert len(got["required_fixes"]) == 2
+
+    def test_the_same_note_is_not_added_twice(self):
+        plan = _plan(_task("T1", depends_on=["T9"]))
+        from core.plan_checks import defect_notes
+        note = defect_notes(plan)[0]
+        report = {"required_fixes": [note]}
+        assert self._merge(report, plan)["required_fixes"] == [note]
+
+    def test_the_original_report_is_not_mutated(self):
+        """The run stores the pre-repair report; it must stay as it was."""
+        report = {"required_fixes": []}
+        plan = _plan(_task("T1", depends_on=["T9"]))
+        self._merge(report, plan)
+        assert report["required_fixes"] == []
+
+    def test_no_plan_is_nothing_to_add(self):
+        report = {"required_fixes": []}
+        assert self._merge(report, None) is report
+        assert self._merge(report, "not a plan") is report
+
+    def test_a_failed_review_is_passed_through(self):
+        assert self._merge({"error": "boom"}, _plan(_task("T1", depends_on=["T9"])))
+
+    def test_the_note_routes_the_repair_to_the_plan(self):
+        """`targets_of` picks the artifact from the words in the fix."""
+        from agents.org_flow import targets_of
+        plan = _plan(_task("T1", depends_on=["T9"]))
+        report = self._merge({"required_fixes": []}, plan)
+        artifacts = {"cycle_plan": plan, "design": {}, "database_schema": {}}
+        assert "cycle_plan" in targets_of(report, artifacts)
+
+
+class TestBothArmsAreReviewedAlike:
+    """The crew never calls QualityManagerAgent, so it needs the same merge."""
+
+    def _source(self, relative):
+        import pathlib
+        return (pathlib.Path(__file__).resolve().parents[1]
+                / relative).read_text()
+
+    def test_the_direct_path_merges(self):
+        src = self._source("agents/quality_agent.py")
+        assert src.count("_with_plan_defects(") >= 5     # helper + 4 exits
+
+    def test_the_crew_path_merges(self):
+        src = self._source("agents/crew_pipeline.py")
+        assert "_with_plan_defects(" in src
+        assert 'if key == "quality_report":' in src
+
+    def test_every_caller_passes_the_plan(self):
+        for relative in ("ui/main_ui.py", "evaluation/pipeline_runner.py"):
+            src = self._source(relative)
+            calls = src.count("generate_quality_report(")
+            passed = src.count("cycle_plan") + src.count("plan_ok)")
+            assert calls and passed >= calls, relative

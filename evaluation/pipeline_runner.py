@@ -298,7 +298,11 @@ def run_pipeline(
         _instrument_fallback(quality_agent, "quality", res.fallbacks)
         quality = _timed(
             res, "quality",
-            lambda: quality_agent.generate_quality_report(requirements, design_ok, schema_ok),
+            # The plan goes in too: its provable defects join required_fixes,
+            # which is the field the gate reads. Planning runs before quality,
+            # so `plan_ok` is settled by here.
+            lambda: quality_agent.generate_quality_report(
+                requirements, design_ok, schema_ok, plan_ok),
         )
         res.artifacts["quality_report"] = quality
 
