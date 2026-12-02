@@ -38,10 +38,30 @@ sys.path.insert(0, str(ROOT))
 
 # The model must be fixed BEFORE core.constants is first imported: it reads
 # DEFAULT_MODEL at import time, and get_llm() closes over that module constant.
-# The paper's runs used claude-sonnet-4-5, which still accepts `temperature`;
-# the repo's current default is a Claude 5 model, which does not. Leaving the
-# per-agent overrides in place would silently mix model families across agents.
-_EVAL_MODEL = os.environ.get("EVAL_MODEL", "claude-sonnet-4-5")
+# Leaving the per-agent overrides in place would silently mix model families
+# across agents, so they are blanked below.
+#
+# Pinning is right; the hardcoded fallback was not. This read
+# `os.environ.get("EVAL_MODEL", "claude-sonnet-4-5")` and then *overwrote*
+# DEFAULT_MODEL with it, so `.env` could not reach a sweep at all: setting
+# DEFAULT_MODEL there changed the application and left every run on
+# claude-sonnet-4-5 -- which retired on 30 November 2026. A sweep started
+# after that date would have failed on its first call, after the credit was
+# bought and for a reason nothing on screen would have explained.
+#
+# `.env` is loaded here because this runs at import, before anything else
+# gets the chance, and the order is now explicit: EVAL_MODEL pins the
+# experiment when someone wants a model other than the project's; otherwise
+# the project's own DEFAULT_MODEL is what runs.
+try:
+    from dotenv import load_dotenv as _load_env
+    _load_env(ROOT / ".env")
+except Exception:  # noqa: BLE001 -- the environment may already carry it
+    pass
+
+_EVAL_MODEL = (os.environ.get("EVAL_MODEL")
+               or os.environ.get("DEFAULT_MODEL")
+               or "claude-sonnet-5-5")
 os.environ["DEFAULT_MODEL"] = _EVAL_MODEL
 
 # Blank EVERY MODEL_* override, not an enumerated list of six.

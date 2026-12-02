@@ -250,6 +250,10 @@ def main() -> int:
     parser.add_argument("--start-repeat", type=int, default=1)
     parser.add_argument("--projects", type=int, nargs="*")
     parser.add_argument("--redo-complete", action="store_true")
+    parser.add_argument("--allow-mixed-models", action="store_true",
+                        help="Add runs to a directory built with a different "
+                             "model. Off by default: the result is a dataset "
+                             "whose rows are not comparable.")
     parser.add_argument("--out", type=Path, default=OUT_DIR)
     args = parser.parse_args()
 
@@ -299,6 +303,36 @@ def main() -> int:
     # Claude 5 models reject `temperature`, so both get_llm() and
     # direct_call_kwargs() omit it for them -- equally on both paths. Printing a
     # fixed "T=0.2" would have mislabelled every Claude 5 sweep.
+    # Refuse to add runs to a directory built with another model.
+    #
+    # `already_done` skips a completed run, which is what makes a sweep
+    # resumable -- and what makes it dangerous when the model has changed
+    # since. Pointed at a directory holding runs from an earlier model, the
+    # sweep would skip those, fill the gaps with the new one, and leave a
+    # dataset whose rows are not comparable, each `metrics.json` quietly
+    # naming a different `default_model`. The money is spent and the
+    # comparison is void. A new --out is the whole fix, so the default is to
+    # stop and say so.
+    existing = {}
+    for metrics in sorted(args.out.glob("*/run_*/project_*/metrics.json")):
+        try:
+            model = json.loads(metrics.read_text()).get("default_model")
+        except (OSError, ValueError):
+            continue
+        if model:
+            existing.setdefault(str(model), 0)
+            existing[str(model)] += 1
+    foreign = {m: n for m, n in existing.items() if m != _EVAL_MODEL}
+    if foreign and not args.allow_mixed_models:
+        print(f"error: {args.out} already holds runs from another model: "
+              + ", ".join(f"{m} x{n}" for m, n in sorted(foreign.items())),
+              flush=True)
+        print(f"       this sweep would run {_EVAL_MODEL} and skip those, "
+              "leaving one directory with two models in it.", flush=True)
+        print("       use a fresh --out, or --allow-mixed-models if that is "
+              "really what you want.", flush=True)
+        return 1
+
     _temp = "T=API default (model rejects temperature)" if "-5-" in _EVAL_MODEL else "T=0.2"
     print(f"model      {_EVAL_MODEL}  ({_temp}, max_tokens 16000 on BOTH paths)",
           flush=True)
@@ -332,81 +366,113 @@ def main() -> int:
                           "identical arms.", flush=True)
                     return 1
 
-                reset_usage()
-                # Optional, off unless CREW_TRACE is set. Started here so the
-                # trace covers exactly the run the metrics beside it describe.
-                run_trace.start(args.out)
-                started_at = _now()
-                t0 = time.perf_counter()
-                if condition == B0:
-                    result = run_baseline(project, api_key)
-                elif condition == FLOW:
-                    result = run_flow_pipeline(project, api_key,
-                                               condition=condition)
-                elif condition == FLOW_CYCLES:
-                    result = run_flow_cycles_pipeline(project, api_key,
-                                                      condition=condition)
-                elif condition == CREWAI:
-                    result = run_org_pipeline(project, api_key,
+                try:
+                    reset_usage()
+                    # Optional, off unless CREW_TRACE is set. Started here so the
+                    # trace covers exactly the run the metrics beside it describe.
+                    run_trace.start(args.out)
+                    started_at = _now()
+                    t0 = time.perf_counter()
+                    if condition == B0:
+                        result = run_baseline(project, api_key)
+                    elif condition == FLOW:
+                        result = run_flow_pipeline(project, api_key,
+                                                   condition=condition)
+                    elif condition == FLOW_CYCLES:
+                        result = run_flow_cycles_pipeline(project, api_key,
+                                                          condition=condition)
+                    elif condition == CREWAI:
+                        result = run_org_pipeline(project, api_key,
+                                                  condition=condition)
+                    elif condition == CREW_FULL:
+                        result = run_crew_pipeline(project, api_key, full=True,
+                                                   condition=condition)
+                    else:
+                        result = run_pipeline(project, api_key, skip_quality=False,
                                               condition=condition)
-                elif condition == CREW_FULL:
-                    result = run_crew_pipeline(project, api_key, full=True,
-                                               condition=condition)
-                else:
-                    result = run_pipeline(project, api_key, skip_quality=False,
-                                          condition=condition)
-                usage = snapshot()
-                result.condition = f"{condition}/run_{repeat}"
-                out = result.save(args.out)
-                (out / "usage.json").write_text(json.dumps(usage, indent=2), encoding="utf-8")
-                # The trace lands beside the two files it explains. metrics.json
-                # says what a run cost and whether it finished; this says what
-                # happened inside it, which is where every finding so far came
-                # from -- self-delegation, a 167-call tool loop, whether the
-                # specialists reached their tools at all.
-                traced = run_trace.finish(out / "trace.jsonl")
-                if traced:
-                    (out / "trace_counts.json").write_text(
-                        json.dumps(run_trace.counts(), indent=2), encoding="utf-8")
+                    usage = snapshot()
+                    result.condition = f"{condition}/run_{repeat}"
+                    out = result.save(args.out)
+                    (out / "usage.json").write_text(json.dumps(usage, indent=2), encoding="utf-8")
+                    # The trace lands beside the two files it explains. metrics.json
+                    # says what a run cost and whether it finished; this says what
+                    # happened inside it, which is where every finding so far came
+                    # from -- self-delegation, a 167-call tool loop, whether the
+                    # specialists reached their tools at all.
+                    traced = run_trace.finish(out / "trace.jsonl")
+                    if traced:
+                        (out / "trace_counts.json").write_text(
+                            json.dumps(run_trace.counts(), indent=2), encoding="utf-8")
 
-                ok = result.completed
-                completed += int(ok)
-                path_check = _took_expected_path(out, condition)
-                with order_log.open("a", encoding="utf-8") as fh:
-                    fh.write(json.dumps({
-                        "position": position,
-                        "repeat": repeat,
-                        "project_id": project["id"],
-                        "condition": condition,
-                        "slot_in_pair": slot,
-                        "started_at": started_at,
-                        "wall_s": round(time.perf_counter() - t0, 2),
-                        "total_latency_s": result.total_latency_s,
-                        "completed": ok,
-                        "path_check": path_check,
-                        "usage": usage,
-                        "errors": result.errors,
-                        "model": _EVAL_MODEL,
-                    }) + "\n")
+                    ok = result.completed
+                    completed += int(ok)
+                    path_check = _took_expected_path(out, condition)
+                    with order_log.open("a", encoding="utf-8") as fh:
+                        fh.write(json.dumps({
+                            "position": position,
+                            "repeat": repeat,
+                            "project_id": project["id"],
+                            "condition": condition,
+                            "slot_in_pair": slot,
+                            "started_at": started_at,
+                            "wall_s": round(time.perf_counter() - t0, 2),
+                            "total_latency_s": result.total_latency_s,
+                            "completed": ok,
+                            "path_check": path_check,
+                            "usage": usage,
+                            "errors": result.errors,
+                            "model": _EVAL_MODEL,
+                        }) + "\n")
 
-                print(f"    [{position:>2}/{total_runs}] {condition:<7} "
-                      f"{'COMPLETE' if ok else 'INCOMPLETE'}  "
-                      f"{result.total_latency_s:>6.1f}s  "
-                      f"{usage['total_tokens']:>7} tok  path={path_check}", flush=True)
-                for agent, err in result.errors.items():
-                    print(f"        FAILED {agent}: {err}", flush=True)
+                    print(f"    [{position:>2}/{total_runs}] {condition:<7} "
+                          f"{'COMPLETE' if ok else 'INCOMPLETE'}  "
+                          f"{result.total_latency_s:>6.1f}s  "
+                          f"{usage['total_tokens']:>7} tok  path={path_check}", flush=True)
+                    for agent, err in result.errors.items():
+                        print(f"        FAILED {agent}: {err}", flush=True)
 
-                lowered = [err.lower() for err in result.errors.values()]
-                for markers, message in (
-                    (_AUTH_MARKERS, "the API rejected the credentials"),
-                    (_BILLING_MARKERS, "the API account is out of credit"),
-                    (_HTTP_FATAL_MARKERS, "the API rejected the request (4xx)"),
-                    (_NETWORK_MARKERS, "the API host is unreachable"),
-                ):
-                    if any(m in err for err in lowered for m in markers):
-                        print(f"\nerror: {message}. Aborting; completed runs are kept, "
-                              "so re-running the same command resumes.", flush=True)
-                        return 1
+                    lowered = [err.lower() for err in result.errors.values()]
+                    for markers, message in (
+                        (_AUTH_MARKERS, "the API rejected the credentials"),
+                        (_BILLING_MARKERS, "the API account is out of credit"),
+                        (_HTTP_FATAL_MARKERS, "the API rejected the request (4xx)"),
+                        (_NETWORK_MARKERS, "the API host is unreachable"),
+                    ):
+                        if any(m in err for err in lowered for m in markers):
+                            print(f"\nerror: {message}. Aborting; completed runs are kept, "
+                                  "so re-running the same command resumes.", flush=True)
+                            return 1
+                except Exception as exc:  # noqa: BLE001
+                    # One run must not take the sweep down with it.
+                    #
+                    # Every step inside the pipelines already catches its
+                    # own failures, so reaching here means something broke
+                    # outside them -- saving, accounting, the trace. The
+                    # cost of letting it propagate is the whole remaining
+                    # sweep: hours of runs that were going to be paid for
+                    # anyway, abandoned because run three of twenty hit an
+                    # unexpected error. `already_done` means re-running the
+                    # same command picks up exactly where this left off.
+                    #
+                    # KeyboardInterrupt is not an Exception and is not
+                    # caught: a sweep the operator stops should stop.
+                    print(f"    [{position:>2}/{total_runs}] {condition:<7} ERRORED  {type(exc).__name__}: {str(exc)[:120]}", flush=True)
+                    try:
+                        with order_log.open("a", encoding="utf-8") as fh:
+                            fh.write(json.dumps({
+                                "position": position,
+                                "repeat": repeat,
+                                "project_id": project["id"],
+                                "condition": condition,
+                                "slot_in_pair": slot,
+                                "started_at": started_at,
+                                "completed": False,
+                                "harness_error": f"{type(exc).__name__}: {exc}"[:300],
+                                "model": _EVAL_MODEL,
+                            }) + "\n")
+                    except Exception:  # noqa: BLE001
+                        pass
+                    continue
 
     print(f"\nfinished   {_now()}", flush=True)
     print(f"completed  {completed}/{total} runs in "
