@@ -90,7 +90,8 @@ def shape(schema: Dict[str, Any]) -> Dict[str, int]:
 
 
 def ask(model_id: str, schema: Dict[str, Any],
-        use_messages: bool) -> Tuple[Optional[bool], str]:
+        use_messages: bool,
+        base_url: str = "https://api.anthropic.com") -> Tuple[Optional[bool], str]:
     """Send one request carrying the schema.
 
     Returns (accepted, message), where accepted is None for "could not ask".
@@ -105,8 +106,9 @@ def ask(model_id: str, schema: Dict[str, Any],
     if not key:
         return None, ("ANTHROPIC_API_KEY is not set (checked the environment "
                       "and .env)")
-    endpoint = ("https://api.anthropic.com/v1/messages" if use_messages
-                else "https://api.anthropic.com/v1/messages/count_tokens")
+    base = base_url.rstrip("/")
+    endpoint = (f"{base}/v1/messages" if use_messages
+                else f"{base}/v1/messages/count_tokens")
     body: Dict[str, Any] = {
         "model": model_id,
         "messages": [{"role": "user", "content": "ping"}],
@@ -149,6 +151,12 @@ def main() -> int:
                              "free count_tokens endpoint.")
     parser.add_argument("--model", default=os.getenv("DEFAULT_MODEL")
                         or "claude-sonnet-5-5")
+    # So the probe itself can be exercised before anyone pays for it: point
+    # it at a stub that answers the way the API would, and read the output
+    # you will get on the day the account has credit.
+    parser.add_argument("--base-url", default="https://api.anthropic.com",
+                        help="Where to send the request. For testing the "
+                             "probe against a stub, not for normal use.")
     args = parser.parse_args()
 
     # The key lives in .env, as it does for every other entry point here;
@@ -165,8 +173,11 @@ def main() -> int:
     print(f"  limits named by the refusals: optional < {OPTIONAL_LIMIT}, "
           f"unions < {UNION_LIMIT}")
     if args.online:
+        where = "" if args.base_url == "https://api.anthropic.com" else \
+            f" at {args.base_url}"
         print(f"  asking {args.model} via "
-              f"{'/v1/messages' if args.messages else 'count_tokens (free)'}")
+              f"{'/v1/messages' if args.messages else 'count_tokens (free)'}"
+              f"{where}")
     print()
     print(f"  {'schema':18} {'optional':>9} {'unions':>7}   verdict")
     print("  " + "-" * 62)
@@ -184,7 +195,8 @@ def main() -> int:
                  or counts["unions"] >= UNION_LIMIT else "within")
         verdict = local
         if args.online:
-            ok, message = ask(args.model, schema, args.messages)
+            ok, message = ask(args.model, schema, args.messages,
+                              args.base_url)
             if ok is None:
                 verdict = f"UNASKED: {message}"
                 unasked.append(label)

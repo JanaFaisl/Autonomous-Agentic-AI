@@ -138,3 +138,63 @@ class TestUnaskedIsNotRefused:
         ok, message = schema_probe.ask("m", {"type": "object"}, False)
         assert ok is None
         assert "could not reach" in message
+
+
+def test_the_probe_works_end_to_end_against_a_stub():
+    """Proves the instrument before anyone pays to run it.
+
+    A stub on localhost answers the way the API does: it counts the schema
+    the same way and refuses one over the limits with the same wording. The
+    probe then has to report five acceptances and one refusal — which is the
+    output the account will produce on the day it has credit.
+    """
+    import json
+    import threading
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+
+    from evaluation.schema_probe import OPTIONAL_LIMIT, ask, models, shape
+    from core.direct_mode import schema_of
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            schema = (((body.get("output_config") or {}).get("format")
+                       or {}).get("schema")) or {}
+            counts = shape(schema)
+            if counts["optional"] >= OPTIONAL_LIMIT:
+                payload = {"error": {"message": "too many optional parameters "
+                                                f"({counts['optional']})"}}
+                code = 400
+            else:
+                payload, code = {"input_tokens": 12}, 200
+            raw = json.dumps(payload).encode()
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(raw)))
+            self.end_headers()
+            self.wfile.write(raw)
+
+        def log_message(self, *args):
+            pass
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    import os
+    saved = os.environ.get("ANTHROPIC_API_KEY")
+    os.environ["ANTHROPIC_API_KEY"] = "stub-key"
+    try:
+        verdicts = {label: ask("claude-sonnet-5-5", schema_of(model), False, base)
+                    for label, model in models()}
+    finally:
+        server.shutdown()
+        if saved is None:
+            os.environ.pop("ANTHROPIC_API_KEY", None)
+        else:
+            os.environ["ANTHROPIC_API_KEY"] = saved
+
+    accepted = [k for k, (ok, _) in verdicts.items() if ok is True]
+    refused = {k: msg for k, (ok, msg) in verdicts.items() if ok is False}
+    assert sorted(refused) == ["design"]
+    assert "too many optional parameters" in refused["design"]
+    assert len(accepted) == 5
