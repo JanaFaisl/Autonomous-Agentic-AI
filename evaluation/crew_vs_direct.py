@@ -346,7 +346,12 @@ def main() -> int:
         _here_crewai = str(getattr(_crewai, "__version__", "") or "")
     except Exception:  # noqa: BLE001
         _here_crewai = ""
-    seen = {"default_model": {}, "crewai_version": {}}
+    # And the design token budget. It is the third thing that makes runs
+    # incomparable and the last to be noticed: a 16000-token design run and a
+    # 32000-token one differ in whether the largest artifact survives at all
+    # -- measured, not supposed, on 2 Dec 2026, where the same project and arm
+    # lost its design at 16000 and produced 65,250 characters of it at 32000.
+    seen = {"default_model": {}, "crewai_version": {}, "design_max_tokens": {}}
     for metrics in sorted(args.out.glob("*/run_*/project_*/metrics.json")):
         try:
             stored = json.loads(metrics.read_text())
@@ -357,8 +362,14 @@ def main() -> int:
             if value:
                 seen[field][str(value)] = seen[field].get(str(value), 0) + 1
     mismatches = []
+    try:
+        from core.constants import DESIGN_MAX_TOKENS as _here_design
+        _here_design_s = str(_here_design)
+    except Exception:  # noqa: BLE001
+        _here_design_s = ""
     for field, here in (("default_model", _EVAL_MODEL),
-                        ("crewai_version", _here_crewai)):
+                        ("crewai_version", _here_crewai),
+                        ("design_max_tokens", _here_design_s)):
         if not here:
             continue          # nothing to compare against, so nothing to say
         foreign = {v: n for v, n in seen[field].items() if v != here}
@@ -377,8 +388,9 @@ def main() -> int:
         return 1
 
     _temp = "T=API default (model rejects temperature)" if "-5-" in _EVAL_MODEL else "T=0.2"
-    print(f"model      {_EVAL_MODEL}  ({_temp}, max_tokens 16000 on BOTH paths)",
-          flush=True)
+    from core.constants import DEFAULT_MAX_TOKENS as _dft, DESIGN_MAX_TOKENS as _dsg
+    print(f"model      {_EVAL_MODEL}  ({_temp}, max_tokens {_dft} and "
+          f"{_dsg} for design, on BOTH paths)", flush=True)
     print(f"out        {args.out}", flush=True)
     print(f"triples    repeats {repeats.start}-{repeats.stop - 1} x {len(selected)} "
           f"projects x {len(CONDITIONS)} conditions "

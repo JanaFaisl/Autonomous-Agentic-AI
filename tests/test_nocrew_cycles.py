@@ -257,3 +257,31 @@ def _install_fake_agents(monkeypatch, calls: List[str], verdict: str,
                        ("QualityManagerAgent", Quality),
                        ("SupportManagerAgent", Support)):
         monkeypatch.setattr(agents, name, fake, raising=True)
+
+
+class TestTheDirectoryGuardCoversTheTokenBudget:
+    """Three things make stored runs incomparable, not two.
+
+    A 16000-token design run and a 32000-token one differ in whether the
+    largest artifact survives: measured on 2 Dec 2026, the same project and
+    arm lost its design at 16000 and produced 65,250 characters of it at
+    32000. Mixing them in one directory would look like one dataset.
+    """
+
+    def test_all_three_fields_are_checked(self):
+        import inspect
+
+        from evaluation import crew_vs_direct as cvd
+
+        source = inspect.getsource(cvd.main)
+        for field in ("default_model", "crewai_version", "design_max_tokens"):
+            assert f'"{field}"' in source, f"{field} is not guarded"
+
+    def test_a_run_records_the_budget_it_used(self):
+        import inspect
+
+        from evaluation.pipeline_runner import PipelineResult
+
+        source = inspect.getsource(PipelineResult.save)
+        assert "design_max_tokens" in source
+        assert "default_max_tokens" in source
