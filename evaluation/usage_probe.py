@@ -193,6 +193,23 @@ def install() -> bool:
             return response
 
         httpx.Client.send = send  # type: ignore[assignment]
+
+        # And the async transport. No arm is known to use it -- a stubbed
+        # CREWAI run matched the server's count exactly, 54 to 54, with only
+        # the sync client patched -- but the cost of being wrong is silent
+        # and one-directional: a model call on the async client would be
+        # missing from every token figure, with nothing in the output to say
+        # so. `hosts` would not catch it either, since it is filled from the
+        # same inspection.
+        _orig_asend = httpx.AsyncClient.send
+
+        async def asend(self: Any, *args: Any, **kwargs: Any):
+            response = await _orig_asend(self, *args, **kwargs)
+            if not kwargs.get("stream"):
+                _inspect(response)
+            return response
+
+        httpx.AsyncClient.send = asend  # type: ignore[assignment]
         patched = True
     except Exception:
         pass

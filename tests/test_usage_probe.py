@@ -151,3 +151,24 @@ def test_inspecting_never_raises_and_never_alters_the_reply():
     hostile = Hostile()
     usage_probe._inspect(hostile)        # must not propagate
     assert usage_probe.snapshot()["calls"] == 0
+
+
+def test_both_httpx_transports_are_patched():
+    """A model call on the async client would be invisible, not wrong-looking.
+
+    `install()` is global and idempotent, so this restores what it replaces
+    rather than leaving the patch on for the rest of the session.
+    """
+    import httpx
+
+    before_sync = httpx.Client.send
+    before_async = httpx.AsyncClient.send
+    try:
+        usage_probe._INSTALLED = False
+        assert usage_probe.install() is True
+        assert httpx.Client.send is not before_sync
+        assert httpx.AsyncClient.send is not before_async
+    finally:
+        httpx.Client.send = before_sync
+        httpx.AsyncClient.send = before_async
+        usage_probe._INSTALLED = False
