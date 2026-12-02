@@ -266,3 +266,51 @@ class TestBothArmsAreReviewedAlike:
             calls = src.count("generate_quality_report(")
             passed = src.count("cycle_plan") + src.count("plan_ok)")
             assert calls and passed >= calls, relative
+
+
+# ---------------------------------------------------------------------------
+# The project corpus
+# ---------------------------------------------------------------------------
+
+class TestTheProjectCorpus:
+
+    def test_every_project_has_a_gold_entry(self):
+        """A project without one scores no recall, silently."""
+        import json
+        import pathlib
+
+        from evaluation.projects import PROJECTS
+        root = pathlib.Path(__file__).resolve().parents[1]
+        gold = json.loads((root / "evaluation" / "gold"
+                           / "gold_reference.json").read_text())
+        missing = [p["id"] for p in PROJECTS
+                   if str(p["id"]) not in gold["projects"]]
+        assert missing == [], f"projects with no gold reference: {missing}"
+
+    def test_a_gold_entry_quotes_its_project_s_own_sentence(self):
+        """The reference is written from the input; a mismatch means drift."""
+        import json
+        import pathlib
+
+        from evaluation.projects import PROJECTS
+        root = pathlib.Path(__file__).resolve().parents[1]
+        gold = json.loads((root / "evaluation" / "gold"
+                           / "gold_reference.json").read_text())
+        for project in PROJECTS:
+            entry = gold["projects"].get(str(project["id"]))
+            if entry and entry.get("input"):
+                assert entry["input"].strip() == project["input"].strip(), \
+                    f"project {project['id']}'s gold input does not match"
+
+    def test_the_live_api_suite_uses_the_one_project_list(self):
+        """It used to keep a copy, and the copy had gone stale.
+
+        `evaluation/projects.py` calls itself the single source of truth and
+        asked for this in its docstring; a sixth project was added and the
+        duplicate still held five, so the live suite would have skipped it.
+        """
+        import pathlib
+        src = (pathlib.Path(__file__).resolve().parents[1]
+               / "tests" / "test_integration_real_llm.py").read_text()
+        assert "from evaluation.projects import PROJECTS" in src
+        assert "PROJECTS = [" not in src

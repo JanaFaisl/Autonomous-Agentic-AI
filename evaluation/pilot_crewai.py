@@ -45,6 +45,8 @@ import sys
 from pathlib import Path
 from typing import Optional, Set
 
+from evaluation.projects import PROJECTS as _PROJECTS
+
 ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
@@ -208,7 +210,10 @@ def report(out: Path, produced: Optional[Set[str]] = None) -> int:
         if tokens:
             print(f"  tokens for the sweep    ~{tokens * SWEEP_RUNS:,}")
         print("\n  Run it five ways with:")
-        print("    for p in 1 2 3 4 5; do venv/bin/python3 -m evaluation.crew_vs_direct \\")
+        # Driven from PROJECTS, so adding a project cannot leave this line
+        # printing a command that silently skips it.
+        _ids = " ".join(str(_p["id"]) for _p in _PROJECTS)
+        print(f"    for p in {_ids}; do venv/bin/python3 -m evaluation.crew_vs_direct \\")
         print("      --arms CREWAI --repeats 2 --projects $p & done; wait")
     parallel = seconds * (SWEEP_RUNS / PARALLEL_WAYS)
 
