@@ -33,6 +33,7 @@ class FakeResponse:
 
 MESSAGE = {
     "id": "msg_1",
+    "stop_reason": "end_turn",
     "content": [{"type": "text", "text": "hello"}],
     "usage": {
         "input_tokens": 100,
@@ -172,3 +173,49 @@ def test_both_httpx_transports_are_patched():
         httpx.Client.send = before_sync
         httpx.AsyncClient.send = before_async
         usage_probe._INSTALLED = False
+
+
+class TestWhyARepliedEnded:
+    """A truncated artifact has to name its own cause.
+
+    One CREWAI run lost its design artifact to a JSON document cut at 36,267
+    characters, and nothing in the stored run could say whether the budget
+    cut it (`max_tokens`, so raise the budget) or the model thought it had
+    finished (`end_turn`, so the budget is innocent). These are what make
+    that answerable.
+    """
+
+    def test_each_reply_contributes_one_stop_reason(self):
+        usage_probe._inspect(FakeResponse(MESSAGE))
+        usage_probe._inspect(FakeResponse(
+            {**MESSAGE, "stop_reason": "max_tokens"}))
+        snap = usage_probe.snapshot()
+        assert snap["stop_reasons"] == {"end_turn": 1, "max_tokens": 1}
+        assert sum(snap["stop_reasons"].values()) == snap["calls"]
+
+    def test_the_peak_reply_is_kept_not_the_last(self):
+        usage_probe._inspect(FakeResponse(
+            {**MESSAGE, "usage": {"input_tokens": 1, "output_tokens": 9000}}))
+        usage_probe._inspect(FakeResponse(
+            {**MESSAGE, "usage": {"input_tokens": 1, "output_tokens": 12}}))
+        assert usage_probe.snapshot()["max_output_tokens"] == 9000
+
+    def test_a_count_tokens_reply_contributes_none(self):
+        usage_probe._inspect(FakeResponse(
+            COUNT_TOKENS,
+            url="https://api.anthropic.com/v1/messages/count_tokens"))
+        snap = usage_probe.snapshot()
+        assert snap["stop_reasons"] == {}
+        assert snap["max_output_tokens"] == 0
+
+    def test_a_reply_without_the_field_is_named_not_dropped(self):
+        payload = {k: v for k, v in MESSAGE.items() if k != "stop_reason"}
+        usage_probe._inspect(FakeResponse(payload))
+        assert usage_probe.snapshot()["stop_reasons"] == {"(absent)": 1}
+
+    def test_reset_clears_both(self):
+        usage_probe._inspect(FakeResponse(MESSAGE))
+        usage_probe.reset()
+        snap = usage_probe.snapshot()
+        assert snap["stop_reasons"] == {}
+        assert snap["max_output_tokens"] == 0

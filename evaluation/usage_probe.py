@@ -50,6 +50,16 @@ _TOTALS: Dict[str, int] = {f: 0 for f in _FIELDS}
 # defaults to gpt-5.4-mini, both regardless of which API key is present. This
 # makes the claim checkable instead of assumed.
 _HOSTS: Dict[str, int] = {}
+# Why each reply ended, counted. A run that loses an artifact to a truncated
+# JSON document cannot otherwise say so: `max_tokens` means the budget cut the
+# answer off and raising it is the fix, while `end_turn` means the model
+# thought it had finished and the budget is not the problem at all. One
+# CREWAI run lost its design artifact to a document cut at 36,267 characters
+# and nothing in the stored run could tell those two apart.
+_STOPS: Dict[str, int] = {}
+# The largest single reply's output, so the margin against the cap is visible
+# without re-deriving it from the artifact's size.
+_PEAK_OUTPUT = {"tokens": 0}
 _INSTALLED = False
 
 
@@ -58,6 +68,8 @@ def reset() -> None:
     for f in _FIELDS:
         _TOTALS[f] = 0
     _HOSTS.clear()
+    _STOPS.clear()
+    _PEAK_OUTPUT["tokens"] = 0
 
 
 def snapshot() -> Dict[str, int]:
@@ -96,6 +108,11 @@ def snapshot() -> Dict[str, int]:
     # api.anthropic.com means the model was not held fixed, whatever the
     # configuration said.
     out["hosts"] = dict(sorted(_HOSTS.items()))
+    # `stop_reasons` is per reply, so it sums to `calls`. A non-zero
+    # `max_tokens` entry is a cut answer, which is what turns "the artifact
+    # would not parse" from a symptom into a cause.
+    out["stop_reasons"] = dict(sorted(_STOPS.items()))
+    out["max_output_tokens"] = _PEAK_OUTPUT["tokens"]
     return out
 
 
@@ -125,6 +142,13 @@ def _record(payload: Any) -> None:
     _TOTALS["calls"] += 1
     _TOTALS["input_tokens"] += inp
     _TOTALS["output_tokens"] += out
+    # A reply with no `stop_reason` is counted under a name of its own
+    # rather than dropped: the field is always present on a real message, so
+    # its absence is itself worth seeing.
+    reason = payload.get("stop_reason") or "(absent)"
+    _STOPS[str(reason)] = _STOPS.get(str(reason), 0) + 1
+    if out > _PEAK_OUTPUT["tokens"]:
+        _PEAK_OUTPUT["tokens"] = out
     for key in ("cache_creation_input_tokens", "cache_read_input_tokens"):
         value = usage.get(key)
         if isinstance(value, int):

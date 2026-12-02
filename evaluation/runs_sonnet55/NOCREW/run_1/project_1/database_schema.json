@@ -1,0 +1,1164 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Accounts for customers, admins and delivery drivers",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "nullable": false
+        },
+        {
+          "name": "full_name",
+          "type": "varchar(150)",
+          "nullable": false
+        },
+        {
+          "name": "phone",
+          "type": "varchar(30)",
+          "nullable": true,
+          "notes": "Encrypted at rest"
+        },
+        {
+          "name": "role",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'customer'",
+          "notes": "customer, admin or driver"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "deleted_at",
+          "type": "timestamptz",
+          "nullable": true,
+          "notes": "Supports deletion/anonymization requests within 30 days"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "email",
+        "role"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "addresses",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "orders",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "deliveries",
+          "fk": "driver_id",
+          "ref": "id",
+          "notes": "Driver assignments"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "notifications",
+          "fk": "user_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "addresses",
+      "purpose": "Saved customer delivery addresses",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "label",
+          "type": "varchar(50)",
+          "nullable": true
+        },
+        {
+          "name": "recipient_name",
+          "type": "varchar(150)",
+          "nullable": false
+        },
+        {
+          "name": "street_line1",
+          "type": "varchar(255)",
+          "nullable": false,
+          "notes": "Encrypted at rest"
+        },
+        {
+          "name": "street_line2",
+          "type": "varchar(255)",
+          "nullable": true
+        },
+        {
+          "name": "city",
+          "type": "varchar(100)",
+          "nullable": false
+        },
+        {
+          "name": "state_region",
+          "type": "varchar(100)",
+          "nullable": true
+        },
+        {
+          "name": "postal_code",
+          "type": "varchar(20)",
+          "nullable": false
+        },
+        {
+          "name": "country",
+          "type": "varchar(2)",
+          "nullable": false
+        },
+        {
+          "name": "latitude",
+          "type": "numeric(9,6)",
+          "nullable": true
+        },
+        {
+          "name": "longitude",
+          "type": "numeric(9,6)",
+          "nullable": true
+        },
+        {
+          "name": "is_default",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "occasions",
+      "purpose": "Occasions used to filter bouquets (birthday, anniversary, etc.)",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "name",
+          "type": "varchar(100)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "slug",
+          "type": "varchar(100)",
+          "nullable": false,
+          "unique": true
+        }
+      ],
+      "indexes": [
+        "slug"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "product_occasions",
+          "fk": "occasion_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "products",
+      "purpose": "Flowers and bouquets in the catalog with price and stock",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "sku",
+          "type": "varchar(50)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "name",
+          "type": "varchar(200)",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "product_type",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'bouquet'",
+          "notes": "flower or bouquet"
+        },
+        {
+          "name": "price_cents",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "char(3)",
+          "nullable": false,
+          "default": "'USD'"
+        },
+        {
+          "name": "stock_quantity",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "name",
+        "price_cents",
+        "is_active",
+        "stock_quantity"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "product_images",
+          "fk": "product_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "product_occasions",
+          "fk": "product_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "inventory_adjustments",
+          "fk": "product_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "product_images",
+      "purpose": "Photos for products",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "url",
+          "type": "varchar(500)",
+          "nullable": false
+        },
+        {
+          "name": "alt_text",
+          "type": "varchar(200)",
+          "nullable": true
+        },
+        {
+          "name": "sort_order",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        }
+      ],
+      "indexes": [
+        "product_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "products",
+          "fk": "product_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "product_occasions",
+      "purpose": "Junction table linking products and occasions (many-to-many)",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "occasion_id",
+          "type": "uuid",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        "product_id",
+        "occasion_id",
+        "UNIQUE (product_id, occasion_id)"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "products",
+          "fk": "product_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "occasions",
+          "fk": "occasion_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "carts",
+      "purpose": "Shopping cart per customer",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "cart_items",
+          "fk": "cart_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "cart_items",
+      "purpose": "Products in a cart",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "cart_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "added_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "cart_id",
+        "product_id",
+        "UNIQUE (cart_id, product_id)"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "carts",
+          "fk": "cart_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "products",
+          "fk": "product_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "delivery_time_slots",
+      "purpose": "Selectable delivery time windows",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "label",
+          "type": "varchar(50)",
+          "nullable": false
+        },
+        {
+          "name": "start_time",
+          "type": "time",
+          "nullable": false
+        },
+        {
+          "name": "end_time",
+          "type": "time",
+          "nullable": false
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        }
+      ],
+      "indexes": [
+        "is_active"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "orders",
+          "fk": "time_slot_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "orders",
+      "purpose": "Customer orders with delivery details and status",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "order_number",
+          "type": "varchar(30)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "address_id",
+          "type": "uuid",
+          "nullable": true,
+          "notes": "Reference to saved address; may be null if deleted"
+        },
+        {
+          "name": "time_slot_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "varchar(30)",
+          "nullable": false,
+          "default": "'placed'",
+          "notes": "placed, preparing, out_for_delivery, delivered, cancelled"
+        },
+        {
+          "name": "delivery_date",
+          "type": "date",
+          "nullable": false,
+          "notes": "Must not be in the past at checkout"
+        },
+        {
+          "name": "gift_message",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "ship_recipient_name",
+          "type": "varchar(150)",
+          "nullable": false,
+          "notes": "Address snapshot"
+        },
+        {
+          "name": "ship_street_line1",
+          "type": "varchar(255)",
+          "nullable": false
+        },
+        {
+          "name": "ship_street_line2",
+          "type": "varchar(255)",
+          "nullable": true
+        },
+        {
+          "name": "ship_city",
+          "type": "varchar(100)",
+          "nullable": false
+        },
+        {
+          "name": "ship_state_region",
+          "type": "varchar(100)",
+          "nullable": true
+        },
+        {
+          "name": "ship_postal_code",
+          "type": "varchar(20)",
+          "nullable": false
+        },
+        {
+          "name": "ship_country",
+          "type": "varchar(2)",
+          "nullable": false
+        },
+        {
+          "name": "ship_latitude",
+          "type": "numeric(9,6)",
+          "nullable": true
+        },
+        {
+          "name": "ship_longitude",
+          "type": "numeric(9,6)",
+          "nullable": true
+        },
+        {
+          "name": "subtotal_cents",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "delivery_fee_cents",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "total_cents",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "char(3)",
+          "nullable": false,
+          "default": "'USD'"
+        },
+        {
+          "name": "placed_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "status",
+        "delivery_date",
+        "placed_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "addresses",
+          "fk": "address_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "delivery_time_slots",
+          "fk": "time_slot_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "order_items",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "payments",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "order_status_history",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-one",
+          "to_table": "deliveries",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "notifications",
+          "fk": "order_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "order_items",
+      "purpose": "Line items of an order with price snapshot",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "product_name",
+          "type": "varchar(200)",
+          "nullable": false
+        },
+        {
+          "name": "unit_price_cents",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "line_total_cents",
+          "type": "integer",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        "order_id",
+        "product_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "orders",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "products",
+          "fk": "product_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "payments",
+      "purpose": "Stripe payment records; no card data stored",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "provider",
+          "type": "varchar(30)",
+          "nullable": false,
+          "default": "'stripe'"
+        },
+        {
+          "name": "provider_payment_intent_id",
+          "type": "varchar(255)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "amount_cents",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "char(3)",
+          "nullable": false,
+          "default": "'USD'"
+        },
+        {
+          "name": "status",
+          "type": "varchar(30)",
+          "nullable": false,
+          "notes": "pending, succeeded, failed, refunded"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "order_id",
+        "status"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "orders",
+          "fk": "order_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "order_status_history",
+      "purpose": "Audit trail of order status changes for tracking",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "varchar(30)",
+          "nullable": false
+        },
+        {
+          "name": "changed_by_user_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "note",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "order_id",
+        "created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "orders",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "changed_by_user_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "deliveries",
+      "purpose": "Driver assignment and delivery tracking per order",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "driver_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "varchar(30)",
+          "nullable": false,
+          "default": "'assigned'",
+          "notes": "assigned, picked_up, delivered, failed"
+        },
+        {
+          "name": "estimated_arrival_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "current_latitude",
+          "type": "numeric(9,6)",
+          "nullable": true
+        },
+        {
+          "name": "current_longitude",
+          "type": "numeric(9,6)",
+          "nullable": true
+        },
+        {
+          "name": "assigned_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "delivered_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "driver_id",
+        "status"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-one",
+          "to_table": "orders",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "driver_id",
+          "ref": "id",
+          "notes": "User with driver role"
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "purpose": "Push/email notifications sent on order status changes",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "channel",
+          "type": "varchar(20)",
+          "nullable": false,
+          "notes": "push or email"
+        },
+        {
+          "name": "title",
+          "type": "varchar(200)",
+          "nullable": false
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'pending'",
+          "notes": "pending, sent, failed"
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "order_id",
+        "status"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "orders",
+          "fk": "order_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "inventory_adjustments",
+      "purpose": "Audit log of stock changes made by staff or orders",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "product_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "adjusted_by_user_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "quantity_change",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "reason",
+          "type": "varchar(100)",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "product_id",
+        "created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "products",
+          "fk": "product_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "adjusted_by_user_id",
+          "ref": "id"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "PostgreSQL is used; uuid primary keys are generated with gen_random_uuid().",
+    "Roles (customer, admin, driver) are stored as a single role column on users, since each user has one role.",
+    "Prices are stored as integer cents; products are out of stock/unavailable when stock_quantity is 0 or is_active is false.",
+    "Card data is never stored; only Stripe payment intent identifiers are kept in payments.",
+    "Orders snapshot the delivery address and item prices so history stays accurate if addresses or prices change or personal data is deleted.",
+    "Reorder is implemented in application logic by copying order_items into cart_items at current prices.",
+    "Sensitive personal fields (phone, addresses) are encrypted at rest; user deletion is handled via deleted_at and anonymization within 30 days.",
+    "Past delivery dates are rejected by application validation.",
+    "Each order has at most one delivery record and one driver assigned at a time.",
+    "Composite unique constraints are listed in the indexes arrays."
+  ]
+}

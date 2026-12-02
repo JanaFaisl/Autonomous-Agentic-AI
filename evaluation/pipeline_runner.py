@@ -170,6 +170,17 @@ class PipelineResult:
         # named. Only `design` is over, and it is the artifact the arms are
         # least alike on, so a stored run has to say it rather than leave a
         # reader to assume all six were policed.
+        # The design token budget this run was made with. `metrics.json`
+        # already guards against mixing models and crewai versions in one
+        # directory; this is the third thing that makes runs incomparable and
+        # the only one not yet recorded. A directory holding 16000-token and
+        # 32000-token design runs would look like one dataset.
+        try:
+            from core.constants import DESIGN_MAX_TOKENS, DEFAULT_MAX_TOKENS
+            meta["design_max_tokens"] = DESIGN_MAX_TOKENS
+            meta["default_max_tokens"] = DEFAULT_MAX_TOKENS
+        except Exception:
+            pass
         try:
             from core.direct_mode import SCHEMA_ENFORCED
             meta["schema_enforced"] = dict(sorted(SCHEMA_ENFORCED.items()))

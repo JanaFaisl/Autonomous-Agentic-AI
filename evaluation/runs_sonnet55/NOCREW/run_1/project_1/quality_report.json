@@ -1,0 +1,35 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {},
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Guest browsing vs. carts",
+      "message": "The Sign In screen offers 'Continue as Guest', but requirements do not define guest access and carts.user_id is NOT NULL and UNIQUE, so a guest cannot hold a cart or check out."
+    },
+    {
+      "severity": "Medium",
+      "item": "Notification preferences",
+      "message": "The design has push and email notification toggles on Order Tracking and Profile, but the schema has no table or columns for per-user notification preferences or push device tokens."
+    },
+    {
+      "severity": "Medium",
+      "item": "Privacy: order address snapshot",
+      "message": "The orders table stores plaintext ship_* address fields and gift_message that are not marked as encrypted or anonymized, which conflicts with the requirement that personal data be encrypted at rest and deletable within 30 days."
+    }
+  ],
+  "required_fixes": [
+    "Either remove 'Continue as Guest' (or limit it to browsing only), or add guest cart and checkout support with a nullable user_id or a session identifier.",
+    "Add a notification_preferences table (or user columns) and a device_tokens table to back the push and email toggles.",
+    "Mark the orders ship_* fields as encrypted at rest and define how they are anonymized on a deletion request."
+  ],
+  "recommendations": [
+    "Document how orders.status maps to deliveries.status (for example picked_up to out_for_delivery) so the driver and admin flows update both consistently.",
+    "Add CHECK constraints or enums for the role, status, and quantity columns, and add stock decrement and restore rules for order placement and cancellation.",
+    "Add the guest and notification preference decisions to the requirements so the design and schema trace back to them."
+  ]
+}
