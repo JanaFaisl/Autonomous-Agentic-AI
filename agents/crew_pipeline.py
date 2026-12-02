@@ -307,12 +307,25 @@ def _guardrails_for(key: str) -> List[Callable[[Any], Any]]:
     """No guardrails, for any task. See the block above for why.
 
     `_schema_guardrail` is defined and deliberately not used here, as it was
-    before: running it over the stored runs showed CREW failing it 0 times in
-    30 artifacts against NOCREW's 10, which is the recorded finding that all
-    ten no-crew design artifacts violate the Pydantic model on
-    `ui_components[].type`. The direct path has no Pydantic-validation retry,
-    so adding one to the crew would have opened an asymmetry in the opposite
-    direction, in the one measure where the crew holds an advantage.
+    before, and the numbers behind that have now been re-measured over every
+    stored design artifact rather than the 30 the earlier note counted:
+
+        crew arms (CREW, CREWAI, CREW_FULL)   0 violations of 47
+        NOCREW                               10 violations of 40
+        ANTHROPIC                             5 of 5,  B0  17 of 17
+
+    The earlier note named `ui_components[].type` as the cause. That is
+    stale; the violations are missing required fields -- `screens[].purpose`
+    in all ten, and `responsive_design` and `accessibility` in nine.
+
+    Two consequences. Enabling it on the crew arm would be inert, since the
+    crew arm already satisfies its own declared contract every time -- so it
+    cannot be the thing that distinguishes CREWAI. And the direct path has no
+    Pydantic-validation retry, so adding one here would open an asymmetry in
+    the opposite direction, in the one measure where the crew does hold a
+    real advantage. That advantage is worth reporting as it stands: it is
+    schema conformance, it is 0/47 against 10/40, and it owes nothing to any
+    repair either arm was given.
     """
     return []
 
