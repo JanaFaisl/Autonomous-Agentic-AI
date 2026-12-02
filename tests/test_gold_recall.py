@@ -119,3 +119,44 @@ class TestTheSixthProjectsKeywords:
     def test_the_draft_still_says_it_is_a_draft(self, gold):
         """It carries the author's judgement only once she has read it."""
         assert "NOT yet reviewed" in gold["projects"]["6"]["_note"]
+
+
+class TestKeywordsThatCarriedNothing:
+    """Four keywords matched most of the corpus and carried no item.
+
+    "user" appeared in 97% of the 205 stored specifications, "account" in
+    69%, "item" in 32%. A substring that common scores its item found
+    whatever the specification says. These four were also the only ones that
+    could be removed without changing a single stored score, which is what
+    made them free to remove: the items they sat under were already found by
+    a specific keyword in every run of their own project.
+    """
+
+    def _entity(self, gold, pid, item_id):
+        for item in gold["projects"][pid]["entities"]["required"]:
+            if item["id"] == item_id:
+                return item["any_of"]
+        raise AssertionError(f"{item_id} is not a required entity of {pid}")
+
+    def test_the_four_are_gone(self, gold):
+        assert "user" not in self._entity(gold, "3", "patient")
+        assert "account" not in self._entity(gold, "3", "patient")
+        assert "account" not in self._entity(gold, "4", "student")
+        assert "item" not in self._entity(gold, "2", "task")
+
+    def test_each_item_still_has_a_specific_keyword(self, gold):
+        """Removing the generic one must not leave the item unreachable."""
+        assert "patient" in self._entity(gold, "3", "patient")
+        assert "student" in self._entity(gold, "4", "student")
+        assert "task" in self._entity(gold, "2", "task")
+
+    def test_the_entries_that_were_left_alone_still_have_their_keywords(self, gold):
+        """Projects 1, 2, 4 and 5 keep "user"/"store" where it carries the item.
+
+        Those are loose too, but the item leans on them: dropping "store"
+        from project 5 loses 37 of 38 runs. That is the author's call, and
+        this test records that it has not been made silently.
+        """
+        assert "user" in self._entity(gold, "1", "customer")
+        assert "user" in self._entity(gold, "2", "user")
+        assert "store" in self._entity(gold, "5", "store")
