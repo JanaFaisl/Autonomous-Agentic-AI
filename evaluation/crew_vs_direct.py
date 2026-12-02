@@ -202,6 +202,15 @@ def set_arm(condition: str) -> bool:
         # upgrade.
         from evaluation.crewai_prefill_patch import apply as _fix_prefill
         _fix_prefill()
+        # And the repair path: a Task with `output_json` re-asks the model
+        # through `instructor` when its output does not validate, and
+        # instructor's default for Anthropic is a forced `tool_choice`, which
+        # these models answer with a 400 -- so the repair loses the artifact
+        # it exists to save. Applied again here, though UnifiedCrewPipeline
+        # also applies it, so this arm's configuration can be read in one
+        # place. Idempotent. See core/instructor_json_mode.py.
+        from core.instructor_json_mode import apply as _fix_repair_mode
+        _fix_repair_mode()
     return set_crew(wanted) == wanted
 
 

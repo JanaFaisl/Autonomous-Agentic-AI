@@ -60,6 +60,7 @@ from core.prompts import (
     build_support_prompt,
 )
 from core.design_catalog import expand as expand_catalog
+from core.instructor_json_mode import apply as _use_json_repair_mode
 from agents.quality_agent import _with_plan_defects
 from agents.crew_tools import counters as tool_counters
 from agents.crew_tools import publish as publish_artifact
@@ -508,6 +509,13 @@ class UnifiedCrewPipeline:
     ) -> None:
         self.api_key = api_key
         self.full = full
+        # Before any task is built. A Task with `output_json` repairs an
+        # invalid output through `instructor`, which defaults to a forced
+        # `tool_choice` -- a 400 on every model this project runs, so the
+        # repair silently costs the artifact it was meant to save. Idempotent,
+        # and applied here so the app gets it too, not only the sweep.
+        # See core/instructor_json_mode.py.
+        _use_json_repair_mode()
         # Crew memory, off unless asked for, because turning it on changes
         # what the arm is. When on, the embedder is the local ONNX model so no
         # second vendor enters, and `memory_dir` is this run's own store --

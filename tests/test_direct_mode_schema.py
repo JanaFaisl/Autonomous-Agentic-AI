@@ -135,11 +135,53 @@ class TestNoRejectedFieldsInAnyRequest:
                 yield path, path.read_text()
 
     def _payload_keys(self, src):
-        """Keys written as request-body literals, ignoring comments."""
-        import re
-        code = "\n".join(line for line in src.splitlines()
-                         if not line.strip().startswith("#"))
-        return set(re.findall(r'"([a-z_]+)"\s*:', code))
+        """Keys a request body is actually built with, read from the syntax.
+
+        Two kinds count: a key in a dict literal (`{"tool_choice": ...}`) and
+        a string subscript being assigned to (`params["tool_choice"] = ...`),
+        which is the other way a body gets a field.
+
+        Parsed rather than matched. A regex over the text cannot tell a field
+        being sent from a field being described, so it flagged the module
+        whose docstring quotes the payload it exists to remove -- and the fix
+        of skipping `#` lines would not have covered a docstring anyway. The
+        parser also makes the guard stricter, since a real key can no longer
+        hide on a line that happens to start with a comment.
+        """
+        import ast
+        keys = set()
+        tree = ast.parse(src)   # a file that will not parse is its own problem
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Dict):
+                for key in node.keys:
+                    if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                        keys.add(key.value)
+            elif isinstance(node, (ast.Assign, ast.AugAssign, ast.AnnAssign)):
+                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+                for target in targets:
+                    if (isinstance(target, ast.Subscript)
+                            and isinstance(target.slice, ast.Constant)
+                            and isinstance(target.slice.value, str)):
+                        keys.add(target.slice.value)
+        return keys
+
+    def test_the_scanner_reads_syntax_not_text(self):
+        """The guard is only worth having if it still catches a real one.
+
+        It once matched text, so it fired on a docstring that quotes the
+        payload it exists to forbid, and would have missed a key assigned by
+        subscript. Both directions are pinned here.
+        """
+        caught_in_a_literal = self._payload_keys('body = {"tool_choice": x}')
+        caught_by_subscript = self._payload_keys('params["tool_choice"] = x')
+        assert "tool_choice" in caught_in_a_literal
+        assert "tool_choice" in caught_by_subscript
+
+        described_only = self._payload_keys(
+            '"""Sends {"tool_choice": {"type": "tool"}}, which is a 400."""\n'
+            '# and also "tool_choice": forbidden\n'
+            'MESSAGE = \'the "tool_choice": field is removed\'\n')
+        assert "tool_choice" not in described_only
 
     def test_forced_tool_choice_is_sent_nowhere(self):
         """Removed on Opus 5.5, Sonnet 5.5 and the Fable line: a 400."""
@@ -153,12 +195,19 @@ class TestNoRejectedFieldsInAnyRequest:
         `direct_call_kwargs()` and `get_llm()` both omit it for a model whose
         id contains "-5-"; a literal in a request body skips that check.
         """
+        # The rule has two homes, and both apply the "-5-" check before
+        # setting the field: `direct_call_kwargs()` in constants.py for the
+        # direct path, and `get_llm()` in llm.py for the crew path. llm.py
+        # sets it as `kwargs["temperature"] = ...`, which the text scan this
+        # test used to do never saw at all -- reading the syntax is what
+        # surfaced it. Anywhere else is a literal that skips the check.
+        rule_lives_in = {"constants.py", "llm.py"}
         offenders = []
         for path, src in self._sources():
             if "temperature" not in self._payload_keys(src):
                 continue
-            if path.name == "constants.py":
-                continue          # the rule itself lives here
+            if path.name in rule_lives_in:
+                continue
             offenders.append(str(path))
         assert offenders == []
 
