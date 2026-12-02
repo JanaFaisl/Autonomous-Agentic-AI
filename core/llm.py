@@ -89,6 +89,31 @@ def get_llm(agent: str = ""):
     # CrewAI call fail and silently fall back to the direct API.
     if "-5-" not in chosen:
         kwargs["temperature"] = DEFAULT_TEMPERATURE
+
+    # No thinking or effort setting is passed, on purpose, and it cannot be.
+    #
+    # The current models think by default -- Sonnet 5.5 at effort `high` --
+    # which costs output tokens and wall clock. The obvious response is to set
+    # the depth explicitly and identically on both arms. Neither half of that
+    # is available here:
+    #
+    #   effort    crewai 1.15.22's Anthropic provider has no notion of
+    #             `output_config` at all, so the crew arm cannot express it.
+    #   thinking  the provider validates it against
+    #             `AnthropicThinkingConfig`, which is `type: "enabled" |
+    #             "disabled"` plus `budget_tokens` -- the pre-4.6 shape. Every
+    #             value it accepts is a 400 on Sonnet 5.5, where `disabled`
+    #             and `budget_tokens` are both rejected and turning thinking
+    #             off means `{"type": "between_tools"}`, which the validator
+    #             refuses.
+    #
+    # So the only setting both arms can share is the model's own default, and
+    # that is what both send: nothing. Setting it on the direct path alone
+    # would buy a cheaper NOCREW and a confounded comparison.
+    #
+    # Worth recording as a result rather than a note: the framework's model
+    # controls are two generations behind the API it calls, so an arm built on
+    # it cannot reach knobs the direct path can.
     try:
         return LLM(**kwargs)
     except Exception:
