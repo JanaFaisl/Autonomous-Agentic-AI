@@ -30,7 +30,7 @@ import argparse
 import json
 import os
 import sys
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 # The numbers the two refusal messages named. Not a documented ceiling and not
 # ours to set -- they are what the API said, recorded so a schema's margin can
@@ -89,13 +89,22 @@ def shape(schema: Dict[str, Any]) -> Dict[str, int]:
     return {"optional": optional, "unions": unions}
 
 
-def ask(model_id: str, schema: Dict[str, Any], use_messages: bool) -> Tuple[bool, str]:
-    """Send one request carrying the schema. Returns (accepted, message)."""
+def ask(model_id: str, schema: Dict[str, Any],
+        use_messages: bool) -> Tuple[Optional[bool], str]:
+    """Send one request carrying the schema.
+
+    Returns (accepted, message), where accepted is None for "could not ask".
+    That third value matters: a missing key, a dead network or an empty
+    account says nothing about the schema, and reporting it as a refusal
+    would put a schema on the at-risk list for a reason that has nothing to
+    do with the schema. The whole point of this probe is to tell those apart.
+    """
     import requests
 
     key = os.getenv("ANTHROPIC_API_KEY")
     if not key:
-        return False, "ANTHROPIC_API_KEY is not set"
+        return None, ("ANTHROPIC_API_KEY is not set (checked the environment "
+                      "and .env)")
     endpoint = ("https://api.anthropic.com/v1/messages" if use_messages
                 else "https://api.anthropic.com/v1/messages/count_tokens")
     body: Dict[str, Any] = {
@@ -112,13 +121,22 @@ def ask(model_id: str, schema: Dict[str, Any], use_messages: bool) -> Tuple[bool
                      "content-type": "application/json"},
             json=body, timeout=60)
     except Exception as exc:  # noqa: BLE001
-        return False, f"{type(exc).__name__}: {exc}"
+        return None, f"could not reach the API: {type(exc).__name__}: {exc}"
     if reply.status_code == 200:
         return True, "accepted"
     try:
-        return False, (reply.json().get("error") or {}).get("message", reply.text)[:200]
+        message = (reply.json().get("error") or {}).get("message", reply.text)
     except Exception:  # noqa: BLE001
-        return False, reply.text[:200]
+        message = reply.text
+    message = str(message)[:200]
+    # An account with no credit refuses before it validates anything, so the
+    # schema was never looked at. Same for authentication: neither is an
+    # answer to the question this probe asks.
+    lowered = message.lower()
+    if ("credit balance" in lowered or "authentication" in lowered
+            or "invalid x-api-key" in lowered or reply.status_code in (401, 403, 429)):
+        return None, f"could not ask: {message}"
+    return False, message
 
 
 def main() -> int:
@@ -133,6 +151,15 @@ def main() -> int:
                         or "claude-sonnet-5-5")
     args = parser.parse_args()
 
+    # The key lives in .env, as it does for every other entry point here;
+    # without this the probe reported "not set" and called it a refusal.
+    try:
+        from dotenv import load_dotenv
+        from pathlib import Path
+        load_dotenv(Path(__file__).resolve().parents[1] / ".env")
+    except Exception:  # noqa: BLE001 -- the environment may already carry it
+        pass
+
     from core.direct_mode import schema_of
 
     print(f"  limits named by the refusals: optional < {OPTIONAL_LIMIT}, "
@@ -144,7 +171,8 @@ def main() -> int:
     print(f"  {'schema':18} {'optional':>9} {'unions':>7}   verdict")
     print("  " + "-" * 62)
 
-    over = []
+    over: List[str] = []
+    unasked: List[str] = []
     for label, model in models():
         schema = schema_of(model)
         if not schema:
@@ -157,21 +185,37 @@ def main() -> int:
         verdict = local
         if args.online:
             ok, message = ask(args.model, schema, args.messages)
-            verdict = "ACCEPTED" if ok else f"REFUSED: {message}"
-            if not ok:
+            if ok is None:
+                verdict = f"UNASKED: {message}"
+                unasked.append(label)
+            elif ok:
+                verdict = "ACCEPTED"
+            else:
+                verdict = f"REFUSED: {message}"
                 over.append(label)
         elif local != "within":
             over.append(label)
         print(f"  {label:18} {counts['optional']:>9} {counts['unions']:>7}   {verdict}")
 
     print()
+    if unasked:
+        print(f"  not asked: {', '.join(unasked)}")
+        print("  The API never looked at these schemas, so nothing here is a "
+              "verdict on them. Fix the access and run it again.")
+        print()
     if over:
         print(f"  at risk: {', '.join(over)}")
         print("  The NOCREW arm enforces its schema through this field, so a "
               "refusal here is that arm's artifact failing, not a warning.")
-    else:
-        print("  every schema is within the limits named by the refusals.")
-    return 1 if over else 0
+    elif not unasked:
+        print("  every schema the API was asked about was accepted."
+              if args.online else
+              "  every schema is within the limits named by the refusals.")
+    # 2, not 1, for "could not ask": a caller must be able to tell a refused
+    # schema from a probe that never ran.
+    if over:
+        return 1
+    return 2 if unasked else 0
 
 
 if __name__ == "__main__":

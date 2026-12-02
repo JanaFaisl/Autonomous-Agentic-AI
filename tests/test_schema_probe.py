@@ -70,3 +70,71 @@ class TestTheRealSchemas:
 
     def test_the_limits_are_the_ones_the_api_named(self):
         assert (OPTIONAL_LIMIT, UNION_LIMIT) == (36, 29)
+
+
+class TestUnaskedIsNotRefused:
+    """A probe that could not ask must not report a verdict.
+
+    The first version returned False for "no API key" and counted it as a
+    schema at risk, so every schema appeared on the at-risk list for a reason
+    that had nothing to do with any schema. Three outcomes, not two.
+    """
+
+    def _reply(self, status, message):
+        class _R:
+            status_code = status
+            text = message
+
+            @staticmethod
+            def json():
+                return {"error": {"message": message}}
+        return _R()
+
+    def test_no_key_is_unasked(self, monkeypatch):
+        from evaluation import schema_probe
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        ok, message = schema_probe.ask("m", {"type": "object"}, False)
+        assert ok is None
+        assert "not set" in message
+
+    def test_an_empty_account_is_unasked(self, monkeypatch):
+        """The account refuses before the schema is ever looked at."""
+        from evaluation import schema_probe
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+        monkeypatch.setattr(
+            "requests.post",
+            lambda *a, **k: self._reply(
+                400, "Your credit balance is too low to access the Anthropic API."))
+        ok, message = schema_probe.ask("m", {"type": "object"}, False)
+        assert ok is None
+        assert "could not ask" in message
+
+    def test_a_real_schema_refusal_is_a_refusal(self, monkeypatch):
+        from evaluation import schema_probe
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+        monkeypatch.setattr(
+            "requests.post",
+            lambda *a, **k: self._reply(400, "too many optional parameters (36)"))
+        ok, message = schema_probe.ask("m", {"type": "object"}, False)
+        assert ok is False
+        assert "too many optional" in message
+
+    def test_acceptance_is_acceptance(self, monkeypatch):
+        from evaluation import schema_probe
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+        monkeypatch.setattr("requests.post",
+                            lambda *a, **k: self._reply(200, "{}"))
+        ok, _ = schema_probe.ask("m", {"type": "object"}, False)
+        assert ok is True
+
+    def test_a_dead_network_is_unasked(self, monkeypatch):
+        from evaluation import schema_probe
+
+        def boom(*a, **k):
+            raise OSError("no route to host")
+
+        monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+        monkeypatch.setattr("requests.post", boom)
+        ok, message = schema_probe.ask("m", {"type": "object"}, False)
+        assert ok is None
+        assert "could not reach" in message
