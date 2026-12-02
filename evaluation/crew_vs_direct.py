@@ -92,6 +92,7 @@ FLOW, FLOW_CYCLES = "FLOW", "FLOW_CYCLES"
 # The full system: a Flow orchestrating hierarchical crews, with memory, a
 # gate that decides and a bounded repair cycle. See agents/org_flow.py.
 CREWAI = "CREWAI"
+NOCREW_CYCLES = "NOCREW_CYCLES"
 
 # B0 (one prompt for all six artifacts) joins the pair so the baseline is
 # measured in the same session, against the same projects, as the two arms it
@@ -114,8 +115,18 @@ CREWAI = "CREWAI"
 # CREW vs ANTHROPIC differs in three ways at once, so a tie between them cannot
 # say which mattered. NOCREW keeps the role framing and the schema and drops
 # only the framework, which is what makes CREW vs NOCREW isolate CrewAI itself.
-ALL_CONDITIONS = (CREWAI, CREW_FULL, CREW, FLOW_CYCLES, FLOW, NOCREW,
-                  ANTHROPIC, B0)
+#   NOCREW_CYCLES  NOCREW plus the CREWAI arm's bounded repair cycle, the
+#              same gate and the same targeting function, sequenced by
+#              ordinary Python. It exists because the one measure on which
+#              the two default arms separated -- mechanical design defects,
+#              1.00 against 4.00 over four paired projects -- is also the one
+#              place CREWAI does something NOCREW does not: a gate-driven
+#              repair pass over the design. With this arm the pass is held
+#              constant and the framework is the only difference left, so
+#              "CrewAI produces better designs" and "a second pass produces
+#              better designs" stop being the same observation.
+ALL_CONDITIONS = (CREWAI, CREW_FULL, CREW, FLOW_CYCLES, FLOW, NOCREW_CYCLES,
+                  NOCREW, ANTHROPIC, B0)
 
 # The study, now, is two arms: the framework applied fully, and the same
 # organization without it.
@@ -177,8 +188,12 @@ def set_arm(condition: str) -> bool:
     """
     import core.direct_mode as dm
 
-    dm.ROLE_FRAMING = condition == NOCREW
-    dm.SCHEMA_TOOL = condition == NOCREW
+    # NOCREW_CYCLES is NOCREW plus a repair loop, so it carries NOCREW's
+    # switches exactly: a different role framing or a dropped schema would
+    # put a second difference into the arm that exists to isolate one.
+    direct_arm = condition in (NOCREW, NOCREW_CYCLES)
+    dm.ROLE_FRAMING = direct_arm
+    dm.SCHEMA_TOOL = direct_arm
 
     if condition == B0:
         return True
@@ -415,6 +430,15 @@ def main() -> int:
                     elif condition == CREW_FULL:
                         result = run_crew_pipeline(project, api_key, full=True,
                                                    condition=condition)
+                    elif condition == NOCREW_CYCLES:
+                        # The same budget the CREWAI arm runs on, imported
+                        # rather than repeated, so the two arms cannot drift
+                        # apart on the number of passes.
+                        from agents.org_flow import MAX_REPAIR_CYCLES
+                        result = run_pipeline(project, api_key,
+                                              skip_quality=False,
+                                              condition=condition,
+                                              repair_cycles=MAX_REPAIR_CYCLES)
                     else:
                         result = run_pipeline(project, api_key, skip_quality=False,
                                               condition=condition)

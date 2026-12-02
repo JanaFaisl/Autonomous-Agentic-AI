@@ -214,6 +214,38 @@ def _timed(result_obj: PipelineResult, label: str, fn: Callable[[], Any]) -> Any
     return value
 
 
+def _repair_call(result_obj: PipelineResult, label: str,
+                 fn: Callable[[], Any], history: List[str]) -> Any:
+    """One regeneration inside a repair pass. Returns None if it did not land.
+
+    Two differences from ``_timed``, both deliberate:
+
+    Latency accumulates instead of overwriting, because a repaired artifact
+    is produced more than once and the price of the repair is the quantity
+    being measured. Overwriting would charge the run only for the last
+    attempt and make a repair look free.
+
+    A failure is not written to ``errors``. The previous version of the
+    artifact still stands, so the run is as complete as it was; what failed
+    is the attempt to improve it. Putting it in ``errors`` would make
+    ``completed`` -- the sole basis for PCR -- report a repair's failure as
+    the pipeline's, and an arm with a repair cycle would score lower than the
+    same arm without one for trying.
+    """
+    start = time.perf_counter()
+    try:
+        value = fn()
+    except Exception as exc:  # noqa: BLE001 -- a failed repair is not a failed run
+        value = {"error": f"{type(exc).__name__}: {exc}"[:300]}
+    result_obj.latency_s[label] = round(
+        result_obj.latency_s.get(label, 0.0) + (time.perf_counter() - start), 2)
+    if _is_error(value):
+        err = value.get("error") if isinstance(value, dict) else "non-dict result"
+        history.append(f"repair of {label} did not land: {str(err)[:120]}")
+        return None
+    return value
+
+
 # ---------------------------------------------------------------------------
 # B2 / B1 -- the agent pipeline
 # ---------------------------------------------------------------------------
@@ -223,6 +255,7 @@ def run_pipeline(
     api_key: str,
     skip_quality: bool = False,
     condition: Optional[str] = None,
+    repair_cycles: int = 0,
 ) -> PipelineResult:
     """Drive all six pipeline agents end-to-end for one project input.
 
@@ -234,6 +267,16 @@ def run_pipeline(
     Streamlit UI applies.
 
     Set ``skip_quality=True`` for the B1 ablation.
+
+    ``repair_cycles`` is 0 for NOCREW and every arm derived from it, and the
+    block it controls is then never entered, so the sequence of calls is
+    exactly what it was before the parameter existed. Above 0 it is condition
+    NOCREW_CYCLES: the same six agents, plus the bounded repair loop the
+    CREWAI arm runs, driven by the same gate and the same targeting function
+    imported from ``agents.org_flow``. That import is the point -- a repair
+    loop of our own invention would differ from the framework's in the
+    criterion as well as the orchestration, and then the contrast would
+    measure two things.
     """
     from agents import (
         RequirementsAnalystAgent,
@@ -293,6 +336,7 @@ def run_pipeline(
     plan_ok = None if _is_error(plan) else plan
 
     # 5. Quality -- omitted entirely in the B1 ablation.
+    quality_agent = None
     if not skip_quality:
         quality_agent = QualityManagerAgent(api_key)
         _instrument_fallback(quality_agent, "quality", res.fallbacks)
@@ -305,6 +349,82 @@ def run_pipeline(
                 requirements, design_ok, schema_ok, plan_ok),
         )
         res.artifacts["quality_report"] = quality
+
+    # 5b. The gate, acted on -- condition NOCREW_CYCLES only.
+    #
+    # This is the whole of what separates NOCREW_CYCLES from NOCREW. Nothing
+    # above changes, nothing below moves, and with `repair_cycles=0` none of
+    # it runs. `support_package` is already the last step in both, and it
+    # does not read the quality report, so a run the gate passes makes the
+    # same calls in the same order as NOCREW -- the contrast is the repair
+    # and only the repair.
+    if repair_cycles > 0 and quality_agent is not None:
+        from agents.org_flow import gate_of, targets_of
+
+        history: List[str] = []
+        refused: List[Dict[str, Any]] = []
+        repaired: Dict[str, int] = {}
+        cycle = 0
+        while cycle < repair_cycles:
+            report = res.artifacts.get("quality_report")
+            verdict = gate_of(report)
+            history.append(f"cycle {cycle}: gate {verdict}")
+            # UNKNOWN is not adverse: a report the gate cannot read is not a
+            # refusal, and repairing on it would spend a pass on nothing.
+            if verdict in ("PASS", "APPROVED", "OK", "UNKNOWN"):
+                break
+            targets = targets_of(report, res.artifacts)
+            if not targets:
+                history.append("gate adverse, no target -> handover")
+                break
+            fixes = [str(f) for f in ((report or {}).get("required_fixes") or [])
+                     if str(f).strip()]
+            # Kept before the repair overwrites it: this is the verdict the
+            # pass about to run was aimed at, which is what makes a remaining
+            # FAIL readable afterwards.
+            refused.append(dict(report or {}))
+            cycle += 1
+            history.append(f"repair {'+'.join(targets)} (cycle {cycle})")
+            # In STEP_KEYS order, as `targets_of` returns them, so an
+            # artifact is regenerated before anything downstream reads it.
+            for target in targets:
+                if target == "database_schema":
+                    fresh = _repair_call(res, "database", lambda: db_agent.generate_schema(
+                        requirements, feedback=fixes), history)
+                    if fresh is not None:
+                        res.artifacts["database_schema"] = fresh
+                        schema_ok = fresh
+                elif target == "design":
+                    fresh = _repair_call(res, "design", lambda: design_agent.generate_design(
+                        requirements, feedback=fixes, schema=schema_ok), history)
+                    if fresh is not None:
+                        res.artifacts["design"] = fresh
+                        design_ok = fresh
+                elif target == "cycle_plan":
+                    fresh = _repair_call(res, "planning", lambda: plan_agent.generate_cycle_plan(
+                        requirements, design_ok, feedback=fixes), history)
+                    if fresh is not None:
+                        res.artifacts["cycle_plan"] = fresh
+                        plan_ok = fresh
+                repaired[target] = repaired.get(target, 0) + 1
+            re_review = _repair_call(res, "quality", lambda: quality_agent.generate_quality_report(
+                requirements, design_ok, schema_ok, plan_ok), history)
+            if re_review is not None:
+                res.artifacts["quality_report"] = re_review
+            history.append(f"after repair {cycle}: gate "
+                           f"{gate_of(res.artifacts.get('quality_report'))}")
+        res.cycles = {
+            "budget": repair_cycles,
+            "passes": cycle,
+            "gate": gate_of(res.artifacts.get("quality_report")),
+            "repaired": repaired,
+            "history": history,
+            # Each verdict a pass was aimed at, oldest first. `artifacts`
+            # keeps only the newest version of the report, so without these a
+            # FAIL after repair cannot be told from a FAIL the repair never
+            # addressed.
+            "refused_reports": refused,
+        }
 
     # 6. Support
     support_agent = SupportManagerAgent(api_key)

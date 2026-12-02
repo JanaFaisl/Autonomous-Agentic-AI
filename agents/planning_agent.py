@@ -1,5 +1,5 @@
 import json
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
 
 import requests as _requests
 
@@ -11,7 +11,7 @@ from core.models import PYDANTIC_AVAILABLE, CyclePlanOutputModel
 from core.direct_mode import extract as _tool_reply, payload_extras
 from core.llm import CREWAI_AVAILABLE, Agent, Task, Crew, Process, get_llm
 from core.utils import parse_json_from_text, extract_crewai_output, create_error_response
-from core.prompts import build_planning_prompt
+from core.prompts import build_planning_prompt, with_review_feedback
 from utils.io_suppression import suppress_stderr, suppress_io
 
 class PlanningManagerAgent:
@@ -107,12 +107,20 @@ class PlanningManagerAgent:
         except Exception as e:
             return create_error_response(str(e)[:200], SOLUTION_RETRY)
 
-    def generate_cycle_plan(self, requirements: Dict[str, Any], design: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Generate development cycle plan from requirements and optional design."""
+    def generate_cycle_plan(self, requirements: Dict[str, Any],
+                            design: Optional[Dict[str, Any]] = None,
+                            feedback: Optional[List[str]] = None) -> Dict[str, Any]:
+        """Generate development cycle plan from requirements and optional design.
+
+        ``feedback`` carries a quality review's required fixes when this is a
+        repair pass. Empty or absent leaves the prompt exactly as it was
+        before the parameter existed.
+        """
         if not self.api_key:
             return create_error_response(ERROR_NO_API_KEY, SOLUTION_ADD_API_KEY)
 
-        req_json = json.dumps(requirements, indent=2)
+        req_json = with_review_feedback(json.dumps(requirements, indent=2),
+                                        feedback)
         design_json = json.dumps(design, indent=2) if design else "No design provided."
 
         prompt = build_planning_prompt(req_json, design_json)

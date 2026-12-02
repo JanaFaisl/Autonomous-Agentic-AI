@@ -63,6 +63,11 @@ def offline(monkeypatch, tmp_path):
                 if arm == "NOCREW":
                     result = pr.run_pipeline(project, key, skip_quality=False,
                                              condition=arm)
+                elif arm == "NOCREW_CYCLES":
+                    from agents.org_flow import MAX_REPAIR_CYCLES
+                    result = pr.run_pipeline(project, key, skip_quality=False,
+                                             condition=arm,
+                                             repair_cycles=MAX_REPAIR_CYCLES)
                 elif arm == "CREWAI":
                     result = pr.run_org_pipeline(project, key, condition=arm)
                 elif arm == "CREW":
@@ -171,3 +176,66 @@ class TestCrewaiRunsEndToEnd:
             f"an output model was declared as a tool: {sorted(declared)} -- "
             "instructor is back in ANTHROPIC_TOOLS mode, see "
             "core/instructor_json_mode.py")
+
+
+class TestNocrewCyclesRunsEndToEnd:
+    """NOCREW plus the repair pass, on the wire.
+
+    What the stand-in can show is that the loop runs, stays bounded and does
+    not cost the run its artifacts. It cannot show a repair improving
+    anything: its quality report is a minimal schema instance, so the fixes
+    it asks for name nothing real and the gate finds no target -- which is
+    itself the branch worth exercising, since a repair aimed at nothing would
+    otherwise spend a pass on every run. The repair path proper is covered
+    with fakes in tests/test_nocrew_cycles.py.
+    """
+
+    def test_the_loop_runs_bounded_and_keeps_every_artifact(self, offline):
+        run, server, direct = offline
+        result, saved, probe = run("NOCREW_CYCLES")
+
+        assert set(result.artifacts) == ALL_ARTIFACTS
+        assert result.completed is True
+        assert result.errors == {}
+
+        assert result.cycles, "an arm with a cycle must record what it did"
+        assert result.cycles["budget"] >= 1
+        assert result.cycles["passes"] <= result.cycles["budget"], (
+            "the budget did not bind")
+        assert result.cycles["history"], "the gate's decision must be readable"
+
+        _assert_no_rejected_field(server)
+        assert all(call["has_schema"] for call in direct.calls)
+
+    def test_the_only_difference_from_nocrew_is_the_passes(self, offline):
+        """Same requests, and the extra ones are the repair's and bounded.
+
+        Equality of counts was the first thing asserted here and it was
+        wrong: against this stand-in the gate does find a target, so the
+        extra calls are real. What has to hold instead is that nothing about
+        the requests changed, and that the extra calls cannot exceed what the
+        budget allows -- one regeneration per target plus one re-review, per
+        pass. That ceiling is the arm's worst-case cost, so it is worth
+        pinning rather than inferring.
+        """
+        from agents.org_flow import MAX_REPAIR_CYCLES, MAX_REPAIR_TARGETS
+
+        run, server, direct = offline
+        run("NOCREW")
+        plain = list(direct.calls)
+        direct.calls.clear()
+        result, _, _ = run("NOCREW_CYCLES")
+        cycled = list(direct.calls)
+
+        # Nothing about an individual request may differ.
+        assert {(c["model"], c["has_schema"], c["tool_choice"] is None)
+                for c in cycled} == {(c["model"], c["has_schema"],
+                                      c["tool_choice"] is None)
+                                     for c in plain}
+
+        extra = len(cycled) - len(plain)
+        assert extra >= 0
+        assert extra <= MAX_REPAIR_CYCLES * (MAX_REPAIR_TARGETS + 1), (
+            f"{extra} extra calls is more than the budget allows")
+        # And the run's own record has to agree with what went out.
+        assert (result.cycles["passes"] > 0) == (extra > 0)

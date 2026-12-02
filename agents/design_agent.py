@@ -7,6 +7,7 @@ import requests
 import streamlit as st
 
 from core.language import with_language
+from core.prompts import with_review_feedback
 from core.design_catalog import (catalog_block, expand as expand_catalog,
                                  unknown_components)
 from core.design_checks import defect_notes
@@ -504,14 +505,10 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
         if not self.api_key:
             return create_error_response(ERROR_NO_API_KEY, SOLUTION_ADD_API_KEY)
 
-        requirements_summary = json.dumps(requirements, indent=2)
-        if feedback:
-            requirements_summary += (
-                "\n\nQUALITY REVIEW FEEDBACK: the previous design was rejected for the issues below. "
-                "Produce a corrected design that resolves every one of them (add the missing screens/components, "
-                "use the exact field names and statuses from the database schema):\n"
-                + "\n".join(f"- {m}" for m in feedback)
-            )
+        # The same sentence as before, now shared so the schema and plan
+        # agents repair against identical wording. See core/prompts.py.
+        requirements_summary = with_review_feedback(
+            json.dumps(requirements, indent=2), feedback)
 
         # 1) Try CrewAI first — full orchestration with role, goal, and backstory context
         # If CrewAI unavailable, fall straight through to the direct API fallback below

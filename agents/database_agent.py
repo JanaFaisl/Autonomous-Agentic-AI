@@ -11,7 +11,7 @@ from core.models import PYDANTIC_AVAILABLE, DatabaseSchemaModel
 from core.direct_mode import extract as _tool_reply, payload_extras
 from core.llm import CREWAI_AVAILABLE, Agent, Task, Crew, Process, get_llm
 from core.utils import parse_json_from_text, extract_crewai_output, create_error_response
-from core.prompts import build_database_prompt
+from core.prompts import build_database_prompt, with_review_feedback
 from utils.io_suppression import suppress_stderr, suppress_io
 
 # SQL type mappings for DDL generation
@@ -472,12 +472,20 @@ Return the corrected JSON with the same structure: tables (name, purpose, column
     # Main entry point
     # ------------------------------------------------------------------
 
-    def generate_schema(self, requirements: Dict[str, Any]) -> Dict[str, Any]:
-        """Generate or refine database schema from requirements."""
+    def generate_schema(self, requirements: Dict[str, Any],
+                        feedback: Optional[List[str]] = None) -> Dict[str, Any]:
+        """Generate or refine database schema from requirements.
+
+        ``feedback`` carries a quality review's required fixes when this is a
+        repair pass. Empty or absent leaves the prompt exactly as it was
+        before the parameter existed, which is what keeps the arms that have
+        no repair cycle unchanged.
+        """
         if not self.api_key:
             return create_error_response(ERROR_NO_API_KEY, SOLUTION_ADD_API_KEY)
 
-        req_json = json.dumps(requirements, indent=2)
+        req_json = with_review_feedback(json.dumps(requirements, indent=2),
+                                        feedback)
         prompt = build_database_prompt(req_json)
 
         def _process(result: Dict[str, Any]) -> Dict[str, Any]:

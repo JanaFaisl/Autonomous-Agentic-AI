@@ -198,3 +198,37 @@ Output JSON with:
 - app_documentation: 2-4 paragraph string describing the app being built (what it is, main purpose, main features, intended users)
 - baseline_artifacts: list of at least 3 strings e.g. ["Requirements_v1", "Design_v1", "Database_v1"]
 - glossary: object mapping 4-6 terms to their definitions"""
+
+
+# ---------------------------------------------------------------------------
+# One feedback channel, worded the same for every agent that can be repaired
+# ---------------------------------------------------------------------------
+# A repair pass has to tell the agent what was wrong with the version it is
+# replacing; context alone does not say it. The design agent has carried this
+# sentence since it gained its own retry, and the text here is that sentence
+# verbatim -- moved, not rewritten -- so adding the channel to the schema and
+# plan agents cannot change what the design agent sends.
+#
+# It matters that all three say the same thing. The arms are compared on what
+# the orchestration does, so a repair that reaches one agent with a different
+# instruction than another would put wording inside the measurement.
+# `agents/crew_pipeline.py` appends the same fixes to a crew task as
+# "### Required fixes"; the prose differs there because a crew task
+# description is not a prompt, but the content is the same list.
+
+def with_review_feedback(payload: str, feedback) -> str:
+    """``payload`` with the review's required fixes appended, if there are any.
+
+    Returns ``payload`` unchanged when ``feedback`` is empty or not a list, so
+    a call site that passes nothing behaves exactly as it did before the
+    parameter existed.
+    """
+    items = [str(f) for f in (feedback or []) if str(f).strip()]
+    if not items:
+        return payload
+    return payload + (
+        "\n\nQUALITY REVIEW FEEDBACK: the previous design was rejected for the issues below. "
+        "Produce a corrected design that resolves every one of them (add the missing screens/components, "
+        "use the exact field names and statuses from the database schema):\n"
+        + "\n".join(f"- {m}" for m in items)
+    )
