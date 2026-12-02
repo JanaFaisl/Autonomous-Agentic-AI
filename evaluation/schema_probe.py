@@ -16,13 +16,23 @@ find out.
 
 Offline it reports the margin: how many optional and union-typed properties
 each schema carries, against the limits the refusal messages named. Online it
-asks the API, preferring `/v1/messages/count_tokens`, which validates the
-request and bills nothing; `--messages` falls back to a one-token generation
-for the case where the free endpoint does not check this field.
+asks `/v1/messages`, one token per schema.
 
-    python -m evaluation.schema_probe                 # offline, free, now
-    python -m evaluation.schema_probe --online        # asks the API
-    python -m evaluation.schema_probe --online --messages
+It used to ask `/v1/messages/count_tokens` by default, on the belief that the
+free endpoint validates the request. **It does not.** Asked on
+claude-sonnet-5-5 on 2 Dec 2026, count_tokens accepted all six schemas while
+/v1/messages refused `design` outright:
+
+    "Schemas contains too many optional parameters (40) ... (limit: 24)"
+
+So the free endpoint returns a false ACCEPTED for exactly the schema this
+probe exists to catch, which is worse than no probe. `--count-tokens` still
+reaches it, for measuring the endpoint itself, and labels every verdict it
+produces as unvalidated.
+
+    python -m evaluation.schema_probe                  # offline, free, now
+    python -m evaluation.schema_probe --online         # /v1/messages, authoritative
+    python -m evaluation.schema_probe --online --count-tokens   # free, NOT validating
 """
 from __future__ import annotations
 
@@ -116,9 +126,16 @@ def main() -> int:
         description="Check each artifact schema against structured output.")
     parser.add_argument("--online", action="store_true",
                         help="Ask the API instead of only counting locally.")
+    parser.add_argument("--count-tokens", dest="count_tokens",
+                        action="store_true",
+                        help="Ask the free count_tokens endpoint instead. It "
+                             "does NOT validate output_config -- it accepted "
+                             "a schema /v1/messages refused -- so its "
+                             "verdicts are labelled unvalidated.")
+    # Kept so an older command line still runs; /v1/messages is now the
+    # default, which is what this flag used to select.
     parser.add_argument("--messages", action="store_true",
-                        help="Use /v1/messages (one token) rather than the "
-                             "free count_tokens endpoint.")
+                        help=argparse.SUPPRESS)
     parser.add_argument("--model", default=os.getenv("DEFAULT_MODEL")
                         or "claude-sonnet-5-5")
     # So the probe itself can be exercised before anyone pays for it: point
@@ -146,7 +163,8 @@ def main() -> int:
         where = "" if args.base_url == "https://api.anthropic.com" else \
             f" at {args.base_url}"
         print(f"  asking {args.model} via "
-              f"{'/v1/messages' if args.messages else 'count_tokens (free)'}"
+              f"{'count_tokens (free, does NOT validate output_config)'
+                 if args.count_tokens else '/v1/messages'}"
               f"{where}")
     print()
     print(f"  {'schema':18} {'optional':>9} {'unions':>7}   verdict")
@@ -165,13 +183,18 @@ def main() -> int:
                  or counts["unions"] >= UNION_LIMIT else "within")
         verdict = local
         if args.online:
-            ok, message = ask(args.model, schema, args.messages,
+            ok, message = ask(args.model, schema, not args.count_tokens,
                               args.base_url)
             if ok is None:
                 verdict = f"UNASKED: {message}"
                 unasked.append(label)
             elif ok:
-                verdict = "ACCEPTED"
+                # An acceptance from count_tokens is not an acceptance of the
+                # schema, only of the request's shape. Saying "ACCEPTED" for
+                # it is how this probe once gave the wrong all-clear.
+                verdict = ("ACCEPTED (unvalidated: count_tokens does not "
+                           "check output_config)" if args.count_tokens
+                           else "ACCEPTED")
             else:
                 verdict = f"REFUSED: {message}"
                 over.append(label)

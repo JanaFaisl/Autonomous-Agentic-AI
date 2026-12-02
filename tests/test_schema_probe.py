@@ -69,7 +69,35 @@ class TestTheRealSchemas:
         assert over == ["design"], f"schemas over the named limits: {over}"
 
     def test_the_limits_are_the_ones_the_api_named(self):
-        assert (OPTIONAL_LIMIT, UNION_LIMIT) == (36, 29)
+        """Pinned so a drift has to be noticed and dated, not absorbed.
+
+        The optional limit was 36 when an earlier refusal named it. Asked
+        again on claude-sonnet-5-5 against /v1/messages on 2 Dec 2026, the
+        refusal said 24:
+
+            "Schemas contains too many optional parameters (40), which would
+             make grammar compilation inefficient. Reduce the number of
+             optional parameters in your tool schemas (limit: 24)."
+
+        `requirements` counts 22, so the margin is two. If this test fails,
+        the API has moved again -- re-ask it with
+        `--online` (which uses /v1/messages) and update both the number and
+        the quote, rather than loosening the assertion.
+        """
+        assert (OPTIONAL_LIMIT, UNION_LIMIT) == (24, 29)
+
+    def test_requirements_still_fits_with_a_margin_worth_watching(self):
+        """Two properties of headroom on the largest schema still enforced."""
+        from core.direct_mode import fits, schema_of, shape
+
+        from evaluation.schema_probe import models
+
+        found = dict(models())
+        counts = shape(schema_of(found["requirements"]))
+        assert fits(schema_of(found["requirements"]))
+        assert OPTIONAL_LIMIT - counts["optional"] == 2, (
+            "the margin on `requirements` changed; one more optional property "
+            "and the arm silently stops enforcing it")
 
 
 class TestUnaskedIsNotRefused:

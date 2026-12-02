@@ -164,12 +164,28 @@ def schema_of(model: Any) -> Optional[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # What the API will accept as a json_schema
 # ---------------------------------------------------------------------------
-# The two numbers the refusals named. Not a documented ceiling and not ours to
+# The numbers the refusals named. Not a documented ceiling and not ours to
 # set: they are what the API said when it declined a schema, recorded so a
 # schema's margin can be read without another round trip. Nested counts, the
 # way the refusal counts them -- the Design model has ten properties at the
 # top and forty once its components are walked into.
-OPTIONAL_LIMIT = 36
+#
+# Re-asked on claude-sonnet-5-5 against /v1/messages, 2 Dec 2026:
+#
+#     "Schemas contains too many optional parameters (40), which would make
+#      grammar compilation inefficient. Reduce the number of optional
+#      parameters in your tool schemas (limit: 24)."
+#
+# So the optional limit is 24, not the 36 an earlier refusal named. That
+# matters beyond design: `requirements` counts 22, which leaves a margin of
+# two. One optional property added to that model and the arm silently stops
+# enforcing its largest remaining schema -- so the margin is worth watching,
+# and `evaluation/schema_probe.py --online --messages` is what watches it.
+#
+# The union limit has not been re-named by a refusal; design trips the
+# optional one first, so 29 is the last figure the API actually gave and it
+# stays until something contradicts it.
+OPTIONAL_LIMIT = 24
 UNION_LIMIT = 29
 
 # Which artifacts actually went out with their schema enforced, this process.
