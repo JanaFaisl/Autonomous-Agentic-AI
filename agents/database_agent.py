@@ -491,15 +491,22 @@ Return the corrected JSON with the same structure: tables (name, purpose, column
         def _process(result: Dict[str, Any]) -> Dict[str, Any]:
             if "error" in result:
                 return result
-            result = self._unwrap(result)
-            # Only validate when we actually have tables — empty tables is a
-            # generation failure, not a fixable schema issue.
-            if result.get("tables"):
-                issues = self._validate_schema(result)
-                if issues:
-                    result = self._fix_schema(result, issues, requirements)
-                    result = self._unwrap(result)
-            return result
+            # One pass, and no judgement of the schema's content. This used
+            # to run `_validate_schema` and, on any issue, spend a model call
+            # on `_fix_schema`. Both still exist -- `_fix_schema` is the app's
+            # own repair button in ui/main_ui.py, `_validate_schema` is used
+            # by utils/self_heal.py and by the tests -- but nothing calls them
+            # on the way to a measured artifact.
+            #
+            # Removed for the same reason as the design agent's retry: the
+            # crew path never calls this method, so a repair here reached the
+            # direct arms only. See agents/design_agent.generate_design for
+            # the argument, and note what it costs -- these checks are a
+            # missing primary key, a nameless table, a duplicate table name,
+            # and SBR executes the schema, so a stripped arm can now fail to
+            # build where it used to be repaired into building. That is a
+            # result to report, not a regression to hide.
+            return self._unwrap(result)
 
         # 1) Try CrewAI first — full orchestration with role, goal, and backstory context
         if CREWAI_AVAILABLE and self.crew:

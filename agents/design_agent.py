@@ -439,35 +439,39 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
             }
 
     def generate_design(self, requirements: Dict[str, Any], max_retries: int = MAX_RETRIES,
-                        feedback: Optional[List[str]] = None,
-                        schema: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
-        """Generate the design, then redo it once if it is demonstrably wrong.
+                        feedback: Optional[List[str]] = None) -> Dict[str, Any]:
+        """Generate the design. One pass, and no judgement of its content.
 
-        Four faults are checked, all structural rather than aesthetic: a
-        requirement feature no screen implements, a component whose `ref` is
-        not in the component catalog, a screen nothing navigates to, and an
-        affordance whose storage the schema does not have. The last three are
-        the ones the quality gate used to find, three crews and a repair
-        kickoff later, at about 45% of a run.
+        This agent used to check its own output -- a feature no screen
+        implements, a component whose `ref` is not in the catalog, a screen
+        nothing navigates to, an affordance the schema cannot store -- and
+        regenerate once with those notes, keeping the retry only if it had
+        fewer faults. `_repair_notes` still computes them and the tests still
+        cover it; nothing calls it on the way to an artifact any more.
 
-        `schema` is optional because the gate can run before a schema exists,
-        and the affordance check simply reports nothing without one.
+        It was removed deliberately, and the reason is the experiment rather
+        than the code. A quality-driven repair here reaches the direct arms
+        only: the crew path never calls this method, it rebuilds the same
+        prompt as a CrewAI Task. Mirroring it with a guardrail was the first
+        answer and it was abandoned -- see agents/crew_pipeline.py -- because
+        it put a repair on both sides of a comparison whose subject is
+        whether the framework's own gate and cycle buy anything. With both
+        sides single-pass, every loop in the study belongs to an arm that
+        declares one: CREWAI's gate, or NOCREW_CYCLES'.
+
+        What stays is `max_retries`, which retries a transport failure or a
+        reply that will not parse. That is not a judgement of the design; it
+        is not losing a paid call to a dropped connection.
+
+        `expand_catalog` also stays. It fills a component's catalogued fields
+        from its `ref` and rewrites nothing it does not recognise, and
+        `crew_pipeline` applies it to crew output too, so it is a
+        normalisation both arms share rather than a repair either one gets.
         """
         design = self._generate_design_once(requirements, max_retries, feedback)
         if not isinstance(design, dict) or "error" in design:
             return design
         expand_catalog(design)
-        notes = self._repair_notes(requirements, design, schema)
-        if not notes:
-            return design
-        retry = self._generate_design_once(
-            requirements, 1, list(feedback or []) + notes)
-        if isinstance(retry, dict) and "error" not in retry:
-            expand_catalog(retry)
-            # Strictly better, by the same count that sent it back: a retry
-            # that trades one fault for another is not an improvement.
-            if len(self._repair_notes(requirements, retry, schema)) < len(notes):
-                return retry
         return design
 
     @staticmethod

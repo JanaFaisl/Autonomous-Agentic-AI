@@ -319,12 +319,12 @@ def run_pipeline(
     # 3. Design
     design_agent = DesignGenerationAgent(api_key)
     _instrument_fallback(design_agent, "design", res.fallbacks)
-    # The schema goes to the design's own checks, not to its prompt: a screen
-    # that offers to save a favourite is only wrong if no table can hold one,
-    # and that is a comparison, not a hint.
+    # No schema is passed any more. It went to the design agent's own checks,
+    # which have been removed: both paths generate once now, so there is
+    # nothing here for a schema to be compared against. It was never in the
+    # prompt, so this changes what is checked, not what the model is told.
     design = _timed(res, "design",
-                    lambda: design_agent.generate_design(requirements,
-                                                         schema=schema_ok))
+                    lambda: design_agent.generate_design(requirements))
     res.artifacts["design"] = design
     design_ok = None if _is_error(design) else design
 
@@ -396,7 +396,7 @@ def run_pipeline(
                         schema_ok = fresh
                 elif target == "design":
                     fresh = _repair_call(res, "design", lambda: design_agent.generate_design(
-                        requirements, feedback=fixes, schema=schema_ok), history)
+                        requirements, feedback=fixes), history)
                     if fresh is not None:
                         res.artifacts["design"] = fresh
                         design_ok = fresh

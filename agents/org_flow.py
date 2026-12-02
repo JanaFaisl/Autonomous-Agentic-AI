@@ -31,10 +31,16 @@ Every mechanism the framework offers for this kind of work, in one run:
 
 * **Agent layer** -- ``Process.hierarchical`` with a manager we build
   ourselves (ceilings, no self-delegation), six role-framed specialists, per
-  agent tools, ``reasoning``, ``cache``, ``respect_context_window``,
-  ``output_json`` schemas and deterministic ``guardrails``. All of it is
-  ``UnifiedCrewPipeline(full=True)``, reused rather than reimplemented, so
-  this arm inherits every correction that arm already carries.
+  agent tools, ``reasoning``, ``cache``, ``respect_context_window`` and
+  ``output_json`` schemas. All of it is ``UnifiedCrewPipeline(full=True)``,
+  reused rather than reimplemented, so this arm inherits every correction
+  that arm already carries.
+
+  Not ``guardrails``: the chain is empty now, for every task. They existed
+  to mirror repairs the direct path's agent methods ran, those repairs have
+  been removed, and a guardrail here would be a repair the direct path no
+  longer has. The arm's iteration is what it declares below -- the gate and
+  the bounded cycle -- not a retry buried in a task.
 * **Orchestration layer** -- ``Flow`` with ``@start``, ``@listen``,
   ``@router`` and ``or_``: three crews in sequence, a quality gate that
   actually decides, a bounded repair cycle, and ``@persist`` so the state
@@ -430,8 +436,9 @@ class OrgFlowPipeline:
             instruction_for=instruction_for,
         )
         # reset=False: the artifact store is the run's, not this crew's. The
-        # second crew's tools and cross-checking guardrails need what the
-        # first one published.
+        # second crew's tools need what the first one published -- the tools
+        # read it through `crew_tools._STORE`, and a crew that reset it would
+        # hand its specialists an empty one.
         result = crew.run(state.user_input, reset=False) or {}
 
         got = result.get("artifacts")

@@ -206,29 +206,49 @@ def _task_specs() -> Dict[str, Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # Guardrails
 # ---------------------------------------------------------------------------
-# These exist to close an asymmetry, not to improve the crew. The federated
-# path runs two bounded repairs that the crew path never had: `generate_schema`
-# validates and then asks the model to fix (`_validate_schema` ->
-# `_fix_schema`), and `generate_design` re-runs once when a requirement
-# feature has no screen (`uncovered_features`). Both live inside the agent
-# methods that `run_pipeline` calls, so NOCREW and ANTHROPIC get them and the
-# crew gets nothing -- an advantage to the arms that won the blind judge.
+# There are none any more, and that is the point. `_guardrails_for` returns an
+# empty chain for every task.
 #
-# Checked against the 30 stored runs before writing this: 0 uncovered features
-# and 0 schema issues in every arm, so neither repair ever fired and the
-# measured results are not contaminated. The asymmetry was latent. It would
-# wake on a harder project or a weaker model, which is why it is closed here
-# rather than only disclosed.
+# The history, because the empty chain is a decision and not an oversight.
+# Two guardrails lived here to close an asymmetry: the direct path's agent
+# methods ran bounded repairs that the crew path never got, because the crew
+# path does not call those methods -- it rebuilds the same prompt as a CrewAI
+# Task. `_database_guardrail` mirrored `_validate_schema` -> `_fix_schema`,
+# and `_design_coverage_guardrail` mirrored the design agent's one re-run on
+# an uncovered feature, with `guardrail_max_retries = 1` so the crew got the
+# same single round rather than CrewAI's default three.
 #
-# `Task.guardrail` is CrewAI's documented place for this: the callable takes
-# the task output and returns ``(ok, value_or_message)``; on False the message
-# goes back to the agent and the task is retried. ``guardrail_max_retries`` is
-# set to 1, not the default 3, so the crew gets exactly the ONE repair round
-# the direct path gets -- equalising the number of rounds, not just their
-# presence.
+# Two things then went wrong with that answer, and both were measured.
 #
-# Every check below is local and deterministic: no model call, so a guardrail
-# cannot itself become a cost or a confound.
+# The mirror had drifted. A later change widened the direct path's design
+# repair to the component catalog and to `core.design_checks`, and nothing
+# widened the guardrail. Counted over the stored design artifacts: the one
+# check the guardrail mirrored -- `uncovered_features` -- fires 0.00 times
+# per run in every arm, so the guardrail equalised nothing at all, while the
+# two unmirrored checks fire on 100% of runs in every arm (catalog 46-68,
+# design_checks 1.00-4.30). The asymmetry it claimed to close was wide open
+# and pointed at `design_checks`, which is also the metric the arms were
+# being compared on.
+#
+# And equalising was the wrong instrument regardless. This study asks whether
+# the framework's own gate and repair cycle buy anything; putting a repair on
+# both sides of that question narrows the thing being measured towards zero
+# by construction. A null result arrived at that way is manufactured.
+#
+# So both paths are single-pass now. The agents generate once and judge
+# nothing about their own content -- see agents/design_agent.generate_design
+# and the note inside DatabaseAgent.generate_schema -- and every loop left in
+# the study belongs to an arm that declares one: CREWAI's gate and bounded
+# cycle, or NOCREW_CYCLES', which is the same cycle without the framework.
+#
+# What is NOT a guardrail and stays: transport and parse retries on both
+# paths, `expand_catalog` on both paths, and CrewAI's own iteration inside
+# the CREWAI arm.
+#
+# `_as_dict` and `_failsafe` are kept. They cost nothing unused, and they are
+# what a future guardrail would have to be built out of -- including the
+# reason a guardrail must never raise, which is recorded in `_failsafe` and
+# was expensive to learn.
 def _as_dict(task_output: Any) -> Optional[Dict[str, Any]]:
     """The artifact behind a TaskOutput, or None if it is not a dict."""
     try:
@@ -283,73 +303,17 @@ def _schema_guardrail(key: str) -> Callable[[Any], Any]:
     return check
 
 
-def _database_guardrail() -> Callable[[Any], Any]:
-    """Mirror of the direct path's ``_validate_schema`` -> ``_fix_schema``."""
-    def check(task_output: Any):
-        got = _as_dict(task_output)
-        if got is None or not got.get("tables"):
-            return (True, task_output)      # emptiness is a generation failure
-        from agents.database_agent import DatabaseAgent
-        # Called unbound: _validate_schema reads no instance state (verified),
-        # so this avoids constructing an agent just to run local checks.
-        issues = DatabaseAgent._validate_schema(None, got)  # type: ignore[arg-type]
-        if issues:
-            listed = "\n".join(f"- {i}" for i in issues[:20])
-            return (False, f"The schema has validation problems. Fix ALL of "
-                           f"them and return the corrected schema:\n{listed}")
-        return (True, task_output)
-    return check
-
-
-def _design_coverage_guardrail() -> Callable[[Any], Any]:
-    """Mirror of the direct path's one design re-run on uncovered features."""
-    def check(task_output: Any):
-        got = _as_dict(task_output)
-        if got is None:
-            return (True, task_output)      # the schema guardrail owns this
-        from agents.crew_tools import _STORE
-        from core.traceability import uncovered_features
-        requirements = _STORE.get("requirements")
-        if not isinstance(requirements, dict):
-            return (True, task_output)      # nothing to check against
-        missing = uncovered_features(requirements, got)
-        if missing:
-            listed = "\n".join(
-                f"- Feature {f.get('id')} '{f.get('name')}' is not designed on "
-                f"any screen: add a screen (or the needed components on an "
-                f"existing one) that fully implements it and list "
-                f"'{f.get('id')}' in that screen's feature_ids."
-                for f in missing[:20])
-            return (False, f"Some requirement features have no screen:\n{listed}")
-        return (True, task_output)
-    return check
-
-
 def _guardrails_for(key: str) -> List[Callable[[Any], Any]]:
-    """The guardrail chain for one task: only what the direct path also does.
+    """No guardrails, for any task. See the block above for why.
 
-    ``_schema_guardrail`` is deliberately NOT in this chain, and that is the
-    whole discipline of this block. Running it over the stored runs showed why:
-    CREW failed it 0 times in 30 artifacts and NOCREW failed it 10 times --
-    which is the already-recorded finding that all ten no-crew design artifacts
-    violate the Pydantic model on ``ui_components[].type``.
-    #
-    The direct path has no Pydantic-validation retry. It retries unparseable
-    JSON inside ``_direct_api_call``, and it repairs schema issues and design
-    coverage, but a model violation passes straight through -- which is exactly
-    why those ten artifacts are invalid. So adding a Pydantic guardrail to the
-    crew would not close the asymmetry this block exists for; it would open a
-    new one in the opposite direction, and in the one measure where the crew
-    already holds its only advantage. The arm would then look better for a
-    reason I had introduced.
-
-    Hence only the two mirrors, and nothing for the other four tasks, because
-    the direct path repairs nothing for them either.
+    `_schema_guardrail` is defined and deliberately not used here, as it was
+    before: running it over the stored runs showed CREW failing it 0 times in
+    30 artifacts against NOCREW's 10, which is the recorded finding that all
+    ten no-crew design artifacts violate the Pydantic model on
+    `ui_components[].type`. The direct path has no Pydantic-validation retry,
+    so adding one to the crew would have opened an asymmetry in the opposite
+    direction, in the one measure where the crew holds an advantage.
     """
-    if key == "database_schema":
-        return [_failsafe(_database_guardrail())]
-    if key == "design":
-        return [_failsafe(_design_coverage_guardrail())]
     return []
 
 
