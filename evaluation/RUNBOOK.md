@@ -89,13 +89,34 @@ the design schema over the API's limits | a 400 on the most expensive artifact, 
 the token probe blind to the async transport | token figures silently short |
 two agents repairing their own output in the direct arms only | the measured defect gap was partly our own asymmetry |
 
+## What is still unknown, and cannot be known without spending
+
+Everything above was checked against a local stand-in for the API. Five
+things only a paid call can settle, which is why step 1 exists:
+
+1. Whether the live API accepts `output_config` for the five schemas that fit.
+   The stand-in accepts anything.
+2. Whether the model's real output parses. The stand-in always returns valid
+   JSON; a model can return prose, or JSON cut off at `max_tokens`.
+3. What the ceilings look like under default thinking. The worst stored task
+   is `database_schema` at 390s against a 600s agent ceiling -- 1.54x of
+   headroom, and these models think by default, which pushes the same way.
+4. Whether the instructor repair path works on a paid call. The patch was
+   verified offline only.
+5. Rate limits and overloaded errors, which no offline check can produce.
+
 ## After the sweep
 
 ```bash
 venv/bin/python3 -m evaluation.quality_eval --runs evaluation/runs_sonnet55
 venv/bin/python3 -m evaluation.report --runs-dir evaluation/runs_sonnet55
-venv/bin/python3 -m evaluation.sbr_harness --condition CREWAI --runs-dir evaluation/runs_sonnet55
-venv/bin/python3 -m evaluation.sbr_harness --condition NOCREW --runs-dir evaluation/runs_sonnet55
+# --condition is the path down to the project_* directories, so it carries
+# the repeat: CREWAI/run_1, not CREWAI. Tested -- `--condition CREWAI` exits
+# with "contains no project_* directories".
+venv/bin/python3 -m evaluation.sbr_harness --condition CREWAI/run_1 --runs-dir evaluation/runs_sonnet55
+venv/bin/python3 -m evaluation.sbr_harness --condition CREWAI/run_2 --runs-dir evaluation/runs_sonnet55
+venv/bin/python3 -m evaluation.sbr_harness --condition NOCREW/run_1 --runs-dir evaluation/runs_sonnet55
+venv/bin/python3 -m evaluation.sbr_harness --condition NOCREW/run_2 --runs-dir evaluation/runs_sonnet55
 ```
 
 The blind judge (`evaluation/blind_judge.py`) is the quality measure with the
