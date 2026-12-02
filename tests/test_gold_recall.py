@@ -82,3 +82,40 @@ class TestStorageLocationDoesNotChangeTheScore:
                                "schema": junk, "design": None, "plan": None},
                               gold)
             assert got["entities_recall_required"] == 0.0
+
+
+class TestTheSixthProjectsKeywords:
+    """Pins the narrowing, and why it was needed.
+
+    A keyword is matched as a substring, so a common word scores an item
+    "found" in a specification that never addressed it. Bare "decision"
+    appeared in 50 of the 205 stored specifications from other projects and
+    bare "rating" in 38, which makes neither evidence of anything. They are
+    phrases now. The list can only match less than it did, which is the safe
+    direction for a number that will be quoted.
+    """
+
+    def _required(self, gold, kind, item_id):
+        for item in gold["projects"]["6"][kind]["required"]:
+            if item["id"] == item_id:
+                return item["any_of"]
+        raise AssertionError(f"{item_id} is not a required {kind[:-1]}")
+
+    def test_bare_decision_is_gone(self, gold):
+        assert "decision" not in self._required(gold, "features", "decision")
+
+    def test_bare_rating_is_gone(self, gold):
+        assert "rating" not in self._required(gold, "features",
+                                              "score_submission")
+
+    def test_the_concepts_are_still_reachable(self, gold):
+        """Narrowing must not make the item impossible to satisfy."""
+        decision = self._required(gold, "features", "decision")
+        scoring = self._required(gold, "features", "score_submission")
+        assert any("accept" in k for k in decision)
+        assert any("score" in k for k in scoring)
+        assert len(decision) >= 5 and len(scoring) >= 5
+
+    def test_the_draft_still_says_it_is_a_draft(self, gold):
+        """It carries the author's judgement only once she has read it."""
+        assert "NOT yet reviewed" in gold["projects"]["6"]["_note"]
