@@ -38,6 +38,7 @@ _FIELDS = (
     "output_tokens",
     "cache_creation_input_tokens",
     "cache_read_input_tokens",
+    "count_tokens_calls",
 )
 
 _TOTALS: Dict[str, int] = {f: 0 for f in _FIELDS}
@@ -75,6 +76,17 @@ def snapshot() -> Dict[str, int]:
     A caveat for the cost table: these are token counts, not prices. A cache
     write bills at 1.25x the base input rate and a cache read at 0.1x, so a
     run that reuses a cache is cheaper in money than this total suggests.
+
+    ``count_tokens_calls`` is not part of ``calls`` and adds no tokens. It
+    counts requests to ``/v1/messages/count_tokens``, which Anthropic does not
+    bill. They appear only on the crew arms, and only from crewai 1.15.47:
+    ``respect_context_window`` defaults to True, so before every model call
+    the framework runs a preflight context-window check, and from 1.15.47 the
+    Anthropic provider answers that check by asking the API instead of
+    estimating four characters per token locally, as 1.15.22 did. The money is
+    unchanged and the token totals are unchanged; the wall clock is not, which
+    is why this is recorded rather than ignored. On CREW_FULL there is a
+    second source: every tool result is measured the same way.
     """
     out: Dict[str, Any] = dict(_TOTALS)
     out["total_tokens"] = (out["input_tokens"] + out["output_tokens"]
@@ -92,6 +104,17 @@ def _record(payload: Any) -> None:
         return
     usage = payload.get("usage")
     if not isinstance(usage, dict):
+        # A reply to /v1/messages/count_tokens: `{"input_tokens": N}`, with no
+        # `usage` wrapper and no `content`. It is a billed-at-zero request, so
+        # it belongs in neither the token totals nor `calls` -- but it is a
+        # real round trip to the vendor, and crewai 1.15.47 makes one before
+        # every model call (see `count_tokens_calls` in snapshot()). Counting
+        # it separately keeps `calls` meaning what it has always meant while
+        # making the framework's new overhead visible instead of leaving it to
+        # hide inside wall clock.
+        if (isinstance(payload.get("input_tokens"), int)
+                and "content" not in payload):
+            _TOTALS["count_tokens_calls"] += 1
         return
     # Anthropic names them input/output; the OpenAI-shaped wrappers some
     # frameworks interpose name them prompt/completion. Accept both.

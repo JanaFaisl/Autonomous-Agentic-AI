@@ -2,7 +2,7 @@
 
 The current models think by default, which costs output tokens and wall
 clock, and the natural response is to set the depth explicitly. It cannot be
-done symmetrically with crewai 1.15.22, so it is not done at all: both arms
+done symmetrically with crewai 1.15.47, so it is not done at all: both arms
 send nothing and both get the model's default. A setting added to the direct
 path alone would make NOCREW cheaper than CREWAI for a reason that has
 nothing to do with the framework, which is the one thing this comparison

@@ -103,14 +103,26 @@ _STORE: Dict[str, Any] = {}
 # which was the real flaw in the version I wrote. So the budgets are declared
 # here as `max_usage_count` on the tools and enforced by the framework.
 #
-# What CrewAI 1.15.22 does NOT have is a stop for the same call repeated with
-# the same input. Upstream added one later -- 1.15.39 stops the agent on the
-# fifth identical call, with a fixed limit -- which is the same guard arrived
-# at independently, and the reason it is needed here is measured: one run saw
-# check_foreign_keys called 167 times with 30 distinct inputs, one of them
-# repeated 36 times verbatim, at ~40 tool calls per 200 s until the wall clock
-# stopped it. Until this project moves to a version that ships that stop, the
-# identical-input guard below stays.
+# A stop for the same call repeated with the same input is a second guard,
+# and the project now runs a version that ships one: crewai 1.15.47 has
+# `MAX_REPEATED_TOOL_CALLS = 5` in `utilities/agent_utils.py` (absent in
+# 1.15.22, where this guard was written). The two are not the same rule, and
+# the difference is why ours stays rather than being deleted as redundant:
+#
+#   upstream  five calls *in a row* with identical arguments, warning at the
+#             fourth, a fixed limit with no setting.
+#   ours      a fourth identical call *at all* within the task, however many
+#             other calls fall between them.
+#
+# Ours is strictly tighter on both counts, so it fires first in every case
+# where upstream's would, and upstream's never binds. That is deliberate: it
+# keeps the tool loop bounded by the same rule before and after the upgrade,
+# so a tool-call count from a 1.15.47 run means what one from a 1.15.22 run
+# meant. It also catches what a streak counter cannot -- the loop actually
+# observed here alternated: check_foreign_keys called 167 times with 30
+# distinct inputs, one of them repeated 36 times verbatim but not
+# consecutively, at ~40 tool calls per 200 s until the wall clock stopped it.
+# A five-in-a-row stop would not have ended that run.
 #
 # Numbers come from the clean run (78 model calls, 34 tool calls), set at
 # roughly 1.5x the busiest task's observed use so a working tool is never

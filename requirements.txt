@@ -2,11 +2,21 @@ streamlit>=1.28.0,<2
 requests>=2.31.0,<3
 python-dotenv>=1.0.0,<2
 huggingface_hub>=0.20.0,<1
-# 1.15.22 is the floor, not a preference: earlier releases end a tool-using
-# agent's turn with an assistant message and re-call the model, which current
-# Claude models reject outright ("does not support assistant message prefill").
-# Delegation is a tool call, so below this version no coordinated crew runs.
-crewai>=1.15.22,<2.0.0
+# 1.15.47 is the floor, not a preference, for two measured reasons:
+#   - Below 1.15.22, a tool-using agent's turn ends with an assistant message
+#     and the model is re-called, which current Claude models reject outright
+#     ("does not support assistant message prefill"). Delegation is a tool
+#     call, so below that version no coordinated crew runs at all.
+#   - Below 1.15.47, max_execution_time does not bind: the timeout is raised
+#     at the ceiling and then the code blocks in shutdown(wait=True) waiting
+#     for the worker it just abandoned, so the ceiling is reported only after
+#     the work has already finished. One CREW_FULL run spent 113 minutes on a
+#     frozen read and produced nothing. 1.15.47 shuts the executor down with
+#     wait=False, cancel_futures=True, so the ceilings in core/constants.py
+#     are real limits rather than labels.
+# The experiment's ceilings are only meaningful on a framework that honours
+# them, so this floor is part of the measurement, not housekeeping.
+crewai>=1.15.47,<2.0.0
 pandas>=2.0.0,<4
 anthropic>=0.25.0,<1
 pydantic>=2.0.0,<3

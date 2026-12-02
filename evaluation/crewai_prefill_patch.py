@@ -2,7 +2,7 @@
 
 Status: inert on crewai >= 1.15.22
 ----------------------------------
-The pipeline now pins crewai >= 1.15.22, where upstream has fixed this, so
+The pipeline now pins crewai >= 1.15.47, where upstream has fixed this, so
 ``apply()`` checks the installed version and does nothing. It must: 1.15.22
 changed ``handle_max_iterations_exceeded``'s signature (``formatted_answer``
 and ``i18n`` are gone, ``verbose`` is new), so applying the 1.6.1 backport

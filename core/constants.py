@@ -82,6 +82,22 @@ FULL_DESIGN_MAX_EXECUTION_TIME = 1400
 # old bug is harmless now rather than wrong: a ceiling that binds earlier than
 # the HTTP timeout simply ends a run sooner. Changing them is a treatment
 # change and wants its own measurement, not a tidy-up ride on a version bump.
+#
+# One other thing the 1.15.47 upgrade changes, recorded here because it lands
+# on wall clock and the ceilings above are wall-clock ceilings. `Agent`'s
+# `respect_context_window` defaults to True in both versions, so before every
+# model call the framework runs a preflight context-window check. In 1.15.22
+# the Anthropic provider answered it locally, four characters to a token. In
+# 1.15.47 the provider overrides `get_input_tokens_count` and asks the API --
+# a real round trip to ``/v1/messages/count_tokens`` ahead of each call, and
+# on CREW_FULL a second one per tool result (`use_better_compaction`, also
+# new and also on by default). Anthropic does not bill count_tokens, so the
+# money and the token totals are untouched; the latency is not, and it falls
+# on the crew arms only, since NOCREW never enters this code. That is the
+# framework's own overhead rather than a confound -- it is what the treatment
+# is -- but it has to be reported rather than left inside a latency gap, so
+# evaluation/usage_probe.py counts those round trips separately as
+# `count_tokens_calls`, outside `calls` and outside every token field.
 CALL_TIMEOUT_S = 240
 # Design routinely runs ~400 s at a 32000-token budget, so the shared cut-off
 # would abort legitimate work rather than a stall. Applied on both paths.

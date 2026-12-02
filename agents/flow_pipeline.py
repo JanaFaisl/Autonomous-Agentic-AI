@@ -362,7 +362,7 @@ class FlowCyclesPipeline(FlowPipeline):
         # `kickoff(restore_from_state_id=...)`. None makes the run independent,
         # which is what a sweep wants unless it is explicitly measuring
         # accumulation across cycles. Available since crewai v1.14.5, so our
-        # 1.15.22 has it.
+        # 1.15.47 has it.
         self.state_id = state_id
 
     # ------------------------------------------------------------------

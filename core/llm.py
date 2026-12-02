@@ -97,7 +97,7 @@ def get_llm(agent: str = ""):
     # the depth explicitly and identically on both arms. Neither half of that
     # is available here:
     #
-    #   effort    crewai 1.15.22's Anthropic provider has no notion of
+    #   effort    crewai 1.15.47's Anthropic provider has no notion of
     #             `output_config` at all, so the crew arm cannot express it.
     #   thinking  the provider validates it against
     #             `AnthropicThinkingConfig`, which is `type: "enabled" |
@@ -114,6 +114,13 @@ def get_llm(agent: str = ""):
     # Worth recording as a result rather than a note: the framework's model
     # controls are two generations behind the API it calls, so an arm built on
     # it cannot reach knobs the direct path can.
+    #
+    # Re-checked in the installed source on the 1.15.47 upgrade, because the
+    # upgrade was made partly in the hope that it would lift this: it does
+    # not. `AnthropicThinkingConfig.type` is still `Literal['enabled',
+    # 'disabled']`, `effort` appears nowhere in the provider, and neither
+    # does `output_config`. So the symmetry argument above is unchanged, and
+    # tests/test_thinking_symmetry.py keeps it enforced.
     try:
         return LLM(**kwargs)
     except Exception:
