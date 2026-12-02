@@ -313,22 +313,41 @@ def main() -> int:
     # naming a different `default_model`. The money is spent and the
     # comparison is void. A new --out is the whole fix, so the default is to
     # stop and say so.
-    existing = {}
+    # The framework's version counts as much as the model's name. CrewAI is
+    # the CREWAI arm, so a sweep resumed after an upgrade compares two
+    # frameworks and calls them one. `metrics.json` already records
+    # `crewai_version`, which is what makes this checkable at all.
+    try:
+        import crewai as _crewai
+        _here_crewai = str(getattr(_crewai, "__version__", "") or "")
+    except Exception:  # noqa: BLE001
+        _here_crewai = ""
+    seen = {"default_model": {}, "crewai_version": {}}
     for metrics in sorted(args.out.glob("*/run_*/project_*/metrics.json")):
         try:
-            model = json.loads(metrics.read_text()).get("default_model")
+            stored = json.loads(metrics.read_text())
         except (OSError, ValueError):
             continue
-        if model:
-            existing.setdefault(str(model), 0)
-            existing[str(model)] += 1
-    foreign = {m: n for m, n in existing.items() if m != _EVAL_MODEL}
-    if foreign and not args.allow_mixed_models:
-        print(f"error: {args.out} already holds runs from another model: "
-              + ", ".join(f"{m} x{n}" for m, n in sorted(foreign.items())),
-              flush=True)
-        print(f"       this sweep would run {_EVAL_MODEL} and skip those, "
-              "leaving one directory with two models in it.", flush=True)
+        for field in seen:
+            value = stored.get(field)
+            if value:
+                seen[field][str(value)] = seen[field].get(str(value), 0) + 1
+    mismatches = []
+    for field, here in (("default_model", _EVAL_MODEL),
+                        ("crewai_version", _here_crewai)):
+        if not here:
+            continue          # nothing to compare against, so nothing to say
+        foreign = {v: n for v, n in seen[field].items() if v != here}
+        if foreign:
+            mismatches.append((field, here, foreign))
+    if mismatches and not args.allow_mixed_models:
+        for field, here, foreign in mismatches:
+            print(f"error: {args.out} already holds runs with a different "
+                  f"{field}: "
+                  + ", ".join(f"{v} x{n}" for v, n in sorted(foreign.items())),
+                  flush=True)
+            print(f"       this sweep would use {here} and skip those, "
+                  "leaving one directory with two of them in it.", flush=True)
         print("       use a fresh --out, or --allow-mixed-models if that is "
               "really what you want.", flush=True)
         return 1

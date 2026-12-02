@@ -66,3 +66,41 @@ class TestOneRunCannotAbortTheSweep:
         assert "Aborting; completed runs are kept" in src
         after = src[src.index("Aborting; completed runs are kept"):]
         assert "return 1" in after[:300]
+
+
+class TestOneDirectoryOneConfiguration:
+    """A resumed sweep must not silently mix models or framework versions.
+
+    `already_done` skips a completed run, which is what makes a sweep
+    resumable -- and what would quietly fill the gaps in an old directory
+    with runs from a new model or a new CrewAI. CrewAI *is* the CREWAI arm,
+    so an upgrade mid-dataset compares two frameworks and calls them one.
+    """
+
+    def _source(self):
+        import pathlib
+        return (pathlib.Path(__file__).resolve().parents[1]
+                / "evaluation" / "crew_vs_direct.py").read_text()
+
+    def test_both_fields_are_checked(self):
+        src = self._source()
+        guard = src[src.index("already holds runs with a different") - 2500:]
+        assert "default_model" in guard
+        assert "crewai_version" in guard
+
+    def test_the_check_runs_before_anything_is_spent(self):
+        """It has to sit above the run loop, not inside it."""
+        src = self._source()
+        assert src.index("already holds runs with a different") < \
+            src.index("reset_usage()")
+
+    def test_there_is_a_way_past_it(self):
+        src = self._source()
+        assert "--allow-mixed-models" in src
+        assert "args.allow_mixed_models" in src
+
+    def test_an_unknown_version_is_not_treated_as_a_mismatch(self):
+        """If crewai cannot be imported there is nothing to compare, and a
+        sweep of the direct arm alone should not be blocked by that."""
+        src = self._source()
+        assert "if not here:" in src
