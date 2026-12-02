@@ -58,16 +58,30 @@ FULL_DESIGN_MAX_EXECUTION_TIME = 1400
 #
 # What changed: the shared value was a flat 600 s, longer than
 # MAX_EXECUTION_TIME (180 s). That is the wrong way round, because crewai's
-# agent ceiling does not abort an in-flight call. In crewai 1.15.22,
+# agent ceiling did not abort an in-flight call. In crewai 1.15.22,
 # ``agent/core.py:946`` raises TimeoutError at the ceiling and then blocks in
 # ``ThreadPoolExecutor.__exit__`` -> ``shutdown(wait=True)``, waiting for the
 # very worker it just abandoned: ``future.cancel()`` is a no-op once a thread
 # is RUNNING, and Python cannot kill a running thread. Upstream PRs #9324 and
 # #9329 replace the context manager with ``shutdown(wait=False,
-# cancel_futures=True)``; neither is in 1.15.22, and the open issue #9534
-# reports the same gap on the kickoff path. So this HTTP timeout is the only
-# deadline that actually binds, and one CREW_FULL pilot spent 113 minutes
-# blocked on a single stalled read and produced nothing.
+# cancel_futures=True)``. One CREW_FULL pilot spent 113 minutes blocked on a
+# single stalled read and produced nothing.
+#
+# FIXED UPSTREAM as of crewai 1.15.47, verified in the installed source:
+# ``agent/core.py`` now ends that block with
+#
+#     finally:
+#         executor.shutdown(wait=False, cancel_futures=True)
+#
+# under a comment saying a context manager would block until a timed-out
+# worker returns. So the agent ceiling binds now, and this HTTP timeout is no
+# longer the only deadline that does.
+#
+# The values below are deliberately left as they are. They were measured and
+# the arms are equalised on them, and the ordering that compensated for the
+# old bug is harmless now rather than wrong: a ceiling that binds earlier than
+# the HTTP timeout simply ends a run sooner. Changing them is a treatment
+# change and wants its own measurement, not a tidy-up ride on a version bump.
 CALL_TIMEOUT_S = 240
 # Design routinely runs ~400 s at a 32000-token budget, so the shared cut-off
 # would abort legitimate work rather than a stall. Applied on both paths.
