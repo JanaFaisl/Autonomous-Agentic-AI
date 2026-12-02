@@ -241,13 +241,25 @@ def deterministic_quality(run: Dict[str, Any]) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 def _haystacks(run: Dict[str, Any]) -> Dict[str, str]:
+    """The text the gold keywords are matched against, per kind.
+
+    The schema is taken from the run's own schema artifact first and from
+    `requirements.database_schema` only as a fallback. Reading it from
+    requirements alone -- which is what this did -- scored zero entity recall
+    for every arm that writes the schema as its own file, and that is most of
+    them: NOCREW and CREWAI store it separately, CREW embeds it. So every
+    NOCREW and CREWAI run scored exactly 0.500 and every CREW run exactly
+    1.000, and the whole of that gap was where the tables were kept, not what
+    was in them.
+    """
     requirements = run["requirements"] or {}
     features = _features(requirements)
     feature_text = " ".join(
         " ".join([str(f.get("name", "")), str(f.get("description", ""))] +
                  [str(s) for s in (f.get("user_stories") or [])])
         for f in features).lower()
-    tables = ((requirements.get("database_schema") or {}).get("tables") or [])
+    schema = run.get("schema") or requirements.get("database_schema") or {}
+    tables = (schema.get("tables") or []) if isinstance(schema, dict) else []
     table_text = " ".join(
         f"{t.get('name', '')} {t.get('purpose', '')}" for t in tables
         if isinstance(t, dict)).lower()
