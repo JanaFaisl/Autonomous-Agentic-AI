@@ -1,0 +1,46 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {},
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Email verification flow",
+      "message": "The design asks for a 6-digit verification code while its own banner and the requirements describe a verification email/link, and email_verifications only stores a unique token_hash, so the verification mechanism is inconsistent across artifacts."
+    },
+    {
+      "severity": "Medium",
+      "item": "Onboarding flow",
+      "message": "The Verify Email screen shows a three-step Onboarding Steps indicator ending in Profile and the Profile screen says it is reached from onboarding, yet Verify opens Notes Home directly, so the Profile step is never reached."
+    },
+    {
+      "severity": "Medium",
+      "item": "Topics vs tags",
+      "message": "The Upload Note screen only captures free-form topic tags and a course, while Notes Home filters by a Topic dropdown and the database has both a structured topics table (notes.topic_id) and a tags table, so it is unclear how a note gets its topic."
+    },
+    {
+      "severity": "Medium",
+      "item": "Virus scan vs publishing",
+      "message": "The design says files are virus-scanned before publishing and Publish shows a 'Note published' toast, but notes.status defaults to 'published' while scan_status defaults to 'pending', allowing unscanned files to be visible."
+    },
+    {
+      "severity": "Medium",
+      "item": "Uploader notification display",
+      "message": "The requirements and database (notifications table) support notifying uploaders when content is removed, but the bell icon on Notes Home is specified as showing notifications with no screen or list defined, so users have no clear way to view the removal notice."
+    }
+  ],
+  "required_fixes": [
+    "Align the verification mechanism (link vs 6-digit code) across the design copy, the Verify Email screen and the email_verifications table.",
+    "Make the onboarding flow consistent: either route Verify to the Profile setup step or remove the Profile step from Onboarding Steps.",
+    "Define how the Upload Note screen sets topic_id (topic dropdown) separately from free-form tags so it matches the Notes Home topic filter and the schema.",
+    "Ensure notes are only visible once scan_status is 'clean' (for example, default status to a pending state until scanning completes) and define a notifications view for the bell icon."
+  ],
+  "recommendations": [
+    "Add report entry points for comments and group messages in the design, since the reports table already supports those targets.",
+    "Include note tags in the full-text search index and add the Platform Administrator capabilities to the features or design.",
+    "Document the mapping between report status labels in the UI (Pending, Removed, Dismissed) and database values (open, content_removed, dismissed)."
+  ]
+}

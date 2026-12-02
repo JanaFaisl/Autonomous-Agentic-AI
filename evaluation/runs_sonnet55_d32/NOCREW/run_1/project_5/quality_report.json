@@ -1,0 +1,41 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": null,
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Product Form / Reports vs products.cost_price",
+      "message": "Valuation reports show unit cost and total value from products.cost_price, but neither the Product Form nor the requirements capture a cost price, so valuation would be computed from the default 0."
+    },
+    {
+      "severity": "Medium",
+      "item": "Product images vs products table",
+      "message": "The design shows product thumbnails and photos on the Products, Alerts, Scan Result and Product Detail screens, but the products table has no image column or storage reference."
+    },
+    {
+      "severity": "Medium",
+      "item": "Store context vs schema",
+      "message": "The design shows a store name ('Downtown Market') on the Dashboard and in Settings, but the database has no store or location entity and the requirements do not mention a store."
+    },
+    {
+      "severity": "Medium",
+      "item": "Delete Product vs stock_movements",
+      "message": "Product Detail offers a hard 'Delete product' action, but stock_movements and alerts reference products by FK and the movement log is meant to be immutable, so deletion conflicts with history; the schema only has an is_active flag with no delete or archive rule."
+    }
+  ],
+  "required_fixes": [
+    "Add a cost price input to the Product Form and to the CSV import template, and state it in the F4 requirements so valuation reports are meaningful.",
+    "Add an image reference column to products, or remove the thumbnails and photos from the design.",
+    "Add a store entity or setting to the schema, or remove the store name from the Dashboard and Settings screens.",
+    "Define Delete Product as a soft delete or archive (is_active=false) that preserves movement history, and align the design wording and confirm dialog with it."
+  ],
+  "recommendations": [
+    "Specify a role permission matrix, for example hiding Reports from clerks and limiting threshold and alert settings to managers and owners, and reflect it in navigation.",
+    "Add a partial unique index on alerts(product_id) where status='active', and CHECK constraints on status and movement_type values.",
+    "Add a way to manage categories, suppliers and users, since the Product Form dropdowns depend on them, and fix the Saved Toast position (styling says top, position says bottom)."
+  ]
+}

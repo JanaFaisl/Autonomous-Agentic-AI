@@ -1,0 +1,1721 @@
+{
+  "design_overview": "A touch-first PWA for retail staff. Scanning is the primary action. Live stock, alerts, reordering, reports and staff roles sit behind a five-tab bottom bar. Alerts group selected low-stock items by preferred supplier and create one draft purchase order per supplier. Calm blue palette, rounded cards, clear status colours.",
+  "color_scheme": {
+    "primary": "#1D4ED8",
+    "secondary": "#475569",
+    "accent": "#0EA5E9",
+    "surface": "#FFFFFF",
+    "background": "#F4F6FA",
+    "text_primary": "#0F172A",
+    "error": "#DC2626",
+    "success": "#16A34A",
+    "warning": "#D97706"
+  },
+  "typography": {
+    "font_family": "Inter, system-ui, sans-serif",
+    "heading_font": "Inter",
+    "body_font": "Inter",
+    "sizes": {
+      "small": "12px",
+      "medium": "16px",
+      "large": "20px",
+      "xlarge": "28px"
+    },
+    "weights": {
+      "normal": "400",
+      "bold": "700"
+    }
+  },
+  "navigation": {
+    "type": "bottom",
+    "items": [
+      "Home",
+      "Inventory",
+      "Alerts",
+      "Reports",
+      "Team"
+    ]
+  },
+  "screens": [
+    {
+      "name": "Login",
+      "purpose": "Secure staff sign-in with lockout feedback after 5 failed attempts.",
+      "key_components": [
+        {
+          "name": "Brand Header",
+          "ref": "Hero Image",
+          "type": "Image",
+          "position": "top",
+          "size": "large",
+          "styling": "Blue gradient header with app name 'Inventory Manager' and subtitle 'Sign in to your store'",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": true,
+          "image_type": "logo"
+        },
+        {
+          "name": "Email Input",
+          "ref": "Text Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Rounded field, label 'Work email', placeholder 'clerk@store.com'",
+          "interaction": "Tap to type email",
+          "icon": "user",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Password Input",
+          "ref": "Password Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Rounded field, label 'Password', show/hide toggle at right",
+          "interaction": "Tap to type; toggle reveals text",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Lockout Banner",
+          "ref": "Banner",
+          "type": "Banner",
+          "position": "top",
+          "size": "small",
+          "styling": "Red tinted banner: 'Account locked for 15 minutes after 5 failed attempts. Attempts left: 2'",
+          "interaction": "Appears after failed login; dismissible",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Sign In Button",
+          "ref": "Primary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width blue gradient button, 'Sign In'",
+          "interaction": "Validates credentials; opens Dashboard",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Role Denied Toast",
+          "ref": "Toast",
+          "type": "Alert",
+          "position": "bottom",
+          "size": "small",
+          "styling": "Bottom red toast: 'Access denied for your role'",
+          "interaction": "Auto-dismisses after 3 seconds",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F5"
+      ],
+      "user_flow": "App launch or Log Out on Team opens Login. Successful sign-in opens Dashboard."
+    },
+    {
+      "name": "Dashboard",
+      "purpose": "Live overview of stock health, alerts and quick access to scanning.",
+      "key_components": [
+        {
+          "name": "Store Header",
+          "ref": "Screen Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Blue gradient header: 'Downtown Store', 'Live' sync dot, bell with unread count",
+          "interaction": "Bell opens Low Stock Alerts",
+          "icon": "bell",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Low Stock Banner",
+          "ref": "Banner",
+          "type": "Banner",
+          "position": "top",
+          "size": "small",
+          "styling": "Amber banner: '7 items below reorder threshold' with 'Review' link",
+          "interaction": "Tap opens Low Stock Alerts",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Scan Barcode Button",
+          "ref": "Primary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Large full-width blue gradient button 'Scan Barcode', 56px tall",
+          "interaction": "Opens Scan Barcode",
+          "icon": "search",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Stock Summary Card",
+          "ref": "Entity Card",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "White card: '1,284 units', 'Value $18,420', 'SKUs 312'",
+          "interaction": "Tap opens Inventory",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Recent Activity Label",
+          "ref": "Section Label",
+          "type": "Text",
+          "position": "center",
+          "size": "small",
+          "styling": "Small bold grey caps 'RECENT STOCK CHANGES'",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Live Activity Timeline",
+          "ref": "Timeline",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "styling": "Rows: 'Maya sold 2x Oat Milk', time, signed quantity; updates live",
+          "interaction": "Tap row opens Product Detail",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Purchase Drafts Button",
+          "ref": "Secondary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Outlined button 'View Draft Purchase Orders (2)'",
+          "interaction": "Opens Purchase Order Drafts",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Main Navigation",
+          "ref": "Bottom Navigation Bar",
+          "type": "Footer",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Five tabs: Home, Inventory, Alerts, Reports, Team; Home active in blue",
+          "interaction": "Switches main sections",
+          "icon": "home",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F2",
+        "F3"
+      ],
+      "user_flow": "Reached after login or via Home tab. Leads to Scan Barcode, Inventory, Alerts, Product Detail and Purchase Order Drafts."
+    },
+    {
+      "name": "Scan Barcode",
+      "purpose": "Scan by camera or handheld scanner to look up a product, or register an unknown one.",
+      "key_components": [
+        {
+          "name": "Scan Header",
+          "ref": "Back Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Dark translucent top bar with back arrow and title 'Scan Barcode'",
+          "interaction": "Back returns to Dashboard",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Camera Viewfinder",
+          "ref": "Hero Image",
+          "type": "Image",
+          "position": "top",
+          "size": "large",
+          "styling": "Full-width live camera view with rounded blue scan frame and animated red line",
+          "interaction": "Auto-detects barcode; opens result in under 1 second",
+          "icon": "none",
+          "has_image": true,
+          "image_type": "camera"
+        },
+        {
+          "name": "Manual Barcode Input",
+          "ref": "Text Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Rounded field 'Type or use handheld scanner', focused by default",
+          "interaction": "Scanner or typed code triggers lookup",
+          "icon": "search",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Scan Result Sheet",
+          "ref": "Bottom Sheet",
+          "type": "Modal",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Sheet with photo, 'Oat Milk 1L', 'In stock: 24', 'Adjust Stock' button",
+          "interaction": "Adjust Stock opens Product Detail",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Unknown Barcode Sheet",
+          "ref": "Bottom Sheet",
+          "type": "Modal",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Sheet: 'Barcode 5901234123457 not found' with 'Create New Product' button",
+          "interaction": "Create New Product opens New Product",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Offline Queue Toggle",
+          "ref": "Toggle",
+          "type": "Toggle",
+          "position": "center",
+          "size": "medium",
+          "styling": "Row 'Offline mode: scans sync within 30s' with switch and queue count",
+          "interaction": "Toggles queued scans; syncs on reconnect",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F1"
+      ],
+      "user_flow": "Opened from Dashboard or Inventory scan icon. Leads to Product Detail or New Product; back returns."
+    },
+    {
+      "name": "New Product",
+      "purpose": "Register a new product with the scanned barcode prefilled.",
+      "key_components": [
+        {
+          "name": "New Product Header",
+          "ref": "Back Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "White header 'New Product' with back arrow",
+          "interaction": "Back returns to Scan Barcode",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Barcode Input",
+          "ref": "Text Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Prefilled, locked-look field '5901234123457' with 'Scanned' chip",
+          "interaction": "Read-only; rescan via back",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Product Name Input",
+          "ref": "Text Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Rounded field, label 'Product name'",
+          "interaction": "Tap to type",
+          "icon": "edit",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Category Dropdown",
+          "ref": "Dropdown",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Select field 'Category' with chevron",
+          "interaction": "Opens category options",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Preferred Supplier Dropdown",
+          "ref": "Dropdown",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Select field 'Preferred supplier' with hint 'Used to group purchase orders'",
+          "interaction": "Opens supplier options",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Unit Cost Input",
+          "ref": "Text Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Numeric field 'Unit cost ($)'",
+          "interaction": "Tap to type",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Reorder Threshold Stepper",
+          "ref": "Quantity Stepper",
+          "type": "Input",
+          "position": "center",
+          "size": "small",
+          "styling": "Stepper 'Reorder threshold' with minus, value 5, plus",
+          "interaction": "Adjusts threshold",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Save Product Button",
+          "ref": "Primary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width blue 'Save Product'",
+          "interaction": "Saves and opens Product Detail",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F1",
+        "F3"
+      ],
+      "user_flow": "Opened from the unknown-barcode sheet. Save opens Product Detail."
+    },
+    {
+      "name": "Inventory",
+      "purpose": "Browse and search live stock across devices.",
+      "key_components": [
+        {
+          "name": "Inventory Header",
+          "ref": "Screen Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Title 'Inventory' with 'Live' pulse and scan icon button",
+          "interaction": "Scan icon opens Scan Barcode",
+          "icon": "search",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Product Search",
+          "ref": "Search Field",
+          "type": "Input",
+          "position": "top",
+          "size": "medium",
+          "styling": "Rounded field 'Search name, SKU or barcode'",
+          "interaction": "Filters list as you type",
+          "icon": "search",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Stock Filter Chips",
+          "ref": "Filter Chip",
+          "type": "Chip",
+          "position": "top",
+          "size": "small",
+          "styling": "Chips 'All', 'Low stock', 'Out of stock'; selected chip filled blue",
+          "interaction": "Filters the list",
+          "icon": "filter",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Product List",
+          "ref": "Entity List",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "styling": "Scrollable cards with thumbnail, name, SKU, quantity; changes flash on live update",
+          "interaction": "Tap card opens Product Detail",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Stock Status Chip",
+          "ref": "Status Chip",
+          "type": "Badge",
+          "position": "center",
+          "size": "small",
+          "styling": "Pill on each row: green 'In stock', amber 'Low', red 'Out'",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "No Results State",
+          "ref": "Empty State",
+          "type": "Banner",
+          "position": "center",
+          "size": "medium",
+          "styling": "Centered text 'No products match' with 'Scan to add' button",
+          "interaction": "Button opens Scan Barcode",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Main Navigation",
+          "ref": "Bottom Navigation Bar",
+          "type": "Footer",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Five tabs with Inventory active",
+          "interaction": "Switches main sections",
+          "icon": "home",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F1",
+        "F2"
+      ],
+      "user_flow": "Reached via Inventory tab or Dashboard summary card. Leads to Product Detail and Scan Barcode."
+    },
+    {
+      "name": "Product Detail",
+      "purpose": "View a product's stock, adjust quantity with a reason, and set its reorder threshold.",
+      "key_components": [
+        {
+          "name": "Product Header",
+          "ref": "Back Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Header with back arrow, 'Oat Milk 1L' and edit icon",
+          "interaction": "Back returns to previous screen; edit unlocks price",
+          "icon": "edit",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Product Photo",
+          "ref": "Product Image",
+          "type": "Image",
+          "position": "center",
+          "size": "medium",
+          "styling": "Large rounded product photo with barcode text below",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": true,
+          "image_type": "product"
+        },
+        {
+          "name": "Live Stock Card",
+          "ref": "Entity Card",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Card with large '24 on hand', 'Updated just now by Maya', green sync dot",
+          "interaction": "Updates live from other devices",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Adjust Quantity Stepper",
+          "ref": "Quantity Stepper",
+          "type": "Input",
+          "position": "center",
+          "size": "small",
+          "styling": "Large stepper with minus, delta '-3', plus; 48px targets",
+          "interaction": "Changes pending stock delta",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Reason Dropdown",
+          "ref": "Dropdown",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Select field 'Reason': Received, Sold, Damage, Recount",
+          "interaction": "Chooses reason recorded in audit log",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Save Adjustment Button",
+          "ref": "Primary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width blue 'Save Adjustment'",
+          "interaction": "Saves change; shows Toast; syncs to devices",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Reorder Threshold Input",
+          "ref": "Text Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Numeric field 'Reorder threshold' value 5 with 'Suggested order qty' beside it",
+          "interaction": "Edit threshold; managers and owners only",
+          "icon": "edit",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Permission Toast",
+          "ref": "Toast",
+          "type": "Alert",
+          "position": "bottom",
+          "size": "small",
+          "styling": "Red toast 'Clerks cannot change prices or delete products'",
+          "interaction": "Shows when a clerk taps price or delete",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Delete Product Button",
+          "ref": "Destructive Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Red outlined 'Delete Product', hidden from clerks",
+          "interaction": "Opens delete Confirm Dialog",
+          "icon": "trash",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "View History Button",
+          "ref": "Secondary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Outlined 'View Stock History'",
+          "interaction": "Opens Audit Log filtered to this product",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "user_flow": "Reached from Scan Barcode, Inventory, Dashboard timeline or New Product. Leads to Audit Log; back returns."
+    },
+    {
+      "name": "Low Stock Alerts",
+      "purpose": "Review alerts, acknowledge them, and create draft purchase orders grouped by preferred supplier.",
+      "key_components": [
+        {
+          "name": "Alerts Header",
+          "ref": "Screen Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Title 'Low Stock Alerts' with bell icon and count '7'",
+          "interaction": "Not interactive",
+          "icon": "bell",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Alert Status Tabs",
+          "ref": "Tab Bar",
+          "type": "Tabs",
+          "position": "top",
+          "size": "small",
+          "styling": "Segmented tabs 'Open', 'Acknowledged', 'Resolved'",
+          "interaction": "Switches alert list",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Supplier Group Label",
+          "ref": "Section Label",
+          "type": "Text",
+          "position": "center",
+          "size": "small",
+          "styling": "Sticky label 'Fresh Farms Co. (3 items)' above each preferred-supplier group",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Alert List",
+          "ref": "Entity List",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "styling": "Cards grouped by preferred supplier: thumbnail, name, 'Stock 3 / Threshold 5', time",
+          "interaction": "Tap card opens Product Detail",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Alert Checkbox",
+          "ref": "Checkbox",
+          "type": "Checkbox",
+          "position": "center",
+          "size": "small",
+          "styling": "Large blue checkbox at left of each alert card",
+          "interaction": "Selects alert for ordering or acknowledging",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Grouping Info Banner",
+          "ref": "Banner",
+          "type": "Banner",
+          "position": "top",
+          "size": "small",
+          "styling": "Info banner: 'Selected items are grouped by preferred supplier. One draft order is created per supplier.'",
+          "interaction": "Dismissible",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Acknowledge Button",
+          "ref": "Secondary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Outlined 'Acknowledge (3)' in sticky action bar",
+          "interaction": "Marks selected alerts acknowledged; shows Toast",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Create Purchase Order Button",
+          "ref": "Primary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Blue sticky button 'Create Purchase Order (3)'; label shows '2 drafts' when selection spans suppliers",
+          "interaction": "Creates one draft per supplier; opens Purchase Order Drafts",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "No Alerts State",
+          "ref": "Empty State",
+          "type": "Banner",
+          "position": "center",
+          "size": "medium",
+          "styling": "Centered 'All stock levels healthy' with check text",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Main Navigation",
+          "ref": "Bottom Navigation Bar",
+          "type": "Footer",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Five tabs with Alerts active",
+          "interaction": "Switches main sections",
+          "icon": "bell",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F3",
+        "F2"
+      ],
+      "user_flow": "Reached via Alerts tab, bell or Dashboard banner. Create Purchase Order opens Purchase Order Drafts."
+    },
+    {
+      "name": "Purchase Order Drafts",
+      "purpose": "List the draft purchase orders created per supplier from selected low-stock items.",
+      "key_components": [
+        {
+          "name": "Drafts Header",
+          "ref": "Back Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Header 'Draft Purchase Orders' with back arrow",
+          "interaction": "Back returns to Low Stock Alerts",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Drafts Created Banner",
+          "ref": "Banner",
+          "type": "Banner",
+          "position": "top",
+          "size": "small",
+          "styling": "Green banner: '2 drafts created, one per preferred supplier'",
+          "interaction": "Dismissible",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Draft Order List",
+          "ref": "Entity List",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "styling": "Cards per supplier: 'PO-1042 Fresh Farms Co.', '3 items', total cost",
+          "interaction": "Tap card opens Draft PO Detail",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Draft Status Chip",
+          "ref": "Status Chip",
+          "type": "Badge",
+          "position": "center",
+          "size": "small",
+          "styling": "Grey pill 'Draft' on each order card",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "No Drafts State",
+          "ref": "Empty State",
+          "type": "Banner",
+          "position": "center",
+          "size": "medium",
+          "styling": "Centered 'No draft orders yet' with 'Go to Alerts' button",
+          "interaction": "Opens Low Stock Alerts",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F3"
+      ],
+      "user_flow": "Reached after creating orders or from Dashboard. Card opens Draft PO Detail."
+    },
+    {
+      "name": "Draft PO Detail",
+      "purpose": "Review and edit one supplier's draft order with suggested quantities before sending.",
+      "key_components": [
+        {
+          "name": "Draft Detail Header",
+          "ref": "Back Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Header 'PO-1042' with supplier name and trash icon",
+          "interaction": "Back returns to Purchase Order Drafts; trash opens Confirm Dialog",
+          "icon": "trash",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Supplier Card",
+          "ref": "Entity Card",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Card: 'Fresh Farms Co.', contact email, lead time '3 days', chip 'Preferred'",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Order Item Row",
+          "ref": "List Row",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "styling": "Row: thumbnail, 'Oat Milk 1L', 'Stock 3', unit cost, line total, stepper",
+          "interaction": "Tap quantity stepper to edit",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Suggested Quantity Stepper",
+          "ref": "Quantity Stepper",
+          "type": "Input",
+          "position": "center",
+          "size": "small",
+          "styling": "Compact stepper prefilled with suggested reorder quantity, e.g. 24",
+          "interaction": "Adjusts ordered quantity",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Expected Delivery Picker",
+          "ref": "Date Picker",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Field 'Expected delivery' with date",
+          "interaction": "Opens calendar",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Order Notes Input",
+          "ref": "Text Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Multi-line field 'Notes for supplier'",
+          "interaction": "Tap to type",
+          "icon": "edit",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Place Order Button",
+          "ref": "Primary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width blue 'Place Order, $214.00'",
+          "interaction": "Marks ordered; shows Toast; returns to Purchase Order Drafts",
+          "icon": "share",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Discard Draft Dialog",
+          "ref": "Confirm Dialog",
+          "type": "Modal",
+          "position": "center",
+          "size": "medium",
+          "styling": "Dialog 'Discard this draft?' with red 'Discard' and 'Cancel'",
+          "interaction": "Discard deletes draft; returns to Purchase Order Drafts",
+          "icon": "trash",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F3"
+      ],
+      "user_flow": "Opened from a draft card. Place Order or Discard returns to Purchase Order Drafts."
+    },
+    {
+      "name": "Reports",
+      "purpose": "Run stock valuation and movement reports for a date range and export CSV.",
+      "key_components": [
+        {
+          "name": "Reports Header",
+          "ref": "Screen Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Title 'Reports' with share icon for export",
+          "interaction": "Share exports current report as CSV",
+          "icon": "share",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Report Type Tabs",
+          "ref": "Tab Bar",
+          "type": "Tabs",
+          "position": "top",
+          "size": "small",
+          "styling": "Tabs 'Movement' and 'Valuation'",
+          "interaction": "Switches report view",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Start Date Picker",
+          "ref": "Date Picker",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Field 'From' with date",
+          "interaction": "Opens calendar",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "End Date Picker",
+          "ref": "Date Picker",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Field 'To' with date",
+          "interaction": "Opens calendar",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Run Report Button",
+          "ref": "Primary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Blue 'Run Report'",
+          "interaction": "Loads results for the range",
+          "icon": "filter",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Valuation Summary Card",
+          "ref": "Entity Card",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Card: 'Stock value $18,420', 'Received 640', 'Sold 512', 'Adjusted -14'",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Product Movement List",
+          "ref": "Entity List",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "styling": "Rows: product, received, sold, adjusted columns",
+          "interaction": "Tap row opens Product Detail",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Export CSV Button",
+          "ref": "Secondary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Outlined 'Export CSV'",
+          "interaction": "Downloads CSV; shows Toast",
+          "icon": "share",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Open Audit Log Button",
+          "ref": "Secondary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Outlined 'Open Audit History'",
+          "interaction": "Opens Audit Log",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Main Navigation",
+          "ref": "Bottom Navigation Bar",
+          "type": "Footer",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Five tabs with Reports active",
+          "interaction": "Switches main sections",
+          "icon": "home",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F4"
+      ],
+      "user_flow": "Reached via Reports tab. Leads to Audit Log and Product Detail."
+    },
+    {
+      "name": "Audit Log",
+      "purpose": "Trace every stock change to a user, time, quantity and reason.",
+      "key_components": [
+        {
+          "name": "Audit Header",
+          "ref": "Back Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Header 'Audit History' with back arrow",
+          "interaction": "Back returns to previous screen",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Audit Search",
+          "ref": "Search Field",
+          "type": "Input",
+          "position": "top",
+          "size": "medium",
+          "styling": "Field 'Search product or user'",
+          "interaction": "Filters entries",
+          "icon": "search",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Movement Type Chips",
+          "ref": "Filter Chip",
+          "type": "Chip",
+          "position": "top",
+          "size": "small",
+          "styling": "Chips 'All', 'Received', 'Sold', 'Adjusted'",
+          "interaction": "Filters by movement type",
+          "icon": "filter",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Change Timeline",
+          "ref": "Timeline",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "styling": "Entries: user, time, '+12' or '-3', reason, quantity after",
+          "interaction": "Tap entry opens Product Detail",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Offline Sync Chip",
+          "ref": "Status Chip",
+          "type": "Badge",
+          "position": "center",
+          "size": "small",
+          "styling": "Grey pill 'Synced offline' on delayed entries",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "No History State",
+          "ref": "Empty State",
+          "type": "Banner",
+          "position": "center",
+          "size": "medium",
+          "styling": "Centered 'No changes in this range'",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F4"
+      ],
+      "user_flow": "Opened from Reports or Product Detail. Entry opens Product Detail."
+    },
+    {
+      "name": "Team",
+      "purpose": "Owners manage staff accounts and roles; users view their profile and log out.",
+      "key_components": [
+        {
+          "name": "Team Header",
+          "ref": "Screen Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Title 'Team' with plus icon button, owners only",
+          "interaction": "Plus opens Add Staff",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "My Profile Card",
+          "ref": "Entity Card",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "styling": "Card with avatar, 'Sam Rivera', 'Store Owner'",
+          "interaction": "Not interactive",
+          "icon": "user",
+          "has_image": true,
+          "image_type": "avatar"
+        },
+        {
+          "name": "Staff List",
+          "ref": "Entity List",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "styling": "Rows with avatar, name, email, role chip, active toggle",
+          "interaction": "Tap row opens Add Staff in edit mode",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Role Chip",
+          "ref": "Status Chip",
+          "type": "Badge",
+          "position": "center",
+          "size": "small",
+          "styling": "Pills 'Owner', 'Manager', 'Clerk' in blue shades; red 'Locked' if locked",
+          "interaction": "Not interactive",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Account Active Toggle",
+          "ref": "Toggle",
+          "type": "Toggle",
+          "position": "center",
+          "size": "medium",
+          "styling": "Switch on each staff row",
+          "interaction": "Activates or deactivates account",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Log Out Button",
+          "ref": "Destructive Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Red outlined 'Log Out'",
+          "interaction": "Opens Login",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Main Navigation",
+          "ref": "Bottom Navigation Bar",
+          "type": "Footer",
+          "position": "bottom",
+          "size": "medium",
+          "styling": "Five tabs with Team active",
+          "interaction": "Switches main sections",
+          "icon": "user",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F5"
+      ],
+      "user_flow": "Reached via Team tab. Plus or a staff row opens Add Staff; Log Out opens Login."
+    },
+    {
+      "name": "Add Staff",
+      "purpose": "Create or edit a staff account and assign role and store access.",
+      "key_components": [
+        {
+          "name": "Add Staff Header",
+          "ref": "Back Header",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "styling": "Header 'Add Staff' with back arrow",
+          "interaction": "Back returns to Team",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Full Name Input",
+          "ref": "Text Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Rounded field 'Full name'",
+          "interaction": "Tap to type",
+          "icon": "user",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Staff Email Input",
+          "ref": "Text Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Rounded field 'Email', used for login and alerts",
+          "interaction": "Tap to type",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Temporary Password Input",
+          "ref": "Password Input",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Rounded field 'Temporary password' with strength hint",
+          "interaction": "Tap to type",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Role Dropdown",
+          "ref": "Dropdown",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "styling": "Select 'Role': Store Owner, Store Manager, Store Clerk",
+          "interaction": "Opens role options",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Store Access Checkbox",
+          "ref": "Checkbox",
+          "type": "Checkbox",
+          "position": "center",
+          "size": "small",
+          "styling": "Checkbox list of stores, e.g. 'Downtown Store'",
+          "interaction": "Selects stores user can access",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Clerk Permissions Banner",
+          "ref": "Banner",
+          "type": "Banner",
+          "position": "top",
+          "size": "small",
+          "styling": "Info banner: 'Clerks cannot delete products or change prices'",
+          "interaction": "Shown when Store Clerk is selected",
+          "icon": "none",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "name": "Create Account Button",
+          "ref": "Primary Button",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "styling": "Full-width blue 'Create Account'",
+          "interaction": "Saves account; shows Toast; returns to Team",
+          "icon": "plus",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "feature_ids": [
+        "F5"
+      ],
+      "user_flow": "Opened from Team. Save or back returns to Team."
+    }
+  ],
+  "ui_components": [
+    {
+      "name": "Primary Action Button",
+      "ref": "Primary Button",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Blue gradient, white bold text, 52px tall, 12px radius",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Secondary Button",
+      "ref": "Secondary Button",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "White with blue outline and blue text",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Destructive Button",
+      "ref": "Destructive Button",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "White with red outline and red text",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Text Input",
+      "ref": "Text Input",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "White, 1px grey border, 12px radius, blue focus ring",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Password Input",
+      "ref": "Password Input",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Text input with show/hide toggle",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Search Field",
+      "ref": "Search Field",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Pill-shaped grey-filled field with search icon",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Dropdown",
+      "ref": "Dropdown",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Input with chevron; opens option list",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Date Picker",
+      "ref": "Date Picker",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Input with calendar popover",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Quantity Stepper",
+      "ref": "Quantity Stepper",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Rounded minus/plus buttons around bold number",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Checkbox",
+      "ref": "Checkbox",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "24px rounded square, blue when checked",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Toggle",
+      "ref": "Toggle",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Pill switch, blue when on",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Screen Header",
+      "ref": "Screen Header",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Blue gradient top bar with white title",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Back Header",
+      "ref": "Back Header",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "White top bar with back arrow and bold title",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Section Label",
+      "ref": "Section Label",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "12px bold grey uppercase text",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Tab Bar",
+      "ref": "Tab Bar",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Segmented tabs with blue underline",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Bottom Navigation Bar",
+      "ref": "Bottom Navigation Bar",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "White bar, five icon-label tabs, active blue",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Entity Card",
+      "ref": "Entity Card",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "White card, 16px radius, soft shadow, chevron when tappable",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Entity List",
+      "ref": "Entity List",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Vertical stack of cards, 12px gaps",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "List Row",
+      "ref": "List Row",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "60px row with divider and trailing value",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Timeline",
+      "ref": "Timeline",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Vertical line with dots, time and signed quantities",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Status Chip",
+      "ref": "Status Chip",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Small pill with tinted background in status colour",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Filter Chip",
+      "ref": "Filter Chip",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Rounded chip, filled blue when selected",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Empty State",
+      "ref": "Empty State",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Centered message with optional action button",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Banner",
+      "ref": "Banner",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Tinted rounded strip, 12px radius, dismissible",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Toast",
+      "ref": "Toast",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Dark rounded bottom pill, auto-dismiss",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Bottom Sheet",
+      "ref": "Bottom Sheet",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "White sheet with 24px top radius and drag handle",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Confirm Dialog",
+      "ref": "Confirm Dialog",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Centered white card over dimmed backdrop",
+      "interaction": null,
+      "icon": null,
+      "has_image": false,
+      "image_type": null
+    },
+    {
+      "name": "Hero Image",
+      "ref": "Hero Image",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Full-width rounded image area",
+      "interaction": null,
+      "icon": null,
+      "has_image": true,
+      "image_type": "hero"
+    },
+    {
+      "name": "Product Image",
+      "ref": "Product Image",
+      "type": null,
+      "position": null,
+      "size": null,
+      "styling": "Rounded square product photo",
+      "interaction": null,
+      "icon": null,
+      "has_image": true,
+      "image_type": "product"
+    }
+  ],
+  "responsive_design": "Mobile-first PWA at 360px and up. Single column on phones, two-column inventory grid on tablets, centered 720px content on desktop. Handheld scanner input works at all sizes.",
+  "accessibility": "WCAG AA contrast, 48px touch targets, status shown by text as well as colour, labelled inputs, screen-reader announcements for live stock changes, visible focus rings.",
+  "animations": "150-250ms transitions. Sheets slide up, quantity changes flash softly, scan line loops, toasts fade, and the sync dot pulses on live updates.",
+  "icons": "Allowed set only: home, search, user, settings, bell, bookmark, heart, filter, plus, edit, trash, share. Line style, 24px, no emojis; each icon is used for the same purpose on every screen."
+}

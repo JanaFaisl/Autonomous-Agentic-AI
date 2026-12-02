@@ -1,0 +1,271 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores registered user accounts so that people can sign up and sign in (F5) and so that every task is owned by exactly one user.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Login identifier. Store lower-cased. Unique across users."
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Salted hash (e.g. bcrypt/argon2). Plain-text passwords are never stored."
+        },
+        {
+          "name": "display_name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional name shown in the UI"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "email"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "tasks",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "A user owns many tasks. The foreign key column user_id is in tasks."
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "auth_sessions",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "A user can have many sign-in sessions. The foreign key column user_id is in auth_sessions."
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "purpose": "Stores tasks created by users (F1), their open/completed state (F2) and supports listing and filtering by status, newest first (F4). Tasks are permanently hard-deleted (F3).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Foreign key to users.id. ON DELETE CASCADE. All queries must filter by the authenticated user_id so users see only their own tasks."
+        },
+        {
+          "name": "title",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Required. Must not be empty or whitespace-only (validated in API and by CHECK constraint char_length(btrim(title)) > 0)."
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional details"
+        },
+        {
+          "name": "due_date",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional due date"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "'open'",
+          "notes": "CHECK constraint restricts values to 'open' and 'completed'"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Set when status becomes 'completed'; set to NULL when the task is reopened"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": "Used to order the list newest first"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "user_id, created_at DESC",
+        "user_id, status, created_at DESC"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each task belongs to one user. ON DELETE CASCADE."
+        }
+      ]
+    },
+    {
+      "name": "auth_sessions",
+      "purpose": "Stores server-side sign-in sessions (refresh tokens) so that a user can sign in and sign out (F5) and a session can be revoked on sign out.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Foreign key to users.id. ON DELETE CASCADE."
+        },
+        {
+          "name": "token_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Hash of the session/refresh token. The raw token is never stored."
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Session expiry time"
+        },
+        {
+          "name": "revoked_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Set on sign out; NULL while the session is active"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "token_hash",
+        "expires_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each session belongs to one user. ON DELETE CASCADE."
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "Database is PostgreSQL; uuid primary keys are generated with gen_random_uuid().",
+    "Requirements are updated with feature F5 (Authentication: sign up, sign in, sign out), so the users and auth_sessions tables and the sign-in/sign-up screens trace to a requirement.",
+    "Only one role (User) exists, so there is no roles table; every task belongs to exactly one user and users can access only their own tasks.",
+    "There are no many-to-many relationships in the requirements (no tags, sharing or assignees), so no junction tables are needed.",
+    "Task deletion (F3) is a permanent hard delete: there is no soft-delete column and deleted tasks cannot be restored. The confirmation prompt is handled in the UI only.",
+    "The 'Undo' action is removed from the delete toast; the toast only confirms that the task was deleted, which is consistent with F3 and the hard-delete schema.",
+    "tasks.status is limited to 'open' and 'completed' by a CHECK constraint; reopening a task sets status back to 'open' and completed_at to NULL.",
+    "Deleting a user cascades to delete that user's tasks and auth_sessions (ON DELETE CASCADE).",
+    "Passwords are stored only as salted hashes in users.password_hash; session tokens are stored only as hashes in auth_sessions.token_hash.",
+    "The task list is ordered by created_at descending (newest first) and may be filtered by status, supported by the composite indexes on tasks.",
+    "Sign out sets auth_sessions.revoked_at for the current session.",
+    "Due date is stored as a timestamp because only common SQL types are used; the UI may display it as a date only."
+  ]
+}

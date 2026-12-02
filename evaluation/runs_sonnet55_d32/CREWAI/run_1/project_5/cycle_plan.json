@@ -1,0 +1,192 @@
+{
+  "plan_name": "MVP Plan",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Design and create PostgreSQL schema (roles, users, products, product_barcodes, inventory_levels, stock_movements, audit_logs, low_stock_alerts, purchase_orders) with indexes and migrations",
+      "assigned_agent": "DBA",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": []
+    },
+    {
+      "id": "T2",
+      "title": "Build login, JWT sessions, bcrypt hashing, 5-attempt 15-minute lockout, and role-based access middleware on every API endpoint",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Design UI kit and screens: Login, Dashboard, Scan, Inventory, Product Detail, New Product, bottom navigation, color scheme and typography",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": []
+    },
+    {
+      "id": "T4",
+      "title": "Implement product lookup, create and barcode REST APIs with sub-1-second indexed barcode lookup",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T1",
+        "T2"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Build Scan screen with camera (QuaggaJS/ZXing), handheld scanner input, manual entry, result sheet, and unknown-barcode New Product flow",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T3",
+        "T4"
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Implement stock adjustment API with transactional concurrent-safe updates, versioning, and WebSocket broadcast to all clients within 2 seconds",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T1",
+        "T2"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Build Inventory list, Product Detail, and Dashboard screens with live updates, stock adjustment with reason, and sync status chip",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T3",
+        "T6"
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Add PWA offline queue for scans and adjustments with automatic sync within 30 seconds of reconnecting",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F1",
+        "F2"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T5",
+        "T7"
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Implement low-stock threshold detection, alert records, manager email notification, and draft purchase order API with suggested quantities",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Design and build Low Stock Alerts and Purchase Order Draft screens with acknowledge and create-PO actions",
+      "assigned_agent": "Designer",
+      "priority": "low",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T3",
+        "T9"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Implement audit log capture for every stock change (user, timestamp, quantity change, reason), plus movement and valuation report queries with CSV export",
+      "assigned_agent": "DBA",
+      "priority": "low",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Build Reports and Audit History screens with date range filter, product filter, and CSV export",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T3",
+        "T11"
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "Build Staff and Roles management screen and API for owners to add staff and assign roles, with clerk restrictions on delete and price changes",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T2",
+        "T3"
+      ]
+    }
+  ],
+  "risks": [
+    "Camera barcode scanning accuracy and speed vary across devices and lighting, which may miss the 1-second lookup target.",
+    "Concurrent stock updates from multiple devices could cause race conditions or incorrect counts if transactions and versioning are not handled correctly.",
+    "Offline sync conflicts when queued scans reconnect may produce incorrect stock levels or duplicate adjustments.",
+    "WebSocket scaling and latency at 50 concurrent users may miss the 2-second real-time update target.",
+    "Email delivery for low-stock alerts depends on a third-party provider and may delay or fail."
+  ]
+}

@@ -1,0 +1,51 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {},
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Database: appointments / time_slots",
+      "message": "The partial unique index on appointments.time_slot_id covers status 'rescheduled' while the time_slots note says 'booked, confirmed', so a rescheduled appointment keeps its old slot locked and the slot cannot be released or rebooked."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Database: in-app Notifications",
+      "message": "The Notifications screen shows unread dots and 'Mark all as read', but the notifications table has no read flag or read_at column and only email/sms channels."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Database: reminder preferences",
+      "message": "The per-booking Reminder toggle and the Instant Cancellation Alert toggle have no storage, since appointments has no reminder opt-in and notification_settings only models 'reminder' type by channel and hours."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Database: doctor profile data",
+      "message": "Doctor cards show a rating, years of experience, and a photo, and the booking summary shows a room, but doctors/locations have no columns for these."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Database: appointment status",
+      "message": "The Status Chip shows 'Pending' and 'Cancelled by doctor', but appointments.status has no pending value and does not distinguish doctor-initiated cancellation except via cancelled_by_user_id."
+    },
+    {
+      "severity": "Medium",
+      "item": "Requirements vs Design: Receptionist role",
+      "message": "Receptionist is a defined user role (and booked_by_user_id anticipates it) but no feature, user story, or screen covers receptionist booking or management."
+    }
+  ],
+  "required_fixes": [
+    "Remove 'rescheduled' from the active-slot unique index (or require the old appointment to become 'cancelled') and align the time_slots relationship note with the actual statuses.",
+    "Add read_at/is_read and an in-app channel to notifications, and add storage for the per-booking reminder opt-in and the instant cancellation alert setting.",
+    "Add doctor profile fields (photo_url, years_of_experience, rating or a reviews source) and a room field, or remove them from the design.",
+    "Add a 'pending' appointment status or remove the Pending chip, and add Receptionist user stories or remove the role."
+  ],
+  "recommendations": [
+    "Add a Set New Password screen reached from the emailed reset link so the F1 reset flow can be completed.",
+    "Add a persisted terms-consent timestamp and, if the bookmark feature is kept, a favorites table, or drop the bookmark icon.",
+    "Specify how time_slots are generated and refreshed when working hours or time blocks change, including a rolling window and handling of already-booked slots."
+  ]
+}
