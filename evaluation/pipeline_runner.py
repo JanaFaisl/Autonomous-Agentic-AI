@@ -165,6 +165,16 @@ class PipelineResult:
             meta["temperature_sent"] = direct_call_kwargs().get("temperature")
         except Exception:
             meta["temperature_sent"] = None
+        # Which artifacts went out with their schema enforced by the API, and
+        # which did not because the schema is over the limits the refusals
+        # named. Only `design` is over, and it is the artifact the arms are
+        # least alike on, so a stored run has to say it rather than leave a
+        # reader to assume all six were policed.
+        try:
+            from core.direct_mode import SCHEMA_ENFORCED
+            meta["schema_enforced"] = dict(sorted(SCHEMA_ENFORCED.items()))
+        except Exception:
+            meta["schema_enforced"] = {}
         try:
             import crewai
             meta["crewai_version"] = str(crewai.__version__)

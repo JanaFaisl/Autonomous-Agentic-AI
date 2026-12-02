@@ -32,11 +32,12 @@ import os
 import sys
 from typing import Any, Dict, List, Optional, Tuple
 
-# The numbers the two refusal messages named. Not a documented ceiling and not
-# ours to set -- they are what the API said, recorded so a schema's margin can
-# be read without another round trip.
-OPTIONAL_LIMIT = 36
-UNION_LIMIT = 29
+# One source for the limits and the counter: the arm acts on them before every
+# schema-bearing request (`core.direct_mode.fits`), so a probe that measured
+# them its own way could agree with the report and disagree with the wire.
+from core.direct_mode import (  # noqa: E402
+    OPTIONAL_LIMIT, UNION_LIMIT, shape,
+)
 
 
 def models() -> List[Tuple[str, Any]]:
@@ -56,37 +57,6 @@ def models() -> List[Tuple[str, Any]]:
         if model is not None:
             out.append((label, model))
     return out
-
-
-def shape(schema: Dict[str, Any]) -> Dict[str, int]:
-    """Optional and union-typed properties, counted through the whole tree.
-
-    Nested, because the refusal counts them that way: the Design model has ten
-    properties at the top and forty once its components are walked into.
-    """
-    optional = 0
-    unions = 0
-
-    def walk(node: Any) -> None:
-        nonlocal optional, unions
-        if isinstance(node, dict):
-            props = node.get("properties")
-            if isinstance(props, dict):
-                required = set(node.get("required") or [])
-                for key, value in props.items():
-                    if key not in required:
-                        optional += 1
-                    if isinstance(value, dict) and ("anyOf" in value
-                                                    or "oneOf" in value):
-                        unions += 1
-            for value in node.values():
-                walk(value)
-        elif isinstance(node, list):
-            for value in node:
-                walk(value)
-
-    walk(schema)
-    return {"optional": optional, "unions": unions}
 
 
 def ask(model_id: str, schema: Dict[str, Any],

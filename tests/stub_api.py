@@ -109,9 +109,21 @@ def schema_in(body: Dict[str, Any]) -> Optional[Any]:
     return None
 
 
-def reply_for(body: Dict[str, Any], seq: int) -> Dict[str, Any]:
-    """A Messages API reply carrying an instance of the requested schema."""
+def reply_for(body: Dict[str, Any], seq: int,
+              default_schema: Any = None) -> Dict[str, Any]:
+    """A Messages API reply carrying an instance of the requested schema.
+
+    ``default_schema`` is the shape to answer with when the request carries
+    none. It is needed because a request can legitimately go out unenforced:
+    the design schema is over the limits the API's refusals named, so the arm
+    omits ``output_config`` for it -- and the real model still returns JSON,
+    because the prompt tells it to. Without this the stand-in would answer
+    that request with prose and the run would fail for a reason no live run
+    has.
+    """
     schema = schema_in(body)
+    if schema is None:
+        schema = default_schema
     text = (json.dumps(instance_of(schema)) if schema is not None
             # What a ReAct loop expects when no shape was demanded.
             else "Thought: I now can give a great answer\nFinal Answer: OK")
@@ -160,7 +172,7 @@ class RequestsStub:
         self.undo = undo
 
 
-def install_requests_stub() -> RequestsStub:
+def install_requests_stub(default_schema: Any = None) -> RequestsStub:
     """Answer ``requests.post`` in process.
 
     The direct agents hard-code ``https://api.anthropic.com/v1``, so there is
@@ -177,7 +189,7 @@ def install_requests_stub() -> RequestsStub:
         calls.append({"url": url, "model": body.get("model"),
                       "has_schema": schema_in(body) is not None,
                       "tool_choice": body.get("tool_choice")})
-        return _StubResponse(reply_for(body, len(calls)), url)
+        return _StubResponse(reply_for(body, len(calls), default_schema), url)
 
     requests.post = post                                    # type: ignore[assignment]
     requests.Session.post = (                               # type: ignore[assignment]
@@ -197,7 +209,8 @@ class StubServer:
     CrewAI -- talks to this instead of the vendor.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, default_schema: Any = None) -> None:
+        self.default_schema = default_schema
         self._lock = threading.Lock()
         self._counts = {"messages": 0, "count_tokens": 0, "other": 0}
         self._models: set = set()
@@ -234,7 +247,7 @@ class StubServer:
                     return
                 with server_self._lock:
                     seq = server_self._counts["messages"]
-                self._send(reply_for(body, seq))
+                self._send(reply_for(body, seq, server_self.default_schema))
 
         self._httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.port = self._httpd.server_address[1]

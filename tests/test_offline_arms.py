@@ -39,15 +39,21 @@ def offline(monkeypatch, tmp_path):
     test that runs after this one.
     """
     import core.direct_mode as dm
+    from core.models import DesignOutputModel
     from evaluation.crew_vs_direct import set_arm
 
-    with StubServer() as server:
+    # The shape to answer an unenforced request with. Only `design` goes out
+    # unenforced -- its schema is over the limits the API's refusals named --
+    # and the real model still returns JSON there because the prompt says to.
+    design_shape = dm.schema_of(DesignOutputModel)
+
+    with StubServer(default_schema=design_shape) as server:
         monkeypatch.setenv("ANTHROPIC_API_KEY", "stub-key-not-real")
         monkeypatch.setenv("ANTHROPIC_BASE_URL", server.base_url)
         monkeypatch.setenv("CREWAI_DISABLE_TELEMETRY", "true")
         monkeypatch.setenv("OTEL_SDK_DISABLED", "true")
 
-        direct = install_requests_stub()
+        direct = install_requests_stub(default_schema=design_shape)
         role_framing, schema_tool = dm.ROLE_FRAMING, dm.SCHEMA_TOOL
         try:
             from evaluation import usage_probe
@@ -133,11 +139,20 @@ class TestNocrewRunsEndToEnd:
 
         _assert_no_rejected_field(server)
 
-        # Every direct request must carry its schema: that is the arm.
+        # A direct request either carries its schema or is recorded as
+        # unenforced. Not "all of them carry it": `design` is over the limits
+        # the API's refusals named, so sending it would be a 400 and a lost
+        # artifact. What must never happen is going out unenforced silently.
+        from core.direct_mode import SCHEMA_ENFORCED
+
         assert direct.calls, "the direct path made no call"
-        assert all(call["has_schema"] for call in direct.calls), (
-            "a NOCREW request went out with no schema, so nothing enforced "
-            "the artifact's shape")
+        unenforced = [name for name, ok in SCHEMA_ENFORCED.items() if not ok]
+        assert unenforced == ["emit_design"], (
+            f"the set of unenforced artifacts changed: {unenforced}")
+        carried = sum(1 for call in direct.calls if call["has_schema"])
+        assert carried == len(direct.calls) - 1, (
+            f"{len(direct.calls) - carried} requests went out without a "
+            f"schema; only design should")
         assert all(call["tool_choice"] is None for call in direct.calls)
 
 
@@ -205,7 +220,10 @@ class TestNocrewCyclesRunsEndToEnd:
         assert result.cycles["history"], "the gate's decision must be readable"
 
         _assert_no_rejected_field(server)
-        assert all(call["has_schema"] for call in direct.calls)
+        # As above: design is sent unenforced on purpose, and recorded.
+        from core.direct_mode import SCHEMA_ENFORCED
+
+        assert [n for n, ok in SCHEMA_ENFORCED.items() if not ok] == ["emit_design"]
 
     def test_the_only_difference_from_nocrew_is_the_passes(self, offline):
         """Same requests, and the extra ones are the repair's and bounded.

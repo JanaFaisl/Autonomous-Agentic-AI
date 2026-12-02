@@ -161,6 +161,64 @@ def schema_of(model: Any) -> Optional[Dict[str, Any]]:
     return _strict(schema)
 
 
+# ---------------------------------------------------------------------------
+# What the API will accept as a json_schema
+# ---------------------------------------------------------------------------
+# The two numbers the refusals named. Not a documented ceiling and not ours to
+# set: they are what the API said when it declined a schema, recorded so a
+# schema's margin can be read without another round trip. Nested counts, the
+# way the refusal counts them -- the Design model has ten properties at the
+# top and forty once its components are walked into.
+OPTIONAL_LIMIT = 36
+UNION_LIMIT = 29
+
+# Which artifacts actually went out with their schema enforced, this process.
+# A run has to be able to say so: `design` is over both limits, so its
+# artifact is the one the API will not police, and a reader who assumes all
+# six were enforced would draw the wrong conclusion from the one that was not.
+# `evaluation/pipeline_runner.py` copies this into metrics.json.
+SCHEMA_ENFORCED: Dict[str, bool] = {}
+
+
+def shape(schema: Any) -> Dict[str, int]:
+    """Optional and union-typed properties, counted through the whole tree."""
+    optional = 0
+    unions = 0
+
+    def walk(node: Any) -> None:
+        nonlocal optional, unions
+        if isinstance(node, dict):
+            props = node.get("properties")
+            if isinstance(props, dict):
+                required = set(node.get("required") or [])
+                for key, value in props.items():
+                    if key not in required:
+                        optional += 1
+                    if isinstance(value, dict) and ("anyOf" in value
+                                                    or "oneOf" in value):
+                        unions += 1
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(schema)
+    return {"optional": optional, "unions": unions}
+
+
+def fits(schema: Any) -> bool:
+    """Whether this schema is inside the limits the refusals named.
+
+    Checked before the request rather than after it, because the alternative
+    is a 400 on every call for that artifact. A rejected request costs no
+    tokens, but it costs the artifact: the agent sees an HTTP error, returns
+    one, and the run is short an artifact it paid for everything else in.
+    """
+    counts = shape(schema)
+    return counts["optional"] < OPTIONAL_LIMIT and counts["unions"] < UNION_LIMIT
+
+
 def payload_extras(role_spec: Optional[Dict[str, str]] = None,
                    schema_model: Any = None,
                    tool_name: str = "emit_artifact") -> Dict[str, Any]:
@@ -178,7 +236,24 @@ def payload_extras(role_spec: Optional[Dict[str, str]] = None,
 
     if SCHEMA_TOOL:
         schema = schema_of(schema_model)
+        if schema and not fits(schema):
+            # Over the limits the API named. Sending it anyway is a 400 and a
+            # lost artifact, so the request goes out unenforced and says so.
+            # Measured 2 Dec 2026: of the six, only `design` is over -- 40
+            # optional against a limit of 36, and 33 unions against 29 -- and
+            # design is 45% of a run, so the alternative was losing the most
+            # expensive artifact on every single run.
+            #
+            # This is an asymmetry and it belongs in the write-up rather than
+            # here: the crew arm enforces the same model through CrewAI's
+            # `output_json`, which has no such limit, so for `design` the two
+            # arms are not held to the same enforcement. It is also the
+            # artifact where NOCREW already violates its own schema in 10 of
+            # 40 stored runs, which is the same fact seen from the other side.
+            SCHEMA_ENFORCED[tool_name] = False
+            schema = None
         if schema:
+            SCHEMA_ENFORCED[tool_name] = True
             # Structured outputs, not a forced tool call.
             #
             # This arm never executed a tool: it declared one, forced it with
