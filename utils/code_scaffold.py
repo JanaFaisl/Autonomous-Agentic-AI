@@ -113,12 +113,30 @@ module.exports = db;
 _AUTOINCREMENT_TYPES = {"integer", "int", "bigint", "smallint", "serial", "bigserial"}
 
 
-def _pk_is_autoincrement(table: Dict[str, Any], pk: str) -> bool:
+def pk_is_autoincrement(table: Dict[str, Any], pk: str) -> bool:
+    """Whether the generated backend may omit this primary key on insert.
+
+    Canonical for the whole scaffold. `utils/acceptance_tests` used to carry its
+    own copy with a wider type set (`tinyint`, `mediumint`) and a looser parse
+    that also stripped modifiers, so for those types the generated test suite
+    omitted the id from its POST body while the generated route expected to
+    supply one -- the suite and the routes it tests disagreeing by construction.
+
+    This definition is the narrow one on purpose. The generated backend runs on
+    `node:sqlite`, where only a column declared exactly `INTEGER` is a rowid
+    alias; `tinyint`, `mediumint` and `integer unsigned` are not, so an insert
+    that omits them fails. When in doubt the caller supplies an id, which always
+    works.
+    """
     for col in table.get("columns", []) or []:
         if isinstance(col, dict) and col.get("name") == pk:
             raw_type = str(col.get("type", "")).lower().split("(")[0].strip()
             return raw_type in _AUTOINCREMENT_TYPES
     return False
+
+
+#: Kept for the call sites inside this module that already use the private name.
+_pk_is_autoincrement = pk_is_autoincrement
 
 
 def _render_route_js(table: Dict[str, Any]) -> str:

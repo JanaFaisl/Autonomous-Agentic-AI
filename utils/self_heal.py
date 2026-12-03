@@ -7,6 +7,8 @@ import subprocess
 import tempfile
 from typing import Any, Callable, Dict, List, Optional
 
+from utils.fix_gaps import replacement_is_usable
+
 
 def validate_scaffold(files: Dict[str, str]) -> List[Dict[str, str]]:
     """Run real checks on scaffold files. Each problem: {step, check, message}."""
@@ -88,7 +90,10 @@ def self_heal(
                 continue
             messages = [f"{p['check']}: {p['message']}" for p in problems if p["step"] == step]
             fixed = fn(req, messages)
-            if isinstance(fixed, dict) and "error" not in fixed:
+            # Shared with fix_gaps: a replacement that carries nothing is not a
+            # repair, and accepting it here emptied the artifact and still
+            # reported success.
+            if replacement_is_usable(step, fixed):
                 if step == "database":
                     req["database_schema"] = fixed
                 healed.append(step)

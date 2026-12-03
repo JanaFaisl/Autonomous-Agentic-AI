@@ -128,8 +128,21 @@ def unreachable_screens(design: Any) -> List[str]:
     screens = _screens(design)
     if len(screens) < 2:
         return []
-    nav = " ".join(str(x) for x in
-                   ((design.get("navigation") or {}).get("items") or []))
+    # `navigation` is a free-form field in the schema, so a model may return a
+    # dict with "items", a bare list of screen names, or a single string. Every
+    # other helper in this file tolerates the shapes it is given; this one used
+    # to assume the dict and raised AttributeError on the other two, taking the
+    # whole design check down with it.
+    nav_field = design.get("navigation")
+    if isinstance(nav_field, dict):
+        nav_items = nav_field.get("items") or []
+    elif isinstance(nav_field, (list, tuple)):
+        nav_items = list(nav_field)
+    elif isinstance(nav_field, str):
+        nav_items = [nav_field]
+    else:
+        nav_items = []
+    nav = " ".join(str(x) for x in nav_items)
     out: List[str] = []
     for index, screen in enumerate(screens):
         if index == 0:
