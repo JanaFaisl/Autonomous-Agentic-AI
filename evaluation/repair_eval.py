@@ -259,6 +259,13 @@ def score_run(run_dir: Path) -> Optional[Dict[str, Any]]:
                                           for k in changed)),
         "attribution": attribution,
         "series": series,
+        # True when at least one pass actually replaced an artifact with a
+        # different one. A run where every pass was refused or returned an
+        # identical artifact satisfies the criterion vacuously -- nothing could
+        # have improved or regressed -- so the verdict must be readable with
+        # those runs separated out. This does not change the criterion.
+        "has_real_change": any(ch for per_pass in changed.values()
+                               for ch in per_pass.values()),
         "composite_nondecreasing": _monotone("composite"),
         "fk_integrity_never_falls": _monotone("fk_integrity"),
         "checklist_regressions": _checklist_regressions(run_dir, passes),
@@ -282,8 +289,22 @@ def verdict(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     share = nondecreasing / len(rows)
     fk_holds = all(r["fk_integrity_never_falls"] for r in rows)
     no_checklist_regression = all(not r["checklist_regressions"] for r in rows)
+    # Reported beside the criterion, never folded into it. A refused repair
+    # still writes its `*_cycleN` snapshot, so the pair it leaves is identical
+    # before and after -- trivially non-decreasing, and it satisfies all three
+    # criteria without any repair having happened. A sweep could therefore
+    # read CONVERGES because repairs were refused rather than because repair
+    # helps, and these fields are what make that visible.
+    real = [r for r in rows if r.get("has_real_change")]
+    real_nondecreasing = sum(r["composite_nondecreasing"] for r in real)
     return {
         "n_runs": len(rows),
+        "n_with_real_change": len(real),
+        "n_vacuous": len(rows) - len(real),
+        "composite_nondecreasing_among_changed": (
+            f"{real_nondecreasing}/{len(real)}" if real else "0/0"),
+        "share_among_changed": (round(real_nondecreasing / len(real), 3)
+                                if real else None),
         "composite_nondecreasing": f"{nondecreasing}/{len(rows)}",
         "share": round(share, 3),
         "criterion_1_share_met": share >= MIN_NONDECREASING_SHARE,
@@ -365,6 +386,16 @@ def report(rows: List[Dict[str, Any]], runs_dir: Path) -> None:
           f"{'met' if v['criterion_3_no_checklist_regression'] else 'NOT met'}")
     print(f"\n  VERDICT: {'CONVERGES' if v['converged'] else 'DOES NOT CONVERGE'}")
     print("  Report this as it stands. The criterion was fixed before the data.")
+    # The criterion counts runs, and a run whose every pass was refused or
+    # returned an identical artifact passes it without repairing anything.
+    print(f"\n  of {v['n_runs']} run(s): {v['n_with_real_change']} changed an "
+          f"artifact, {v['n_vacuous']} vacuous (refused or identical)")
+    print(f"  among the runs that changed something: "
+          f"{v['composite_nondecreasing_among_changed']} non-decreasing")
+    if v["n_vacuous"]:
+        print("  A vacuous run satisfies all three criteria with no repair "
+              "having happened.\n  The verdict above counts it; do not quote "
+              "the verdict without this line.")
 
 
 def main() -> int:

@@ -297,6 +297,7 @@ def _snapshot(state: Any, targets: List[str]) -> None:
 # The acceptance rule lives in core.traceability so the direct arm's repair
 # loop applies the identical one -- see newly_unknown_feature_ids there.
 from core.traceability import (  # noqa: E402
+    all_targets_refused,
     declared_feature_ids,
     newly_unknown_feature_ids,
     unknown_feature_ids,
@@ -309,6 +310,34 @@ def _last_snapshot(state: Any, key: str) -> Optional[Dict[str, Any]]:
         if item.get("key") == key and isinstance(item.get("artifact"), dict):
             return item["artifact"]
     return None
+
+
+def restore_aimed_verdict(state: Any, targets: List[str],
+                          refused: List[str]) -> bool:
+    """After a pass whose every target was refused, restore its own verdict.
+
+    This arm regenerates the artifacts AND the re-review in ONE crew, so when
+    a repair is refused the reviewer has already read the version that was
+    discarded. Leaving its verdict in place was measurably wrong: with the
+    reviewer approving the refused artifact, the arm recorded PASS, left the
+    loop after one pass instead of two, and paid for one repair instead of two
+    -- every one of those in its own favour against the direct arm, whose
+    `_accept` runs before the re-review. The fix keeps ONE kickoff and restores
+    the verdict the pass was aimed at, which is the state the artifacts are
+    actually in.
+
+    Returns whether anything was restored.
+    """
+    if not all_targets_refused(targets, refused):
+        return False
+    aimed = (getattr(state, "refused_reports", None) or [None])[-1]
+    if not isinstance(aimed, dict) or not aimed:
+        return False
+    state.artifacts["quality_report"] = json.loads(json.dumps(aimed))
+    state.history.append(
+        f"every target refused (cycle {getattr(state, 'cycle', 0)}): kept the "
+        f"verdict the pass was aimed at, not the review of the refused version")
+    return True
 
 
 def _refuse_regressive_repair(state: Any, targets: List[str]) -> List[str]:
@@ -683,7 +712,10 @@ class OrgFlowPipeline:
                     # Before the verdict is read: a repair that cites a feature
                     # id the specification does not define is refused and the
                     # previous version restored. See _refuse_regressive_repair.
-                    _refuse_regressive_repair(self.state, targets)
+                    refused = _refuse_regressive_repair(self.state, targets)
+                    # The reviewer in that same crew read the refused version,
+                    # so its verdict must not stand for the restored one.
+                    restore_aimed_verdict(self.state, targets, refused)
                     self.state.gate = gate_of(
                         self.state.artifacts.get("quality_report"))
                     self.state.history.append(

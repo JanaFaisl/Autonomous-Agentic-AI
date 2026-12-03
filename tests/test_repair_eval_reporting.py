@@ -163,3 +163,64 @@ def test_the_pre_registered_criterion_is_untouched(tmp_path):
     assert verdict(rows)["converged"] is True
     rows[0]["composite_nondecreasing"] = False
     assert verdict(rows)["converged"] is False
+
+
+# ---------------------------------------------------------------------------
+# A refused repair must not read as a successful one
+# ---------------------------------------------------------------------------
+
+def test_a_run_whose_only_pass_changed_nothing_is_marked_vacuous(tmp_path):
+    """Since 4c22db4 a repair can be refused, and a refusal still writes its
+    `*_cycleN` snapshot -- so the pair it leaves is identical before and after,
+    trivially non-decreasing, and satisfies all three criteria with no repair
+    having happened."""
+    from evaluation.repair_eval import verdict
+
+    same = _design(["F1"])
+    d = _run_dir(tmp_path, design_versions=[same, dict(same)])
+    row = score_run(d)
+    assert row["has_real_change"] is False
+    assert row["composite_nondecreasing"] is True, "vacuously, which is the point"
+
+    v = verdict([row])
+    assert v["n_runs"] == 1
+    assert v["n_vacuous"] == 1
+    assert v["n_with_real_change"] == 0
+    assert v["composite_nondecreasing_among_changed"] == "0/0"
+    assert v["share_among_changed"] is None
+
+
+def test_a_run_that_really_changed_something_is_not_vacuous(tmp_path):
+    from evaluation.repair_eval import verdict
+
+    d = _run_dir(tmp_path, design_versions=[_design(["F1"]), _design(["F9"])])
+    row = score_run(d)
+    assert row["has_real_change"] is True
+    v = verdict([row])
+    assert (v["n_with_real_change"], v["n_vacuous"]) == (1, 0)
+
+
+def test_vacuity_is_reported_but_never_folded_into_the_verdict(tmp_path):
+    """The criterion is pre-registered: a vacuous run still counts toward it,
+    and that is exactly why the count must be printed beside it."""
+    from evaluation.repair_eval import verdict
+
+    same = _design(["F1"])
+    vacuous = score_run(_run_dir(tmp_path / "a", design_versions=[same, dict(same)]))
+    v = verdict([vacuous])
+    # Criterion 1 is satisfied by the vacuous run, unchanged.
+    assert v["criterion_1_share_met"] is True
+    assert v["converged"] is True
+    # And the reader is told that nothing was repaired.
+    assert v["n_vacuous"] == 1
+
+
+def test_the_report_warns_when_a_verdict_rests_on_vacuous_runs(tmp_path, capsys):
+    from evaluation.repair_eval import collect, report
+
+    same = _design(["F1"])
+    _run_dir(tmp_path, design_versions=[same, dict(same)])
+    report(collect(tmp_path), tmp_path)
+    out = capsys.readouterr().out
+    assert "vacuous" in out
+    assert "do not quote" in out

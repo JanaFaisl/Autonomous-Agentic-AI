@@ -107,3 +107,21 @@ print(json.dumps({"constant": c.DESIGN_MAX_TOKENS,
 """)
     assert r["constant"] == 32000
     assert r["direct_design"] == 32000
+
+
+def test_a_run_records_which_code_produced_it():
+    """The repair loop changed in 4c22db4, so runs either side of it are not
+    one dataset -- and nothing in the record said which side a run was on."""
+    r = _probe("""
+import json, re, tempfile, pathlib
+import evaluation.crew_vs_direct
+from evaluation.pipeline_runner import PipelineResult
+with tempfile.TemporaryDirectory() as tmp:
+    res = PipelineResult(condition="X", project_id=1, domain="d",
+                         complexity="Low", user_input="x")
+    out = res.save(pathlib.Path(tmp))
+    m = json.loads((out / "metrics.json").read_text())
+print(json.dumps({"commit": m.get("git_commit"), "dirty": m.get("git_dirty")}))
+""")
+    assert isinstance(r["commit"], str) and len(r["commit"]) == 40, r["commit"]
+    assert isinstance(r["dirty"], bool)

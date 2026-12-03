@@ -255,3 +255,17 @@ def newly_unknown_feature_ids(key: str, before: Any, after: Any,
     if len(after_unknown) <= len(before_unknown):
         return []
     return sorted(after_unknown - before_unknown)
+
+
+def all_targets_refused(targets: Any, refused: Any) -> bool:
+    """True when a repair pass had every one of its targets refused.
+
+    Such a pass leaves the store holding the PRE-repair artifacts, so the
+    verdict stored beside them must be the one the pass was aimed at, not the
+    re-review of artifacts that were discarded. Both loops ask this, for the
+    same reason, so it is defined here with the acceptance rule.
+    """
+    wanted = {str(t) for t in (targets or [])}
+    got = {str(r) for r in (refused or [])}
+    return bool(wanted) and wanted <= got
+

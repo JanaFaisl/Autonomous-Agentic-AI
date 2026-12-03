@@ -202,6 +202,25 @@ class PipelineResult:
             meta["crewai_version"] = str(crewai.__version__)
         except Exception:
             meta["crewai_version"] = None
+        # Which code produced this run. The model, the crewai version and the
+        # design budget were recorded because they make runs incomparable --
+        # and so does a change to the apparatus itself. The repair loop changed
+        # in 4c22db4 (a repair citing an undefined feature id is now refused),
+        # which means runs taken either side of it are not one dataset and
+        # nothing in the record said which side a run was on. `dirty` matters
+        # as much as the hash: a run from a modified tree is not reproducible
+        # from the commit it names.
+        try:
+            import subprocess
+            here = Path(__file__).resolve().parent.parent
+            meta["git_commit"] = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=here, capture_output=True,
+                text=True, timeout=10).stdout.strip() or None
+            meta["git_dirty"] = bool(subprocess.run(
+                ["git", "status", "--porcelain"], cwd=here, capture_output=True,
+                text=True, timeout=10).stdout.strip())
+        except Exception:
+            meta["git_commit"], meta["git_dirty"] = None, None
         (out / "metrics.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         return out
 
@@ -395,7 +414,8 @@ def run_pipeline(
         # The same acceptance rule the crew arm's loop applies. Imported, not
         # repeated: if the two arms differed on which repairs they accept, the
         # measured gap between them would be ours and not the framework's.
-        from core.traceability import newly_unknown_feature_ids
+        from core.traceability import (all_targets_refused,
+                                       newly_unknown_feature_ids)
 
         history: List[str] = []
         refused: List[Dict[str, Any]] = []
@@ -456,9 +476,22 @@ def run_pipeline(
                         res.artifacts["cycle_plan"] = fresh
                         plan_ok = fresh
                 repaired[target] = repaired.get(target, 0) + 1
+            # Still called, and still paid for, even when every target was
+            # refused: the crew arm reviews inside the same kickoff whatever
+            # happens, so dropping the call here would make the arms differ in
+            # what they spend.
             re_review = _repair_call(res, "quality", lambda: quality_agent.generate_quality_report(
                 requirements, design_ok, schema_ok, plan_ok), history)
-            if re_review is not None:
+            refused_now = [e["key"] for e in rolled_back if e["cycle"] == cycle]
+            if all_targets_refused(targets, refused_now):
+                # The store holds the pre-repair artifacts, so the verdict
+                # beside them is the one the pass was aimed at -- the same
+                # record the crew arm now keeps.
+                history.append(
+                    f"every target refused (cycle {cycle}): kept the verdict "
+                    f"the pass was aimed at, not the review of the refused "
+                    f"version")
+            elif re_review is not None:
                 res.artifacts["quality_report"] = re_review
             history.append(f"after repair {cycle}: gate "
                            f"{gate_of(res.artifacts.get('quality_report'))}")

@@ -412,6 +412,28 @@ and later runs cannot. The pilot stays as a pilot. The sweep that answers this
 entry must be taken after the change, in its own directory, with `n` at least
 the five projects the criterion needs.
 
+**Every stored run that entered repair is pre-guard**, not only the pilot:
+`runs_crew_vs_nocrew/CREWAI/run_1/project_{2,3,4,5}` (one pass each),
+`runs_repair/CREWAI/run_1/project_2` (two), `runs_sonnet55_d32/CREWAI/run_1/project_{1..5}`
+(two each, already excluded above) and `runs_sonnet55_probe/CREWAI/run_1/project_1`
+(two). All are CREWAI. The four in `runs_crew_vs_nocrew` carry post-repair
+artifacts produced by a loop that could accept a regressive repair, and they
+also predate the change from regeneration to editing -- so they are out on two
+counts, and this note says so rather than leaving a reader to check.
+
+**This entry is a CREWAI-only measure, and that is a limitation of the
+evidence, not of the rule.** The acceptance rule and the refused-pass verdict
+are shared by both repair loops -- `core.traceability.newly_unknown_feature_ids`
+and `all_targets_refused`, imported by `agents/org_flow` and by the cycle block
+in `evaluation/pipeline_runner`. The *evidence* is not shared: only
+`org_flow._finish` writes the `*_cycleN` snapshots, so `repair_eval.score_run`
+returns `None` for a NOCREW_CYCLES run and `collect()` drops it. A
+crew-versus-direct claim about repair therefore needs `run_pipeline` to write
+the same snapshots first; until it does, nothing here may be read as comparing
+the arms on repair. The guard's direct half is correct and tested
+(`tests/test_repair_refusal_symmetry.py` drives the real loop) but unmeasured
+by this entry.
+
 ## Summary
 
 | measure | verdict |
