@@ -434,6 +434,37 @@ what they measure is schema repair alone). The directory is kept as the record
 of that result; the sweep that answers the entry is taken at 32000, which is
 what `runs_sonnet55_d32` was named for.
 
+**The sweep at 32000, and why it still does not answer this entry.**
+`runs_repair_d32` is the same five projects at `EVAL_DESIGN_MAX_TOKENS=32000`
+on apparatus `d95186d`: 5 of 5 completed, 41.6 minutes, $9.83, and not one
+design truncated -- they came back at 29,646 to 73,370 characters, which is
+several times the length at which the 16000 runs were cut.
+
+It is cheaper than the failed sweep because only two projects entered repair at
+all. Projects 1, 4 and 5 passed the gate at cycle 0, so they spent no repair
+pass and left no snapshots; `repair_eval` sees two runs where the criterion
+wants five. Of those two, project 2 is vacuous -- the F5 repair was refused
+twice, exactly as in the pilot -- and project 3 is the only run in either sweep
+with an accepted repair: the schema in both passes and the design in the first,
+at a composite delta of **zero** (0.978 before and after).
+
+**An unmeasured observation that matters for the design of the next sweep.** At
+16000 the gate failed on every run that completed; at 32000 it passed on three
+of five. The plausible reading is that a complete, detailed design satisfies
+the reviewer while a thin or truncated one does not -- which would mean the
+token budget and the gate-failure rate are not independent, and any comparison
+of repair rates across budgets is confounded. This was not tested.
+
+**What the two sweeps support, and what they do not.** Three findings stand:
+16000 loses the design in 3 of 5 projects on this model and one truncation
+costs four artifacts; the repair loop cannot converge when the gate's fix
+belongs in the requirements, observed twice in project 2 across two independent
+sweeps; and when a repair is accepted it moves the deterministic composite not
+at all (project 3). None of those is the question this entry asks. Answering it
+needs more non-vacuous pairs, and the obstacle is not money -- at 32000 the
+gate passes most projects, so more projects or repeats would not yield pairs at
+a useful rate. That is an experiment-design decision, not a spending one.
+
 **This entry is a CREWAI-only measure, and that is a limitation of the
 evidence, not of the rule.** The acceptance rule and the refused-pass verdict
 are shared by both repair loops -- `core.traceability.newly_unknown_feature_ids`

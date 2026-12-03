@@ -1,0 +1,46 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "appointments.time_slot_id partial unique index",
+      "message": "The unique index only excludes status 'cancelled', so a 'rescheduled' appointment keeps holding its old slot and that slot cannot be re-booked by another patient."
+    },
+    {
+      "severity": "Medium",
+      "item": "Confirm Booking screen: location 'Room 204'",
+      "message": "The design shows a room or location on the booking summary and confirmation cards, but no table (doctors, departments or time_slots) has a room or location column."
+    },
+    {
+      "severity": "Medium",
+      "item": "Doctor Profile screen: bookmark icon",
+      "message": "The design lets patients bookmark or save a doctor, but there is no saved-doctors table or feature in the requirements to support it."
+    },
+    {
+      "severity": "Medium",
+      "item": "Confirm Booking screen: Reminder Channel Dropdown",
+      "message": "The design lets the patient choose the reminder channel per booking, but the schema stores it only as patients.reminder_channel, so the design must say whether the choice updates the profile preference."
+    }
+  ],
+  "required_fixes": [
+    "Change the appointments.time_slot_id partial unique index to exclude both 'cancelled' and 'rescheduled' statuses, and reset the old time slot to 'available' on reschedule or cancel.",
+    "Add a location or room column (for example on doctors or departments) or remove 'Room 204' from the design cards.",
+    "Remove the bookmark icon from Doctor Profile, or add a saved-doctors table and a matching requirement.",
+    "Define whether the Confirm Booking reminder channel updates patients.reminder_channel or is stored per appointment, and align the design and schema."
+  ],
+  "recommendations": [
+    "Add a CHECK constraint on doctor_availability.end_time > start_time and on the allowed values of the status and enum-like varchar columns.",
+    "Document how time_slots are generated and regenerated from doctor_availability, including how existing bookings are handled when a doctor changes availability.",
+    "Add a retention or archiving note for audit_logs and notifications to support the 200-concurrent-user performance target."
+  ]
+}
