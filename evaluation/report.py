@@ -159,7 +159,59 @@ def _sd(values: List[float]) -> float:
     return stats.stdev(values) if len(values) > 1 else 0.0
 
 
-def print_condition(data: Dict[str, Any]) -> None:
+def collect_sbr(condition: str, runs_dir: Path) -> Optional[Dict[str, Any]]:
+    """Every SBR report for one condition under ``runs_dir``, aggregated.
+
+    Two bugs lived here. Both call sites looked under the module-level
+    ``RUNS_DIR`` instead of the directory the report was asked about, so a
+    summary built with ``--runs-dir evaluation/runs_three_way`` read its
+    Scaffold Build Rate from ``evaluation/runs`` whenever a directory of the
+    same condition name happened to exist there -- a figure attributed to a
+    dataset that did not produce it. And both took ``sbr_paths[0]``, so with
+    ``--repeats 2`` the second repeat was silently dropped.
+
+    Repeats are summed rather than averaged: the rate is passed/total over all
+    verified runs, which is the n-weighted figure. ``partial`` is true if *any*
+    report is partial, so a mixed set can never be quoted as a full build rate.
+    ``reports`` keeps the per-run breakdown, so an aggregate can be checked
+    against the files it came from.
+    """
+    paths = sorted((runs_dir / condition).rglob("sbr_report.json"))
+    reports = [(path, _load(path)) for path in paths]
+    reports = [(path, data) for path, data in reports if data]
+    if not reports:
+        return None
+
+    passed = sum(data["passed"] for _path, data in reports)
+    total = sum(data["total"] for _path, data in reports)
+    causes: Dict[str, int] = {}
+    stages: List[str] = []
+    for _path, data in reports:
+        for stage, count in (data.get("failure_causes") or {}).items():
+            causes[stage] = causes.get(stage, 0) + count
+        for stage in data.get("stages_verified") or []:
+            if stage not in stages:
+                stages.append(stage)
+    return {
+        "passed": passed,
+        "total": total,
+        "sbr_percent": round(100.0 * passed / total, 1) if total else 0.0,
+        "partial": any(data.get("partial") for _path, data in reports),
+        "stages_verified": stages,
+        "excluded_environmental": sum(
+            data.get("excluded_environmental") or 0 for _path, data in reports),
+        "failure_causes": causes,
+        "n_reports": len(reports),
+        "reports": [
+            {"run": path.parent.name, "passed": data["passed"],
+             "total": data["total"], "percent": data["sbr_percent"],
+             "partial": bool(data.get("partial"))}
+            for path, data in reports
+        ],
+    }
+
+
+def print_condition(data: Dict[str, Any], runs_dir: Path) -> None:
     n, bad = data["n_complete"], data["n_incomplete"]
     total_runs = n + bad
     print(f"\n{'=' * 72}")
@@ -212,12 +264,13 @@ def print_condition(data: Dict[str, Any]) -> None:
               f"{stats.mean(lat):>10.1f}{len(rows):>4}")
 
     # Conditions run with --repeats store results in nested run_N/ directories,
-    # so an SBR report may sit one level below the condition root.
-    sbr_paths = sorted((RUNS_DIR / data["condition"]).rglob("sbr_report.json"))
-    sbr = _load(sbr_paths[0]) if sbr_paths else None
-    if sbr and len(sbr_paths) > 1:
-        print(f"\n  note: {len(sbr_paths)} SBR reports found; showing "
-              f"{sbr_paths[0].parent.name}")
+    # so an SBR report may sit one level below the condition root. Every one of
+    # them counts -- see collect_sbr.
+    sbr = collect_sbr(data["condition"], runs_dir)
+    if sbr and sbr["n_reports"] > 1:
+        breakdown = ", ".join(f"{r['run']} {r['passed']}/{r['total']}"
+                              for r in sbr["reports"])
+        print(f"\n  {sbr['n_reports']} SBR reports, summed: {breakdown}")
     if sbr:
         label = "Scaffold Build Rate (PARTIAL)" if sbr.get("partial") else "Scaffold Build Rate"
         print(f"\n{label}  {sbr['passed']}/{sbr['total']} = {sbr['sbr_percent']}%")
@@ -300,8 +353,7 @@ def summary_dict(all_data: List[Dict[str, Any]],
             continue
         totals = d["totals"]
         grand = sum(stats.mean(v) for v in d["per_agent"].values()) or 1.0
-        sbr_paths = sorted((RUNS_DIR / d["condition"]).rglob("sbr_report.json"))
-        sbr = _load(sbr_paths[0]) if sbr_paths else None
+        sbr = collect_sbr(d["condition"], runs_dir)
         out["conditions"][d["condition"]] = {
             "n_complete": d["n_complete"],
             "n_incomplete": d["n_incomplete"],
@@ -330,7 +382,10 @@ def summary_dict(all_data: List[Dict[str, Any]],
             },
             "scaffold_build_rate": (
                 {"passed": sbr["passed"], "total": sbr["total"],
-                 "percent": sbr["sbr_percent"], "partial": sbr.get("partial", False)}
+                 "percent": sbr["sbr_percent"], "partial": sbr.get("partial", False),
+                 # Which files this figure came from: without it an aggregate
+                 # cannot be checked against the runs that produced it.
+                 "n_reports": sbr["n_reports"], "reports": sbr["reports"]}
                 if sbr else None
             ),
         }
@@ -366,7 +421,7 @@ def main() -> int:
             print_latex(all_data)
         else:
             for data in all_data:
-                print_condition(data)
+                print_condition(data, args.runs_dir)
             print_comparison(all_data)
             print()
     text = buf.getvalue()
