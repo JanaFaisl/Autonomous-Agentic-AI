@@ -74,6 +74,17 @@ ARTIFACT_FILES = {
 OPTIONAL_ARTIFACT_FILES = {
     "quality_report_cycle0": "quality_report_cycle0.json",
     "quality_report_cycle1": "quality_report_cycle1.json",
+    # And the artifact version each pass replaced, paired with the verdict
+    # above it by the same cycle index: design_cycle0 is what the first repair
+    # overwrote, quality_report_cycle0 is the verdict it was aimed at. Stored
+    # because the reviewer's issue count cannot say whether a repair helped --
+    # it is re-formed by a model on every pass -- while the deterministic
+    # measures can, given both versions. One entry per repairable artifact per
+    # cycle; keep in step with REPAIRABLE and MAX_REPAIR_CYCLES in
+    # agents/org_flow.py.
+    **{f"{key}_cycle{cycle}": f"{key}_cycle{cycle}.json"
+       for key in ("database_schema", "design", "cycle_plan")
+       for cycle in range(2)},
 }
 
 

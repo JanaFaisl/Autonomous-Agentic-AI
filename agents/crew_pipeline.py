@@ -412,6 +412,19 @@ def _wall_clock_cap(seconds: int) -> Iterator[None]:
         signal.signal(signal.SIGALRM, previous)
 
 
+#: A repair pass has to see the whole artifact. Truncating it is worse than not
+#: embedding it at all: the agent is told to return "that same artifact with
+#: ONLY the required fixes applied", and JSON cut mid-structure leaves it to
+#: drop the tail or invent one -- which would measure truncation, not repair.
+#: The stored artifacts reach 47.4k characters for a design and 32.7k for a
+#: schema (runs_sonnet55_d32/CREWAI/run_1, all five designs over the 20000 this
+#: once was), and DESIGN_MAX_TOKENS permits well over that, so the cap sits far
+#: above any observed size and is only a guard against something pathological.
+#: Past it the block is omitted entirely and the pass degrades to the earlier
+#: behaviour, rather than handing the agent a lie.
+REPAIR_ARTIFACT_MAX_CHARS = 200_000
+
+
 class UnifiedCrewPipeline:
     """One crew, six agents, six context-chained tasks, a single kickoff.
 
@@ -660,6 +673,36 @@ class UnifiedCrewPipeline:
                 )
             if self.extra_instruction and (self.instruction_for is None
                                            or key in self.instruction_for):
+                # A repair pass is not a fresh generation, and appending the
+                # fixes to the normal task description made it one: the agent
+                # was asked to produce the artifact again *and* honour the
+                # fixes. The stored runs show what that cost -- one Medium
+                # issue going in and two or three coming out
+                # (runs_sonnet55_d32/CREWAI), because a 32000-token
+                # regeneration at temperature returns a *different* design,
+                # which then mismatches the schema regenerated beside it in
+                # the same pass. The cycle diverged instead of converging.
+                #
+                # So the version being replaced is handed back with an
+                # explicit change-only-this instruction. `self.seed` is what
+                # the run has so far, which for a repair target is exactly
+                # that version.
+                current = self.seed.get(key)
+                dump = (json.dumps(current, ensure_ascii=False)
+                        if current else "")
+                if dump and len(dump) <= REPAIR_ARTIFACT_MAX_CHARS:
+                    description += (
+                        f"\n\n### Repair, not regeneration\n"
+                        f"This is a repair pass over an existing {key}, whose "
+                        f"current version is below. Return that same artifact "
+                        f"with ONLY the required fixes applied. Keep every "
+                        f"other field, id, name, ordering and value exactly as "
+                        f"it is. Do not redesign, rename, reorder, add or "
+                        f"remove anything the fixes do not name: everything "
+                        f"downstream was built against this version, and a "
+                        f"change it does not ask for creates a new "
+                        f"inconsistency somewhere else.\n\n"
+                        f"### Current {key}\n```json\n{dump}\n```")
                 description += f"\n\n### Required fixes\n{self.extra_instruction[:4000]}"
             kwargs = {
                 "name": key,

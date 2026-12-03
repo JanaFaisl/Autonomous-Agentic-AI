@@ -321,6 +321,62 @@ it costs about twenty minutes.
 
 ---
 
+## 11. Does the repair cycle repair anything?
+
+**Status: NOT YET MEASURED -- PRE-REGISTERED. This entry was written before the
+sweep that will answer it, and the criterion below must not be edited
+afterwards.**
+
+*What it would mean.* That the orchestrated arm's bounded repair cycle makes the
+artifacts measurably better, not merely different. This is the one capability
+the framework has that the direct arm does not have at all: NOCREW writes a
+quality report, CREW acts on it. If repair converges, that is a contribution of
+the orchestration rather than of the prompt, the model or the budget -- all of
+which are identical across arms by construction.
+
+*Why it is not already answered.* The reviewer's issue count cannot answer it.
+The quality report is produced by a model afresh on every pass, so a rise from
+one issue to three may mean the reviewer looked harder rather than that the
+artifacts got worse. It is not a stable ruler and must not be used as one.
+
+*How it will be measured.* Deterministically, on the artifacts themselves. Each
+repair pass now stores the version it replaced (`design_cycle0`,
+`database_schema_cycle1`, ...) beside the verdict it was aimed at
+(`quality_report_cycle0`, ...), same cycle index. `evaluation/quality_eval.py`'s
+existing sub-scores are computed on the replaced version and on the version that
+superseded it: the consistency composite, `fk_checkable`, `fk_integrity`,
+traceability coverage and orphan counts. No gold reference and no judge is
+involved.
+
+*The criterion, fixed in advance.* Over a sweep of at least 5 projects with
+repair passes, the cycle **converges** if and only if:
+
+1. the consistency composite is **non-decreasing** across every stored pass in
+   at least 4 of 5 projects, and
+2. `fk_integrity` never falls in any pass, and
+3. no pass turns a `checklist` field from true to false.
+
+Anything else is a **failure to converge**, and is to be reported as such.
+
+*What the old loop did, and why it is not evidence either way.* The loop as it
+stood regenerated each target artifact wholesale, with the required fixes
+appended to the ordinary generation prompt. In `runs_sonnet55_d32/CREWAI/run_1`
+every project entered repair with exactly one Medium issue; after two passes
+four of five ended with more issues than they started with, one reached zero,
+and project 2 ended with a High issue and `requirements_complete: false`. The
+kickoff labels show the mechanism -- `database_schema+design+quality_report
+(repair)` -- a 32000-token regeneration at temperature returns a different
+design, which then mismatches the schema regenerated beside it.
+
+The loop has since been changed: a repair pass is handed the current version of
+the artifact and told to apply only the named fixes, changing nothing else.
+**Runs from before that change are not comparable with runs after it**, so this
+measure needs its own sweep in a fresh output directory. The pre-change runs
+remain valid evidence about the pre-change loop, and the paragraph above is what
+they support.
+
+---
+
 ## Summary
 
 | measure | verdict |

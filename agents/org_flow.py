@@ -176,6 +176,15 @@ if PYDANTIC_AVAILABLE:
         # complaint, or that it addressed it and a fresh review found
         # something else. Empty on a run the gate never refused.
         refused_reports: List[Dict[str, Any]] = []
+
+        # The artifact version each repair pass replaced, as
+        # {"cycle": n, "key": ..., "artifact": {...}}. Without it a repair can
+        # only be judged by the reviewer's own issue count, which is an LLM
+        # verdict re-formed from scratch on every pass and so not a stable
+        # ruler. With it the deterministic measures in quality_eval -- coverage,
+        # fk_integrity, orphans -- can be computed before and after a pass,
+        # which is the only way to say whether repair helps.
+        replaced: List[Dict[str, Any]] = []
 else:  # pragma: no cover -- pydantic is a hard dependency of crewai
     OrgFlowState = None  # type: ignore[assignment]
 
@@ -253,6 +262,30 @@ def _vocabulary(artifacts: Dict[str, Any]) -> Dict[str, set]:
         if isinstance(task, dict) and task.get("title"):
             words["cycle_plan"].add(str(task["title"]).lower())
     return {key: {w for w in value if len(w) > 3} for key, value in words.items()}
+
+
+def _snapshot(state: Any, targets: List[str]) -> None:
+    """Keep the version of each target that the pass about to run will replace.
+
+    The reviewer's issue count cannot answer whether a repair helped: it is an
+    LLM verdict re-formed from scratch on every pass, so a rise may mean the
+    reviewer looked harder, not that the artifacts got worse. The deterministic
+    measures in ``evaluation/quality_eval.py`` can answer it -- but only against
+    the version that was replaced, which nothing used to keep.
+
+    Stored on the state and emitted in ``_finish``, never in ``state.artifacts``,
+    so no crew is ever seeded with a pre-repair version of its own output.
+    """
+    for key in targets:
+        before = state.artifacts.get(key)
+        if isinstance(before, dict) and before:
+            state.replaced.append({
+                "cycle": state.cycle,
+                "key": key,
+                # json round-trip: the kickoff replaces the entry rather than
+                # mutating it, but a shallow copy would still share its lists.
+                "artifact": json.loads(json.dumps(before)),
+            })
 
 
 def targets_of(report: Any, artifacts: Dict[str, Any]) -> List[str]:
@@ -526,6 +559,7 @@ class OrgFlowPipeline:
                 # pass about to run was aimed at.
                 self.state.refused_reports.append(
                     dict(self.state.artifacts.get("quality_report") or {}))
+                _snapshot(self.state, targets)
                 self.state.cycle += 1
                 for target in targets:
                     self.state.repaired[target] = self.state.repaired.get(target, 0) + 1
@@ -594,6 +628,7 @@ class OrgFlowPipeline:
                     # Same reason as in the router, for the second pass.
                     self.state.refused_reports.append(
                         dict(self.state.artifacts.get("quality_report") or {}))
+                    _snapshot(self.state, nxt)
                     self.state.cycle += 1
                     for one in nxt:
                         self.state.repaired[one] = self.state.repaired.get(one, 0) + 1
@@ -651,6 +686,14 @@ class OrgFlowPipeline:
                 getattr(state, "refused_reports", []) or []):
             if isinstance(report, dict) and report:
                 artifacts[f"quality_report_cycle{cycle}"] = report
+        # Same placement, same reason: the pre-repair versions must never be
+        # handed to a crew as input. `cycle` matches the quality_report_cycleN
+        # index, so design_cycle0 is the version the first pass replaced and
+        # quality_report_cycle0 is the verdict it was aimed at.
+        for item in getattr(state, "replaced", []) or []:
+            key, cycle = item.get("key"), item.get("cycle")
+            if key and isinstance(item.get("artifact"), dict):
+                artifacts[f"{key}_cycle{cycle}"] = item["artifact"]
         out: Dict[str, Any] = {
             "artifacts": artifacts,
             "latency_s": dict(getattr(state, "latency_s", {}) or {}),
