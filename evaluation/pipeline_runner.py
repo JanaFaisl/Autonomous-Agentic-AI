@@ -216,9 +216,16 @@ class PipelineResult:
             meta["git_commit"] = subprocess.run(
                 ["git", "rev-parse", "HEAD"], cwd=here, capture_output=True,
                 text=True, timeout=10).stdout.strip() or None
+            # `--untracked-files=no` is the whole point: a sweep writes its
+            # own run directory, which is untracked, so a plain
+            # `git status --porcelain` reported every run as dirty -- including
+            # the five in runs_repair_post, whose trees were in fact clean.
+            # What matters is whether the TRACKED apparatus differs from the
+            # commit named above.
             meta["git_dirty"] = bool(subprocess.run(
-                ["git", "status", "--porcelain"], cwd=here, capture_output=True,
-                text=True, timeout=10).stdout.strip())
+                ["git", "status", "--porcelain", "--untracked-files=no"],
+                cwd=here, capture_output=True, text=True,
+                timeout=10).stdout.strip())
         except Exception:
             meta["git_commit"], meta["git_dirty"] = None, None
         (out / "metrics.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")

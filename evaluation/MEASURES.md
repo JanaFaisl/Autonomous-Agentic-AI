@@ -421,6 +421,19 @@ artifacts produced by a loop that could accept a regressive repair, and they
 also predate the change from regeneration to editing -- so they are out on two
 counts, and this note says so rather than leaving a reader to check.
 
+**Measured 3 Dec 2026: 16000 design tokens loses the design on this model.**
+`runs_repair_post` is a five-project CREWAI sweep run at the default
+`EVAL_DESIGN_MAX_TOKENS` of 16000. Three of the five designs were truncated
+mid-structure -- projects 1, 3 and 4, at 36441, 31131 and 37836 characters --
+so only two runs completed, for $11.43. Project 3 shows the cascade: with no
+design, the plan and the quality report produced nothing and the support
+package failed outright, four artifacts lost to one truncation. The two
+complete runs cannot answer this entry (the criterion wants five, one of the
+three scored runs is vacuous, and the design did not change in any of them, so
+what they measure is schema repair alone). The directory is kept as the record
+of that result; the sweep that answers the entry is taken at 32000, which is
+what `runs_sonnet55_d32` was named for.
+
 **This entry is a CREWAI-only measure, and that is a limitation of the
 evidence, not of the rule.** The acceptance rule and the refused-pass verdict
 are shared by both repair loops -- `core.traceability.newly_unknown_feature_ids`
