@@ -392,10 +392,27 @@ def run_pipeline(
     # and only the repair.
     if repair_cycles > 0 and quality_agent is not None:
         from agents.org_flow import gate_of, targets_of
+        # The same acceptance rule the crew arm's loop applies. Imported, not
+        # repeated: if the two arms differed on which repairs they accept, the
+        # measured gap between them would be ours and not the framework's.
+        from core.traceability import newly_unknown_feature_ids
 
         history: List[str] = []
         refused: List[Dict[str, Any]] = []
         repaired: Dict[str, int] = {}
+        rolled_back: List[Dict[str, Any]] = []
+
+        def _accept(target: str, fresh: Any) -> bool:
+            """Whether a regenerated artifact may replace the current one."""
+            added = newly_unknown_feature_ids(
+                target, res.artifacts.get(target), fresh, requirements)
+            if not added:
+                return True
+            rolled_back.append({"cycle": cycle, "key": target, "ids": added})
+            history.append(
+                f"refused repair of {target} (cycle {cycle}): cites undefined "
+                f"feature id(s) {', '.join(added)} -> kept previous")
+            return False
         cycle = 0
         while cycle < repair_cycles:
             report = res.artifacts.get("quality_report")
@@ -423,19 +440,19 @@ def run_pipeline(
                 if target == "database_schema":
                     fresh = _repair_call(res, "database", lambda: db_agent.generate_schema(
                         requirements, feedback=fixes), history)
-                    if fresh is not None:
+                    if fresh is not None and _accept("database_schema", fresh):
                         res.artifacts["database_schema"] = fresh
                         schema_ok = fresh
                 elif target == "design":
                     fresh = _repair_call(res, "design", lambda: design_agent.generate_design(
                         requirements, feedback=fixes), history)
-                    if fresh is not None:
+                    if fresh is not None and _accept("design", fresh):
                         res.artifacts["design"] = fresh
                         design_ok = fresh
                 elif target == "cycle_plan":
                     fresh = _repair_call(res, "planning", lambda: plan_agent.generate_cycle_plan(
                         requirements, design_ok, feedback=fixes), history)
-                    if fresh is not None:
+                    if fresh is not None and _accept("cycle_plan", fresh):
                         res.artifacts["cycle_plan"] = fresh
                         plan_ok = fresh
                 repaired[target] = repaired.get(target, 0) + 1
@@ -450,6 +467,10 @@ def run_pipeline(
             "passes": cycle,
             "gate": gate_of(res.artifacts.get("quality_report")),
             "repaired": repaired,
+            # Passes whose output was refused by the shared acceptance rule.
+            # A run with entries here repaired fewer artifacts than `repaired`
+            # counts, exactly as in the crew arm's `crews.rolled_back`.
+            "rolled_back": rolled_back,
             "history": history,
             # Each verdict a pass was aimed at, oldest first. `artifacts`
             # keeps only the newest version of the report, so without these a

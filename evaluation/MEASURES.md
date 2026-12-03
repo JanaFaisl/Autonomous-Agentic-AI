@@ -377,6 +377,41 @@ they support.
 
 ---
 
+### Apparatus note, 3 Dec 2026 -- the criterion above is unchanged
+
+The criterion is pre-registered and has not been edited. What follows is a
+record of a change to the apparatus it will be applied to, and of the one
+paid run taken before that change.
+
+**The pilot.** `evaluation/runs_repair/CREWAI/run_1/project_2` -- one project,
+one repeat, two passes, gate FAIL both times, $2.10 at list rates. The
+deterministic composite fell, 0.959 to 0.945, attributable to the design alone
+(the schema's repair moved nothing). The cause was not the model being
+careless: the gate asked for a two-part fix -- add an authentication feature to
+the REQUIREMENTS, its own example naming it F5, then point the Sign In, Create
+Account and Profile screens at it instead of F4. The requirements are
+deliberately not repairable, so the loop applied the half it could reach, and
+three screens ended up citing a feature the specification does not define.
+Half of a cross-artifact fix is worse than none of it. `n=1`, so this is an
+observation, not a result.
+
+**The change.** Both repair loops -- `agents/org_flow` for the crew arm and the
+cycle block in `evaluation/pipeline_runner` for the direct one -- now refuse a
+repaired artifact that cites more undefined feature ids than the version it
+replaces, restoring the previous version and recording it as `rolled_back`
+beside `repaired`. The rule is defined once, in
+`core.traceability.newly_unknown_feature_ids`, so the two arms cannot diverge on
+which repairs they accept; a test asserts neither keeps its own copy. The loop
+still cannot apply a fix that needs the specification changed -- that remains
+out of reach by design -- it simply no longer makes the artifacts worse while
+reporting a repair.
+
+**Consequence for the measure.** Runs taken before this change and runs taken
+after it are not one dataset: the pilot above could accept a regressive repair
+and later runs cannot. The pilot stays as a pilot. The sweep that answers this
+entry must be taken after the change, in its own directory, with `n` at least
+the five projects the criterion needs.
+
 ## Summary
 
 | measure | verdict |

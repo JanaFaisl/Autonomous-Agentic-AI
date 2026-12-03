@@ -185,6 +185,12 @@ if PYDANTIC_AVAILABLE:
         # fk_integrity, orphans -- can be computed before and after a pass,
         # which is the only way to say whether repair helps.
         replaced: List[Dict[str, Any]] = []
+
+        # Repair passes whose output was refused and rolled back, as
+        # {"cycle": n, "key": ..., "unknown_before": n, "unknown_after": n,
+        #  "ids": [...]}. A pass recorded here left the artifact exactly as it
+        # was, which is why it is kept apart from `repaired`.
+        rolled_back: List[Dict[str, Any]] = []
 else:  # pragma: no cover -- pydantic is a hard dependency of crewai
     OrgFlowState = None  # type: ignore[assignment]
 
@@ -286,6 +292,72 @@ def _snapshot(state: Any, targets: List[str]) -> None:
                 # mutating it, but a shallow copy would still share its lists.
                 "artifact": json.loads(json.dumps(before)),
             })
+
+
+# The acceptance rule lives in core.traceability so the direct arm's repair
+# loop applies the identical one -- see newly_unknown_feature_ids there.
+from core.traceability import (  # noqa: E402
+    declared_feature_ids,
+    newly_unknown_feature_ids,
+    unknown_feature_ids,
+)
+
+
+def _last_snapshot(state: Any, key: str) -> Optional[Dict[str, Any]]:
+    """The version of `key` kept by the most recent `_snapshot` call."""
+    for item in reversed(getattr(state, "replaced", []) or []):
+        if item.get("key") == key and isinstance(item.get("artifact"), dict):
+            return item["artifact"]
+    return None
+
+
+def _refuse_regressive_repair(state: Any, targets: List[str]) -> List[str]:
+    """Undo a repair that cites a feature id the requirements do not define.
+
+    The first paid run of this loop showed why. The gate asked for a two-part
+    fix: add an authentication feature to the REQUIREMENTS -- its own example
+    named it F5 -- and then point the Sign In, Create Account and Profile
+    screens at it instead of F4. `requirements` is deliberately not repairable
+    (see REPAIRABLE), so the loop applied the half it could reach: three
+    screens now cited F5, the specification defines F1 to F4, and traceability
+    was measurably worse than before the repair. Half of a cross-artifact fix
+    is worse than none of it.
+
+    So a repaired artifact is accepted only if it does not cite MORE unknown
+    feature ids than the version it replaced. The check is deterministic and
+    costs nothing; a refused pass restores the previous version and says so in
+    the history, and `rolled_back` records it. The gate's verdict for that pass
+    described the version that was refused -- `refused_reports` still holds it,
+    and the history line marks it -- which is the honest record of what
+    happened rather than a silent overwrite.
+
+    It does not make the loop succeed where it structurally cannot: a fix that
+    needs the specification changed stays unapplied. It stops the loop from
+    making the artifacts worse while reporting a repair.
+    """
+    requirements = (getattr(state, "artifacts", {}) or {}).get("requirements")
+    refused: List[str] = []
+    for key in targets:
+        after = (getattr(state, "artifacts", {}) or {}).get(key)
+        before = _last_snapshot(state, key)
+        if not isinstance(after, dict) or not isinstance(before, dict):
+            continue
+        added = newly_unknown_feature_ids(key, before, after, requirements)
+        if not added:
+            continue
+        state.artifacts[key] = json.loads(json.dumps(before))
+        state.rolled_back.append({
+            "cycle": getattr(state, "cycle", 0),
+            "key": key,
+            "unknown_before": len(unknown_feature_ids(key, before, requirements)),
+            "unknown_after": len(unknown_feature_ids(key, after, requirements)),
+            "ids": added,
+        })
+        state.history.append(
+            f"refused repair of {key} (cycle {getattr(state, 'cycle', 0)}): "
+            f"cites undefined feature id(s) {', '.join(added)} -> restored")
+        refused.append(key)
+    return refused
 
 
 def targets_of(report: Any, artifacts: Dict[str, Any]) -> List[str]:
@@ -608,6 +680,10 @@ class OrgFlowPipeline:
                     pipeline._kickoff(self.state, targets + ["quality_report"],
                                       instruction,
                                       instruction_for=targets)
+                    # Before the verdict is read: a repair that cites a feature
+                    # id the specification does not define is refused and the
+                    # previous version restored. See _refuse_regressive_repair.
+                    _refuse_regressive_repair(self.state, targets)
                     self.state.gate = gate_of(
                         self.state.artifacts.get("quality_report"))
                     self.state.history.append(
@@ -707,7 +783,11 @@ class OrgFlowPipeline:
                       "passes": getattr(state, "cycle", 0),
                       "gate": getattr(state, "gate", ""),
                       "repaired": dict(getattr(state, "repaired", {}) or {}),
-                      "history": list(getattr(state, "history", []) or [])},
+                      "history": list(getattr(state, "history", []) or []),
+                      # Passes whose output was refused and rolled back. A run
+                      # with entries here repaired fewer artifacts than
+                      # `repaired` counts, and that difference is the finding.
+                      "rolled_back": list(getattr(state, "rolled_back", []) or [])},
             "tools": tool_counters(),
         }
         if self._per_task:
