@@ -1,0 +1,40 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Authentication coverage in Requirements",
+      "message": "The Design (Sign In, Create Account, Profile screens) and Database (users table with email and password_hash) include authentication and account management, but Requirements define no feature, user story or acceptance criteria for it; only the security NFR 'users can only access their own tasks' implies it."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design feature_ids mapping",
+      "message": "The Sign In, Create Account and Profile screens are tagged with feature_id F4 (View and Filter Tasks), which does not describe account or session behavior, so traceability from these screens to Requirements is inaccurate."
+    },
+    {
+      "severity": "Medium",
+      "item": "Due date type",
+      "message": "The Design's Due Date Picker selects a date only (for example 'Fri, Jun 14'), while the Database stores tasks.due_date as a timestamp, so the date-versus-time semantics and timezone handling are undefined."
+    }
+  ],
+  "required_fixes": [
+    "Add an authentication/account feature (for example F5 Sign In and Create Account) to Requirements with user stories and acceptance criteria, or explicitly state it as an assumption supporting the security NFR.",
+    "Update the Design feature_ids for Sign In, Create Account and Profile to reference the new authentication feature instead of F4.",
+    "Align due_date between Design and Database: use a date type, or define how the time and timezone are handled."
+  ],
+  "recommendations": [
+    "Add a short note on how the 3 open / 2 completed counts in the Task List header and Profile summary are derived (for example a count query by user_id and status) so they meet the performance NFRs.",
+    "Consider adding a login/session rate-limit and password policy to the security NFRs, since the Design shows an 8-character minimum and a sign-in error banner.",
+    "Consider adding a CHECK or trigger that keeps completed_at consistent with status, and add a trigger or application rule to maintain updated_at."
+  ]
+}

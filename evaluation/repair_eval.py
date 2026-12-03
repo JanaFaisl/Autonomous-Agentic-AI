@@ -92,6 +92,34 @@ def snapshots(run_dir: Path) -> Dict[str, Dict[int, Any]]:
     return found
 
 
+def snapshot_sources(run_dir: Path) -> Dict[str, Dict[int, str]]:
+    """{artifact key: {cycle: the filename that version was read from}}.
+
+    Kept beside `snapshots` so a printed score can name the bytes behind it.
+    `_version_at` falls back to a later snapshot and then to the final file, so
+    without this a reader cannot tell which version produced a number -- and
+    that is not academic: the first real run of this measure reported a fall
+    whose cause could only be found by reconstructing the pairing by hand.
+    """
+    found: Dict[str, Dict[int, str]] = {}
+    for path in sorted(run_dir.glob("*_cycle*.json")):
+        m = _SNAPSHOT.match(path.name)
+        if m:
+            found.setdefault(m.group(1), {})[int(m.group(2))] = path.name
+    return found
+
+
+def _source_at(key: str, pass_index: int, sources: Dict[str, Dict[int, str]]) -> str:
+    """The filename `_version_at` would read for this key and pass."""
+    per_key = sources.get(key) or {}
+    if pass_index in per_key:
+        return per_key[pass_index]
+    later = sorted(c for c in per_key if c > pass_index)
+    if later:
+        return per_key[later[0]]
+    return FINAL_FILE.get(key, "?")
+
+
 def _version_at(key: str, pass_index: int, snaps: Dict[str, Dict[int, Any]],
                 final: Dict[str, Any]) -> Any:
     """The version of ``key`` in force just before ``pass_index``."""
@@ -151,22 +179,71 @@ def score_run(run_dir: Path) -> Optional[Dict[str, Any]]:
     final = {key: _read(run_dir / name) for key, name in FINAL_FILE.items()}
     passes = sorted({c for per_key in snaps.values() for c in per_key})
 
-    series: List[Dict[str, Any]] = []
-    for pass_index in passes:
-        subs = {key: _version_at(key, pass_index, snaps, final)
-                for key in REPAIRABLE}
+    sources = snapshot_sources(run_dir)
+
+    def state(pass_index: Optional[int]) -> Dict[str, Any]:
+        """Every sub-score for the artifacts in force just before `pass_index`.
+
+        `pass_index is None` means after every pass, i.e. the final artifacts.
+        All of `deterministic_quality` is kept, not the four it used to report:
+        a composite is a blend of nine sub-scores, and a reader cannot tell a
+        real regression from a rounding artefact without seeing which moved.
+        """
+        if pass_index is None:
+            subs, label = {}, "after all passes"
+            src = {key: FINAL_FILE[key] for key in REPAIRABLE}
+        else:
+            subs = {key: _version_at(key, pass_index, snaps, final)
+                    for key in REPAIRABLE}
+            label = f"before pass {pass_index}"
+            src = {key: _source_at(key, pass_index, sources) for key in REPAIRABLE}
         scores = deterministic_quality(_as_run(final, subs))
-        series.append({"label": f"before pass {pass_index}",
-                       "composite": scores.get("composite"),
-                       "fk_integrity": scores.get("fk_integrity"),
-                       "fk_checkable": scores.get("fk_checkable"),
-                       "not_orphaned": scores.get("not_orphaned")})
-    after = deterministic_quality(_as_run(final, {}))
-    series.append({"label": "after all passes",
-                   "composite": after.get("composite"),
-                   "fk_integrity": after.get("fk_integrity"),
-                   "fk_checkable": after.get("fk_checkable"),
-                   "not_orphaned": after.get("not_orphaned")})
+        row = {"label": label, "sources": src}
+        row.update({k: v for k, v in scores.items()})
+        return row
+
+    series: List[Dict[str, Any]] = [state(p) for p in passes] + [state(None)]
+    for previous, current in zip(series, series[1:]):
+        if previous.get("composite") is not None and current.get("composite") is not None:
+            current["composite_delta"] = round(
+                current["composite"] - previous["composite"], 4)
+            current["moved"] = sorted(
+                k for k in current
+                if isinstance(current.get(k), float) and isinstance(previous.get(k), float)
+                and k != "composite_delta"
+                and abs(current[k] - previous[k]) > 1e-9)
+
+    # A pass that replaced an artifact with an identical one repaired nothing.
+    # It is still recorded as a repair by the snapshot machinery, so without
+    # this the series carries passes that could not have moved any score, and
+    # the criterion counts them as "did not improve".
+    changed: Dict[str, Dict[int, bool]] = {}
+    for key in sorted(snaps):
+        for pass_index in sorted(snaps[key]):
+            before = _version_at(key, pass_index, snaps, final)
+            following = [c for c in passes if c > pass_index]
+            after_version = (_version_at(key, following[0], snaps, final)
+                             if following else final.get(key))
+            changed.setdefault(key, {})[pass_index] = (
+                json.dumps(before, sort_keys=True) !=
+                json.dumps(after_version, sort_keys=True))
+
+    # What each artifact's repair did on its own, holding the others at their
+    # final versions. Without it a pass that repaired two artifacts gives one
+    # composite move and no way to attribute it.
+    attribution: Dict[str, Any] = {}
+    final_composite = series[-1].get("composite")
+    for key in sorted(snaps):
+        first = min(snaps[key])
+        only = {key: _version_at(key, first, snaps, final)}
+        before_only = deterministic_quality(_as_run(final, only)).get("composite")
+        attribution[key] = {
+            "composite_before": before_only,
+            "composite_after": final_composite,
+            "delta": (None if before_only is None or final_composite is None
+                      else round(final_composite - before_only, 4)),
+            "changed_any_pass": any((changed.get(key) or {}).values()),
+        }
 
     def _monotone(field: str) -> bool:
         values = [s[field] for s in series if s[field] is not None]
@@ -176,6 +253,11 @@ def score_run(run_dir: Path) -> Optional[Dict[str, Any]]:
         "dir": run_dir,
         "passes": passes,
         "repaired": {key: sorted(per_key) for key, per_key in sorted(snaps.items())},
+        "changed": changed,
+        "no_op_passes": sorted(p for p in passes
+                               if not any((changed.get(k) or {}).get(p)
+                                          for k in changed)),
+        "attribution": attribution,
         "series": series,
         "composite_nondecreasing": _monotone("composite"),
         "fk_integrity_never_falls": _monotone("fk_integrity"),
@@ -225,13 +307,43 @@ def report(rows: List[Dict[str, Any]], runs_dir: Path) -> None:
         return
     for row in rows:
         print(f"\n{row['dir']}")
-        print(f"  repaired: {row['repaired']}")
-        print(f"  {'state':<20}{'composite':>10}{'fk_integ':>10}"
-              f"{'fk_check':>10}{'orphans':>10}")
+
+        # Which passes touched which artifact, and whether the replacement
+        # differed at all. A pass recorded as a repair that produced an
+        # identical artifact cannot have moved any score, and reading the
+        # series without knowing that is how a null gets read as a regression.
+        for key, per_pass in sorted((row.get("changed") or {}).items()):
+            marks = ", ".join(
+                f"pass {p}: {'changed' if ch else 'NO CHANGE'}"
+                for p, ch in sorted(per_pass.items()))
+            print(f"  repaired {key:<17}{marks}")
+        if row.get("no_op_passes"):
+            print(f"  NOTE: pass(es) {row['no_op_passes']} changed no artifact "
+                  f"at all -- nothing there could improve or regress.")
+
+        print(f"  {'state':<20}{'composite':>10}{'delta':>9}{'fk_integ':>10}"
+              f"{'fk_check':>10}{'orphans':>10}   from")
         for s in row["series"]:
+            delta = s.get("composite_delta")
+            src = s.get("sources") or {}
+            # Only the artifacts this measure varies; requirements is constant.
+            shown = ", ".join(src[k] for k in sorted(src)) if src else "-"
             print(f"  {s['label']:<20}{_fmt(s['composite'])}"
+                  f"{('' if delta is None else f'{delta:+.4f}'):>9}"
                   f"{_fmt(s['fk_integrity'])}{_fmt(s['fk_checkable'])}"
-                  f"{_fmt(s['not_orphaned'])}")
+                  f"{_fmt(s['not_orphaned'])}   {shown}")
+            if s.get("moved"):
+                print(f"  {'':<20}moved: {', '.join(s['moved'])}")
+
+        attribution = row.get("attribution") or {}
+        if attribution:
+            print(f"  {'attribution':<20}{'composite':>10}{'delta':>9}"
+                  f"   (this artifact varied, the others held final)")
+            for key, a in sorted(attribution.items()):
+                note = "" if a.get("changed_any_pass") else "   [no change in any pass]"
+                print(f"  {'  ' + key:<20}{_fmt(a['composite_before'])}"
+                      f"{('' if a['delta'] is None else f"{a['delta']:+.4f}"):>9}{note}")
+
         flags = []
         if not row["composite_nondecreasing"]:
             flags.append("composite FELL")
