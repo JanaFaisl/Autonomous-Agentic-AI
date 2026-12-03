@@ -70,6 +70,29 @@ def get_component_icon_glyph(comp: Dict[str, Any]) -> str:
     return "●"
 
 
+def extract_hex(color_str: Any, fallback: str) -> str:
+    """A CSS-safe hex colour from a free-text colour field, or `fallback`.
+
+    The design schema types colours as plain strings, so a model may return
+    "#4A90E2 (blue)", "coral", or in the worst case something with CSS syntax in
+    it. `ui/main_ui.py` has sanitised these since the live preview existed; the
+    exported scaffold did not, so the same design rendered correctly in the app
+    and shipped broken CSS -- `--bg: red; } body{display:none;` from one stored
+    reply, and `linear-gradient(90deg, #4A90E2 (blue)dd, ...)` from another.
+
+    A three-digit value is expanded to six, because callers append a two-digit
+    alpha (`{primary}dd`) and `#abcdd` is not a colour.
+    """
+    match = re.search(r"#([A-Fa-f0-9]{6}|[A-Fa-f0-9]{3})(?![A-Fa-f0-9])",
+                      str(color_str or ""))
+    if not match:
+        return fallback
+    value = match.group(0)
+    if len(value) == 4:
+        value = "#" + "".join(c * 2 for c in value[1:])
+    return value
+
+
 def create_error_response(error: str, solution: str, **kwargs) -> Dict[str, Any]:
     response = {"error": error, "solution": solution}
     response.update(kwargs)

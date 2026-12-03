@@ -13,7 +13,9 @@ import json
 import re
 from typing import Any, Dict, List, Optional
 
-from core.utils import get_component_icon_glyph
+import html as _html
+
+from core.utils import extract_hex, get_component_icon_glyph
 
 
 def _slug(text: str, fallback: str = "item") -> str:
@@ -24,6 +26,10 @@ def _slug(text: str, fallback: str = "item") -> str:
 def _pascal(text: str, fallback: str = "Item") -> str:
     parts = re.split(r"[^a-zA-Z0-9]+", str(text or ""))
     name = "".join(p[:1].upper() + p[1:] for p in parts if p)
+    if name[:1].isdigit():
+        # A screen called "2FA Setup" produced `import 2FASetup from ...`,
+        # which is a syntax error that stops the whole frontend from building.
+        name = f"Screen{name}"
     return name or fallback
 
 
@@ -34,6 +40,51 @@ def _component_name(screen: Dict[str, Any], index: int) -> str:
 
 def _route_slug(screen: Dict[str, Any], index: int) -> str:
     return _slug(screen.get("name", ""), f"screen-{index + 1}")
+
+
+#: `App.jsx` defines its own `App` component, so a page may not claim that name.
+_RESERVED_COMPONENTS = {"App"}
+
+
+def _component_names(screens: List[Dict[str, Any]]) -> List[str]:
+    """One valid, unique React identifier per screen, by position.
+
+    Derived for the whole list at once because uniqueness cannot be decided one
+    screen at a time: "login" and "Login" both pascal-case to `Login`, which
+    gave two `import Login` lines, two routes on the same path, and one page
+    file overwriting the other. Every caller must index this list rather than
+    name a screen on its own, or the routes and the files disagree.
+    """
+    used = set(_RESERVED_COMPONENTS)
+    names: List[str] = []
+    for index, screen in enumerate(screens):
+        name = _component_name(screen, index)
+        if name in used:
+            name = f"{name}{index + 1}"
+        while name in used:  # pathological input: keep going until it is free
+            name = f"{name}_"
+        used.add(name)
+        names.append(name)
+    return names
+
+
+def _screen_paths(screens: List[Dict[str, Any]]) -> List[str]:
+    """Route path per screen, unique, first screen at the root.
+
+    Shared by the route table and the link resolver: if these two ever derive
+    paths separately, navigation points at routes that do not exist.
+    """
+    used = {"/"}
+    paths: List[str] = ["/"] if screens else []
+    for index, screen in enumerate(screens[1:], start=1):
+        path = f"/{_route_slug(screen, index)}"
+        if path in used:
+            path = f"/{_route_slug(screen, index)}-{index + 1}"
+        while path in used:
+            path = f"{path}-x"
+        used.add(path)
+        paths.append(path)
+    return paths
 
 
 def _camel(text: str, fallback: str = "item") -> str:
@@ -337,7 +388,7 @@ def _render_index_html(project_name: str) -> str:
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{project_name}</title>
+    <title>{_html.escape(str(project_name), quote=True)}</title>
   </head>
   <body>
     <div id="root"></div>
@@ -366,9 +417,10 @@ ReactDOM.createRoot(document.getElementById("root")).render(
 
 def _screen_path(name: str, screens: List[Dict[str, Any]]) -> str:
     """Map a screen name to its route path — first screen is "/", matching App.jsx's routing."""
+    paths = _screen_paths(screens)
     for i, s in enumerate(screens):
         if s.get("name") == name:
-            return "/" if i == 0 else f"/{_route_slug(s, i)}"
+            return paths[i]
     return f"/{_slug(name)}"
 
 
@@ -517,7 +569,9 @@ def _render_component_jsx(comp: Dict[str, Any], screens: List[Dict[str, Any]], s
 
 def _render_page_jsx(screen: Dict[str, Any], screens: List[Dict[str, Any]]) -> str:
     name = screen.get("name", "Screen")
-    component_name = _component_name(screen, screens.index(screen) if screen in screens else 0)
+    index = screens.index(screen) if screen in screens else 0
+    component_name = (_component_names(screens)[index] if screens
+                      else _component_name(screen, index))
     components = screen.get("key_components", []) or []
     seen_types: set = set()
     rendered = "\n".join(_render_component_jsx(c, screens, seen_types) for c in components if isinstance(c, dict))
@@ -556,10 +610,12 @@ def _render_app_jsx(project_name: str, screens: List[Dict[str, Any]]) -> str:
     imports = []
     routes = []
     nav_items = []
+    component_names = _component_names(screens)
+    screen_paths = _screen_paths(screens)
     for i, screen in enumerate(screens):
         name = screen.get("name", f"Screen {i+1}")
-        component_name = _component_name(screen, i)
-        path = "/" if i == 0 else f"/{_route_slug(screen, i)}"
+        component_name = component_names[i]
+        path = screen_paths[i]
         imports.append(f'import {component_name} from "./pages/{component_name}.jsx";')
         routes.append(f'          <Route path={json.dumps(path)} element={{<{component_name} />}} />')
         if i < 4:  # bottom nav shows at most 4 items, matching build_device_html
@@ -596,9 +652,11 @@ export default function App() {{
 
 
 def _render_index_css(color_scheme: Dict[str, Any]) -> str:
-    primary = color_scheme.get("primary", "#667eea")
-    secondary = color_scheme.get("secondary", "#f472b6")
-    background = color_scheme.get("background", "#F6F7FB")
+    # The preview has sanitised these since it existed (ui/main_ui.py), and the
+    # exported app must not be the one place a free-text colour reaches CSS raw.
+    primary = extract_hex(color_scheme.get("primary"), "#667eea")
+    secondary = extract_hex(color_scheme.get("secondary"), "#f472b6")
+    background = extract_hex(color_scheme.get("background"), "#F6F7FB")
 
     # Mirrors ui/main_ui.py's build_device_html <style> block: same variable names,
     # same class names, so the scaffold's rendered UI matches the live preview.
@@ -929,9 +987,9 @@ def build_scaffold_files(
         files["frontend/src/index.css"] = _render_index_css(color_scheme)
         pages = screens or [{"name": "Home", "purpose": "Landing screen", "key_components": []}]
         files["frontend/src/App.jsx"] = _render_app_jsx(project_name, pages)
+        page_names = _component_names(pages)
         for i, screen in enumerate(pages):
-            component_name = _component_name(screen, i)
-            files[f"frontend/src/pages/{component_name}.jsx"] = _render_page_jsx(screen, pages)
+            files[f"frontend/src/pages/{page_names[i]}.jsx"] = _render_page_jsx(screen, pages)
 
     files["README.md"] = _render_readme(requirements, tables, screens, has_backend, has_frontend)
 
