@@ -15,6 +15,18 @@ DEFAULT_TEMPERATURE = 0.2
 # more than this (check via GET /v1/models/{model} -> max_tokens), so headroom here is cheap.
 DEFAULT_MAX_TOKENS = 16000
 # Design output is by far the longest; a 16000-token cap cut the JSON mid-list ("EOF while parsing a list").
+#
+# NOT the value the evaluation harnesses run at. `evaluation/interleaved_runner`
+# sets this attribute to `EVAL_DESIGN_MAX_TOKENS` (default 16000) when it is
+# imported, and `evaluation/crew_vs_direct` imports that module for its run
+# functions -- so every stored sweep ran design at 16000 on both paths, which is
+# what the paper documents and what `metrics.json` records per run. 32000 is the
+# app's value, and the override is deliberate: raising it for a new sweep makes
+# those runs incomparable with the stored ones, so it belongs to a fresh
+# directory (see runs_sonnet55_d32, taken with EVAL_DESIGN_MAX_TOKENS=32000).
+#
+# Read the effective value from a run's `metrics.json`, or from the header
+# `crew_vs_direct` prints before it spends anything. Do not read it from here.
 DESIGN_MAX_TOKENS = 32000
 MAX_RETRIES = 2
 MAX_EXECUTION_TIME = 180
