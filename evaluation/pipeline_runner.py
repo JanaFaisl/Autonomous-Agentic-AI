@@ -417,7 +417,7 @@ def run_pipeline(
     # same calls in the same order as NOCREW -- the contrast is the repair
     # and only the repair.
     if repair_cycles > 0 and quality_agent is not None:
-        from agents.org_flow import gate_of, targets_of
+        from agents.org_flow import applicable_fixes, gate_of, targets_of
         # The same acceptance rule the crew arm's loop applies. Imported, not
         # repeated: if the two arms differed on which repairs they accept, the
         # measured gap between them would be ours and not the framework's.
@@ -453,8 +453,15 @@ def run_pipeline(
             if not targets:
                 history.append("gate adverse, no target -> handover")
                 break
-            fixes = [str(f) for f in ((report or {}).get("required_fixes") or [])
-                     if str(f).strip()]
+            # Only the fixes this run can carry out, by the same rule the crew
+            # arm applies -- `targets_of` already aims with it, and the repair
+            # agent must be told the same subset or it would be asked to add a
+            # feature to the requirements, which nothing here can do.
+            fixes, unapplicable = applicable_fixes(report)
+            if unapplicable:
+                history.append(
+                    f"dropped {len(unapplicable)} unapplicable fix(es) (ask the "
+                    f"requirements to change): {unapplicable[0][:80]}")
             # Kept before the repair overwrites it: this is the verdict the
             # pass about to run was aimed at, which is what makes a remaining
             # FAIL readable afterwards.

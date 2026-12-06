@@ -83,11 +83,12 @@ than nothing.
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import tempfile
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from agents.crew_pipeline import STEP_KEYS, UnifiedCrewPipeline
 from agents.crew_tools import counters as tool_counters
@@ -389,6 +390,61 @@ def _refuse_regressive_repair(state: Any, targets: List[str]) -> List[str]:
     return refused
 
 
+#: A required fix that asks for something to be ADDED to the specification.
+#: `requirements` is not a repair target (see REPAIRABLE), so such a fix cannot
+#: be carried out -- and the measured cost of trying was high. In every refused
+#: repair across two sweeps the gate had asked, in these words, for a feature to
+#: be added to the requirements:
+#:
+#:   "Add an authentication feature to REQUIREMENTS (register, sign in, ...)"
+#:   "Add an authentication feature F5 ... to REQUIREMENTS"
+#:   "Add an authentication/account feature (for example F5 ...) to Requirements"
+#:   "Add an F5 Sign In and Create Account feature ... to the Requirements"
+#:
+#: The pilot's report carried two more fixes beside the first of those: one that
+#: depended on it ("Update the Design feature_ids ... to reference the new
+#: authentication feature") and one that was perfectly applicable ("Align
+#: due_date between Design and Database"). Because the unapplicable pair named
+#: screens, the pass aimed at the design, applied the dependent half, and
+#: orphaned three screens -- while the applicable fix was never attempted.
+_ADDS_TO_REQUIREMENTS = re.compile(
+    r"\b(?:add|define|create|introduce|specify|document)\b[^.;]*?"
+    r"\b(?:in|to|into)\s+(?:the\s+)?requirements?\b", re.I)
+
+
+def _fix_texts(report: Any) -> List[str]:
+    """The fixes a report asks for, as text, however it states them."""
+    if not isinstance(report, dict):
+        return []
+    fixes = [str(f) for f in (report.get("required_fixes") or [])
+             if isinstance(f, (str, int, float))]
+    if not fixes:
+        # No explicit fixes: the issue text is the only other place the report
+        # says what is wrong.
+        fixes = [json.dumps(i, ensure_ascii=False)
+                 for i in (report.get("issues") or [])]
+    return [f for f in fixes if f.strip()]
+
+
+def applicable_fixes(report: Any) -> Tuple[List[str], List[str]]:
+    """(the fixes this run can carry out, the ones it cannot).
+
+    A fix that asks for an addition to the requirements is dropped before a
+    pass is spent on it, rather than after. Nothing downstream can apply it,
+    and a pass aimed at it either does nothing or -- measured twice -- applies a
+    dependent half of it and makes traceability worse.
+
+    Deliberately narrow: only the "add something to the requirements" shape is
+    dropped. A fix that merely mentions the requirements while asking for a
+    change elsewhere ("align the design with the requirements") is applicable
+    and is kept.
+    """
+    kept, dropped = [], []
+    for fix in _fix_texts(report):
+        (dropped if _ADDS_TO_REQUIREMENTS.search(fix) else kept).append(fix)
+    return kept, dropped
+
+
 def targets_of(report: Any, artifacts: Dict[str, Any]) -> List[str]:
     """Which artifacts a repair should regenerate, strongest first.
 
@@ -397,12 +453,10 @@ def targets_of(report: Any, artifacts: Dict[str, Any]) -> List[str]:
     """
     if not isinstance(report, dict):
         return []
-    fixes = [str(f) for f in (report.get("required_fixes") or [])
-             if isinstance(f, (str, int, float))]
-    if not fixes:
-        # No explicit fixes: fall back to the issue text, which is the only
-        # other place the report says what is wrong.
-        fixes = [json.dumps(i, ensure_ascii=False) for i in (report.get("issues") or [])]
+    # Only the fixes this run can carry out. Aiming at an unapplicable fix is
+    # what sent a pass to the design in order to satisfy a requirements change
+    # -- see applicable_fixes.
+    fixes, _unapplicable = applicable_fixes(report)
     if not fixes:
         return []
 
@@ -689,9 +743,16 @@ class OrgFlowPipeline:
                     # only as context: a crew re-running an artifact needs to
                     # be told what was wrong with the version it is replacing.
                     report = self.state.artifacts.get("quality_report") or {}
-                    fixes = report.get("required_fixes")
-                    instruction = ("\n".join(f"- {f}" for f in fixes)
-                                   if isinstance(fixes, list) and fixes
+                    # Only what this run can carry out: telling a repair crew to
+                    # add a feature to the requirements cannot work, and asking
+                    # anyway is how a dependent half gets applied instead.
+                    fixes, unapplicable = applicable_fixes(report)
+                    if unapplicable:
+                        self.state.history.append(
+                            f"dropped {len(unapplicable)} unapplicable fix(es) "
+                            f"(ask the requirements to change): "
+                            f"{unapplicable[0][:80]}")
+                    instruction = ("\n".join(f"- {f}" for f in fixes) if fixes
                                    else json.dumps(report, ensure_ascii=False)[:2000])
                     # ONE kickoff, not two. The rewritten artifacts and the
                     # re-review go in the same crew, so a repair pass pays for

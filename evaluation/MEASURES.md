@@ -465,6 +465,35 @@ needs more non-vacuous pairs, and the obstacle is not money -- at 32000 the
 gate passes most projects, so more projects or repeats would not yield pairs at
 a useful rate. That is an experiment-design decision, not a spending one.
 
+**Third apparatus change, 6 Dec 2026: an unapplicable fix no longer costs a
+pass.** Both sweeps showed the same mechanism. `requirements` is not a repair
+target, but the gate kept asking for a feature to be added to them -- in those
+words, in every refused repair across both sweeps. Because such a fix also
+names screens, it dominated the aim and sent the pass to the design, where it
+could only be half-applied. `agents.org_flow.applicable_fixes` now filters each
+required fix individually and drops the "add X to the requirements" shape
+before a pass is spent, and both arms use it: `targets_of` for the aim, and
+each loop's own repair instruction for what the agent is told. The rule is
+narrow on purpose -- a fix that merely mentions the requirements while asking
+for a change elsewhere is kept.
+
+Measured consequences on the stored reports: `runs_repair_d32` project 2 cycle
+0 carried that fix alone, so the aim is now empty and the loop hands over
+instead of spending two futile passes; and the pilot's "Align due_date between
+Design and Database", the one applicable fix in its report, comes into scope
+for the first time. The dependent fix ("point those screens at the new
+authentication feature") is still not detectable from its own text, so the
+post-hoc refusal guard remains its backstop.
+
+**Consequence for this entry: `runs_repair_d32` and `runs_repair_post` are now
+pre-change too.** Three apparatus changes have landed since the criterion was
+fixed -- the refusal guard, the refused-pass verdict, and this filter -- and
+each one alters which repairs are attempted at all. Every stored run predates
+at least one of them. The sweep that answers the entry has to be taken after
+this, and the entry's own problem is unchanged: at 32000 the gate passes most
+projects, so the obstacle to five non-vacuous pairs is the experiment's design,
+not its budget.
+
 **This entry is a CREWAI-only measure, and that is a limitation of the
 evidence, not of the rule.** The acceptance rule and the refused-pass verdict
 are shared by both repair loops -- `core.traceability.newly_unknown_feature_ids`
