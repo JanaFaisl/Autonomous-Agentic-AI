@@ -193,10 +193,21 @@ def unbacked_affordances(design: Any, schema: Any) -> List[Dict[str, str]]:
 
 
 def _singular(word: str) -> str:
-    """Crude depluralisation, enough to match a table name against prose."""
-    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
-        return word[:-1]
-    return word
+    """Depluralisation good enough to match a table name against prose.
+
+    The first version dropped a trailing "s" and nothing else, which turned
+    `categories` into `categorie` and `specialties` into `specialtie` while a
+    design says "category" and "specialty". Seven of the nineteen tables
+    `orphan_tables` flagged across the twelve pooled runs were that bug and
+    nothing else, so the -ies and -es endings are handled here.
+    """
+    if len(word) <= 3 or not word.endswith("s") or word.endswith("ss"):
+        return word
+    if word.endswith("ies"):
+        return word[:-3] + "y"
+    if word.endswith(("ches", "shes", "sses", "xes", "zes")):
+        return word[:-2]
+    return word[:-1]
 
 
 def orphan_tables(design: Any, schema: Any) -> List[str]:
@@ -223,6 +234,20 @@ def orphan_tables(design: Any, schema: Any) -> List[str]:
     the full table name as a substring instead would measure naming
     convention, not coverage -- it judged 14 of 21 tables orphaned in a design
     that plainly covered them.
+
+    **IT FAILED VALIDATION. Do not use it as a defect measure.** Checked
+    against the twelve pooled runs of `runs_pass_vs_framework` + `runs_p6`, it
+    flagged nineteen tables, of which the gate's own reports name **none**.
+    Seven were the depluralisation bug now fixed in `_singular`. Another seven
+    are infrastructure that correctly has no screen -- `auth_tokens`,
+    `user_sessions`, `password_reset_tokens`, `email_verification_tokens`,
+    `audit_logs` -- and no exclusion rule for them is written here, because
+    choosing one is a judgment that belongs in a pre-registration rather than
+    in a helper. Five remain plausible, by inspection only. "No screen touches
+    this table" is therefore not "this table is a defect", and the arm
+    comparison built on this function in `evaluation/MEASURES.md` was
+    withdrawn for that reason. It is kept, unwired, as the starting point for
+    a measure that excludes infrastructure.
     """
     if not isinstance(schema, dict) or not isinstance(design, dict):
         return []

@@ -881,6 +881,57 @@ were meant to buy, costs nothing to compute on runs already paid for, and
 currently shows no arm difference -- which is a finding about the arms or
 about the measure, and the next free step is to tell which.
 
+### Withdrawn: `orphan_tables` failed validation, and so does the claim built on it
+
+The note above reports that a symmetric measure dissolves the arm difference.
+**That claim is withdrawn.** It rested on `orphan_tables`, which has now been
+checked against the twelve pooled runs and does not measure what it claims to.
+
+Of the nineteen tables it flagged, the gate's own reports name **zero** --
+neither by exact table name nor by every token of it. Classified by hand:
+
+| class | count | examples |
+|---|---|---|
+| depluralisation bug | 7 | `categories` vs a design saying "category"; `specialties` vs "specialty"; `universities` vs "university" |
+| infrastructure with no screen expected | 7 | `auth_tokens`, `user_sessions`, `password_reset_tokens`, `email_verification_tokens`, `audit_logs` |
+| plausible real orphan | 5 | `stock_adjustments`, `roles`, `user_roles`, `availability_rules`, `appointment_status_history` |
+
+So fourteen of nineteen are false positives, and the five survivors are
+"plausible" by my inspection alone, with no independent confirmation.
+
+`_singular` dropped a trailing "s" and nothing more, so it turned `categories`
+into `categorie`. Fixed for -ies and -es, with tests; flagged tables fall from
+19 to 12. **Excluding infrastructure, the whole schema-ahead direction has
+five observations across twelve runs** -- CREWAI 0.50, NOCREW_CYCLES 0.33,
+three of six pairs non-tied, sign p = 1.00. That is *less* range than the
+shipped measure, not more.
+
+**What this corrects, and what it leaves standing.**
+
+- The dissolution claim is void. It was produced by the depluralisation bug
+  and by counting auth and audit tables as defects, which is 14 of its 19
+  observations.
+- The concern that prompted it -- that the shipped measure counts only one
+  direction -- is conceptually sound but **empirically idle on this data**.
+  There is almost nothing real in the other direction for it to miss. That is
+  a reason to trust the shipped measure more than before this exercise, not
+  less.
+- The shipped measure therefore stands unchallenged and unimproved: CREWAI
+  0.00 against NOCREW_CYCLES 0.83 over six projects, three non-tied pairs all
+  one way, sign test p = 0.25, and three projects where neither arm produces a
+  defect at all.
+- **The exploration returned a null.** Eleven candidates, and none has both
+  range and validity on this project set. No measure was found to replace or
+  supplement the composite, and the honest report of an exploration that fails
+  is that it failed.
+
+`core.design_checks.orphan_tables` is kept, unwired, with the failure written
+into its docstring, as the starting point for a measure that excludes
+infrastructure -- a decision that belongs in a pre-registration, not in a
+helper. `tests/test_orphan_tables.py` pins the plural fix and pins that
+infrastructure tables are still flagged, so the limitation cannot be forgotten
+quietly. Suite 774 -> 777.
+
 ## Summary
 
 | measure | verdict |
