@@ -932,6 +932,153 @@ helper. `tests/test_orphan_tables.py` pins the plural fix and pins that
 infrastructure tables are still flagged, so the limitation cannot be forgotten
 quietly. Suite 774 -> 777.
 
+## Synthesis, 2026-12-06: CREWAI against NOCREW_CYCLES on one apparatus
+
+Paper-ready consolidation of one day's work. Every number below is recomputed
+from `evaluation/runs_pass_vs_framework` (projects 1-5, apparatus `da4204f`)
+and `evaluation/runs_p6` (project 6, apparatus `33cc37f`), twelve runs, all
+complete. The apparatus notes above hold the derivations; this section holds
+what may be written down, and in which register.
+
+**Design.** Six projects, both arms, one repeat, paired within project, the
+starting arm alternated between pairs. The arms share the gate, the router,
+`MAX_REPAIR_CYCLES`, the prompts, the refusal guard and `applicable_fixes`;
+CrewAI itself is the only intended difference. Unit of analysis is the
+project, so n = 6 throughout and the sign test cannot go below p = 0.031
+however many runs are added. Pooling the two directories is licensed by proof,
+not assumption: their only apparatus difference is `brace_identity_inputs`,
+inert unless a task's text carries a brace, and no CREWAI run in either
+directory carries one.
+
+### 1. Pre-registered composite: a null, now cleanly so
+
+`quality_eval.deterministic_quality`, composite over its sub-scores:
+
+| | CREWAI | NOCREW_CYCLES |
+|---|---|---|
+| mean composite | 0.966 | 0.969 |
+| mean paired difference | **-0.003** | |
+| signs | **3 up / 3 down** | |
+| paired t | **p = 0.70** | |
+
+Report as a null. Two sub-scores move in opposite directions and cancel:
+`fk_integrity` +0.092 to CREWAI, `nfr_quantified` -0.117 to CREWAI. Note for
+honesty in the write-up: on five projects this statistic was +0.003 and on six
+it is -0.003, the sixth project alone contributing -0.035. A measure whose
+sign turns on one project is measuring noise, and saying so is stronger than
+reporting either sign.
+
+### 2. Reported beside the composite, never inside it: mechanical design defects
+
+`core.design_checks.unreachable_screens` + `unbacked_affordances` on the
+delivered `design.json` and `database_schema.json`:
+
+| project | complexity | CREWAI | NOCREW_CYCLES |
+|---|---|---|---|
+| 1 | Medium | 0 | 0 |
+| 2 | Low | 0 | 0 |
+| 3 | High | 0 | 3 |
+| 4 | Medium | 0 | 1 |
+| 5 | High | 0 | 1 |
+| 6 | High | 0 | 0 |
+| **mean** | | **0.00** | **0.83** |
+
+Three non-tied pairs, all favouring CREWAI; three ties. Sign test p = 0.25,
+Wilcoxon p = 0.25, paired t p = 0.14. **The correct sentence is that the
+direction is unanimous and the difference does not reach significance at
+n = 6.** It must travel with three qualifications: half the project set
+produces no defect in either arm, so the measure saturates; complexity does
+not predict which projects discriminate (project 6 is High and tied); and a
+defect count exists only for a run that produced a design, which section 5
+qualifies.
+
+### 3. The strongest result, and it is about cost
+
+| | CREWAI | NOCREW_CYCLES | ratio |
+|---|---|---|---|
+| cost per run | $2.50 | $1.03 | **2.44x** |
+| API calls per run | 168.8 | 11.0 | **15.3x** |
+| wall-clock per run | 611s | 490s | 1.25x |
+
+n = 6 per arm, list prices for `claude-sonnet-5-5`. This is the measure with
+no saturation problem and no interpretive dispute.
+
+### 4. What the framework buys is not the repair pass
+
+Both arms ran the same bounded repair loop: CREWAI 9 passes over six projects
+(2, 0, 1, 2, 2, 2), NOCREW_CYCLES 10 (2, 0, 2, 2, 2, 2). The arm with *more*
+repair delivered *more* defects, at the same 0.83-1.00 level as plain NOCREW
+on this model. **The repair pass bought no measurable reduction in mechanical
+defects.** This contradicts the earlier free decomposition
+(NOCREW 4.30 -> CREW 3.40 -> CREWAI 1.00) read as "most of the effect is the
+repair pass", and that reading is withdrawn.
+
+Gate verdicts differ and also do not reach significance: CREWAI 3 PASS / 3
+FAIL, NOCREW_CYCLES 1 PASS / 5 FAIL (Fisher p = 0.52 on the five-project
+version).
+
+### 5. A framework failure mode that needs no sample size
+
+`crewai.utilities.string_utils.interpolate_only` raises `KeyError` for every
+`{name}` in a task description absent from `kickoff(inputs=...)`, and
+**doubling the braces does not escape it** -- crewai 1.15.47 has no escape
+mechanism. Verified against the installed library, not inferred. Because this
+pipeline appends artifact JSON to a later task's description -- the only route
+a separate kickoff leaves open -- a design that legitimately contains
+`{{patient_name}}` kills the run before any API call. Observed twice, both on
+the project whose requirements ask for a reminder message template.
+
+Pre-change completion, excluding credit-balance and API outages: **CREWAI
+24/29 = 83%; CREW 41/41, NOCREW 44/44, NOCREW_CYCLES 6/6, B0, B2, B3 all
+100%.** CREWAI is the only arm that ever fails to complete, and CREW is also
+CrewAI-based, so this belongs to the CREWAI arm's configuration rather than to
+the library in general. Of the five failures, three are design JSON truncated
+at the 16000 budget, one is the pilot's task-execution error, one is this
+crash.
+
+Fixed in `brace_identity_inputs` and covered by eight tests, one of which pins
+our brace pattern against the installed library so a version bump fails a free
+test rather than a paid run. The finding is not retracted by the fix: a
+framework that interpolates task descriptions with no way to escape a brace
+will die on its own agents' output. What the fix changes is that this pipeline
+no longer pays for it. **The 83% is a pre-change number and the post-change
+rate is unmeasured** -- at a 6.7% trigger rate, the paid run taken to verify
+the fix carried no brace at all and could not test it.
+
+### 6. Null results worth reporting as nulls
+
+- **No deterministic measure with both range and validity was found.** Eleven
+  candidates were computed over the twelve runs and ranked by dynamic range,
+  not by which arm they favoured. Six are zero in all twelve runs; two fire
+  once. The one with range, `orphan_tables`, failed validation: of nineteen
+  tables it flagged the gate named none, seven were a depluralisation bug and
+  seven were infrastructure that correctly has no screen. Excluding
+  infrastructure, the whole schema-ahead direction holds five observations in
+  twelve runs.
+- **The shipped measure's one-directionality is therefore conceptually real
+  and empirically idle.** There is almost nothing in the direction it cannot
+  see. This strengthens it rather than weakening it.
+- **The design budget does not move the gate verdict.** CREWAI passes 7 of 17
+  at 32000 (41%) and 2 of 5 at 16000 (40%).
+
+### 7. Limits to state in the paper, not in a footnote
+
+1. n = 6 projects, one repeat. The sign test's floor on this set is 0.031.
+2. The defect measure saturates on half the set.
+3. `org_flow._finish` does not persist `refused_reports` into `crews`, so
+   refusal counts are not comparable across arms from `metrics.json`;
+   `rolled_back` is persisted in both and is empty for every CREWAI run.
+4. `repair_eval` drops every NOCREW_CYCLES run, because only `org_flow`
+   writes the `*_cycleN` snapshots. No claim here comes from `repair_eval`.
+5. Single model (`claude-sonnet-5-5`), single temperature, single input style
+   -- one-sentence project briefs, which is the saturation mechanism this file
+   has recorded since before today.
+6. Three predictions written before their runs failed today: that the repair
+   pass drove the defect difference, that the rollback on project 3 had
+   contaminated its pair, and that project 6 would favour CREWAI because it is
+   High complexity. All three are recorded above with the data that refuted
+   them.
+
 ## Summary
 
 | measure | verdict |
