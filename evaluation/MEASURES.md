@@ -755,6 +755,68 @@ that is the shape of mistake the companion test exists to catch. Suite
 the post-change rate: one completed run at a 7% trigger rate is no estimate of
 it, and saying otherwise would be the same error twice.
 
+### Project 6 completes the set, ties, and changes nothing
+
+`runs_p6` (both arms, project 6, apparatus `33cc37f`, clean tree, 32000):
+2/2 complete, $3.94. Run because it is the sixth and last project in
+`evaluation/crew_vs_direct.PROJECTS` and had never been run on any arm, not
+because of what it might show.
+
+**Pooling with `runs_pass_vs_framework` is valid by proof, not by assumption.**
+The only apparatus change between them is `brace_identity_inputs`, which
+alters a CrewAI kickoff's inputs and nothing else, and is inert unless a brace
+name appears in a task's text. No artifact of either project 6 run carries one,
+and no CREWAI run in the sweep carries one either, so for all twelve runs the
+descriptions and inputs are what they would have been before the change. (The
+sweep's NOCREW_CYCLES project 3 does carry five brace names and completed; its
+arm interpolates no description, so the fix cannot touch it.)
+
+Both arms scored 0 defects on project 6 -- 11 screens each, gate FAIL in both,
+2 repair passes in both, no rollback in either. **The prediction written before
+the run failed.** It said that if complexity drives the measure, project 6
+(high complexity, like 3 and 5) should favour CREWAI. It tied.
+
+Pooled over all six projects:
+
+| project | complexity | CREWAI | NOCREW_CYCLES | diff |
+|---|---|---|---|---|
+| 1 | Medium | 0 | 0 | 0 |
+| 2 | Low | 0 | 0 | 0 |
+| 3 | High | 0 | 3 | -3 |
+| 4 | Medium | 0 | 1 | -1 |
+| 5 | High | 0 | 1 | -1 |
+| 6 | High | 0 | 0 | 0 |
+| **mean** | | **0.00** | **0.83** | |
+
+Three non-tied pairs, all favouring CREWAI, three ties. Exact sign test
+p = 0.25, Wilcoxon p = 0.25, paired t p = 0.141. Adding the sixth project
+moved the sign test not at all (a tie carries no information in it) and the
+paired t from 0.1419 to 0.1412. **The direction is still unanimous and the
+difference still does not reach significance.**
+
+**What this buys is a decision about the next $21, and it argues against it.**
+Half the set -- projects 1, 2 and 6, spanning low, medium and high complexity
+-- produces no mechanical defect in either arm in a single run. Complexity
+does not predict which projects discriminate, so the saturation is not a
+property of the easy end of the set. A second repeat helps only insofar as it
+breaks ties:
+
+| if a second repeat... | non-tied | sign p | paired-t p |
+|---|---|---|---|
+| leaves every tie a tie | 3 | 0.250 | 0.141 |
+| breaks one tie | 4 | 0.125 | 0.043 |
+| breaks all three | 6 | 0.031 | 0.004 |
+
+Which of those happens is exactly what is unknown, and it is the whole value of
+the $21. Note also that the sign test cannot go below 0.031 with six projects
+whatever is spent, so this measure's ceiling on this project set is
+marginal significance at best.
+
+The earlier projection in this file -- "6 projects, repeats averaged,
+p = 0.03" -- assumed project 6 would favour CREWAI, because that is the value
+it plugged in. It tied, so that projection is void and the table above
+replaces it.
+
 ## Summary
 
 | measure | verdict |
