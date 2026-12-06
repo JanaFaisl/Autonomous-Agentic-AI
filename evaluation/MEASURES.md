@@ -665,6 +665,51 @@ delivers fewer defects must be reported together with its completion rate**,
 and the one CREWAI design here that never reached the gate carried a defect
 where the completed one carried none.
 
+### Apparatus change: the brace crash is fixed, so every stored run is pre-change for completion
+
+`agents/crew_pipeline.brace_identity_inputs`, added 2026-12-06. Every brace
+name carried by a task's own description or expected_output is passed to
+`kickoff(inputs=...)` mapped to itself, so CrewAI's substitution becomes an
+identity and the text the agent reads is byte-for-byte the text this pipeline
+wrote. `{user_input}` still interpolates, because a name already in `inputs`
+is left alone.
+
+Verified against the artifacts of the run that died, not only in a fixture.
+Rebuilding the failed kickoff's description from
+`runs_p3_diagnostic/CREWAI/run_1/project_3` the way `_build` appends a
+dependency owned by an earlier kickoff gives brace names
+`appointment_time`, `patient_name`, `user_input`; `interpolate_only` raises
+`KeyError: patient_name` on it before the change and returns 44,593
+characters after it, identical to the input apart from `{user_input}`.
+
+`tests/test_crew_brace_inputs.py` pins both halves: our mirrored pattern
+against the installed `crewai.utilities.string_utils._VARIABLE_PATTERN` over
+nine probe strings, so a version bump that widens CrewAI's pattern fails a
+free test instead of a paid run; and the identity mapping, including that a
+real input is never shadowed. Suite 760 -> 766.
+
+**Arm symmetry.** The change touches only the CrewAI boundary, because only
+there is a description interpolated; the direct arm passes artifact JSON into
+a prompt with no interpolation layer and needed nothing. Because the mapping
+is an identity, the CREWAI agent now reads the same bytes the NOCREW agent
+reads, so this removes an asymmetry rather than adding one.
+
+**Consequence for the completion-rate measure above: it is now a pre-change
+number.** CREWAI's 83% (24/29) was measured with this defect present, and one
+of its five failures is this crash exactly. Three of the remaining four are
+design JSON truncated at the 16000 budget and one is the pilot's task-execution
+error, so the post-change rate is not predictable from the pre-change one and
+must be measured, not inferred. Until it is measured, the completion-rate row
+may be cited only as the behaviour of the pre-change apparatus, and
+`runs_pass_vs_framework` keeps its standing: all five of its CREWAI runs
+completed, so its defect comparison never depended on this.
+
+The failure mode itself remains a finding about building on CrewAI, and the
+fix does not retract it: a framework that interpolates task descriptions and
+offers no way to escape a brace will kill a run on its own agents' output
+whenever that output legitimately contains one. What the fix changes is that
+this pipeline no longer pays for it.
+
 ## Summary
 
 | measure | verdict |

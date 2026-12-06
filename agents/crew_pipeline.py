@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import tempfile
@@ -423,6 +424,41 @@ def _wall_clock_cap(seconds: int) -> Iterator[None]:
 #: Past it the block is omitted entirely and the pass degrades to the earlier
 #: behaviour, rather than handing the agent a lie.
 REPAIR_ARTIFACT_MAX_CHARS = 200_000
+
+#: CrewAI's own placeholder pattern, mirrored from
+#: `crewai.utilities.string_utils._VARIABLE_PATTERN`.
+#:
+#: `interpolate_only` raises KeyError for every `{name}` in a task description
+#: or expected_output that is absent from `kickoff(inputs=...)`, and doubling
+#: the braces does NOT escape it -- crewai 1.15.47 offers no escape mechanism
+#: at all. `tests/test_crew_brace_inputs.py` pins this pattern against the
+#: installed library, so a version bump that widens it fails a test instead of
+#: killing a paid run.
+_BRACE_VAR = re.compile(r"\{([A-Za-z_][A-Za-z0-9_\-]*)}")
+
+
+def brace_identity_inputs(texts: Iterator[str],
+                          inputs: Dict[str, Any]) -> Dict[str, Any]:
+    """`inputs` plus every brace name the crew's own text carries, mapped to itself.
+
+    A task description on this path carries artifact JSON appended verbatim --
+    dependencies owned by an earlier kickoff, a repair pass's current version,
+    and the gate's required fixes -- and an artifact may legitimately contain
+    braces. Project 3 asks for a reminder message template, so the design it
+    produces holds `{{patient_name}}`; CrewAI then demanded `patient_name` in
+    the inputs and killed the second kickoff in 0.2s, before any API call
+    (`runs_p3_diagnostic`, and the UNKNOWN gate in `runs_repair_post`).
+
+    Mapping each such name to ``"{name}"`` makes CrewAI's substitution an
+    identity, so the text the agent reads is byte-for-byte the text this
+    pipeline wrote, and the direct arm's agent reads the same bytes. Names
+    already in `inputs` are left alone, so `{user_input}` still interpolates.
+    """
+    out = dict(inputs)
+    for text in texts:
+        for name in _BRACE_VAR.findall(text or ""):
+            out.setdefault(name, "{" + name + "}")
+    return out
 
 
 class UnifiedCrewPipeline:
@@ -971,7 +1007,11 @@ class UnifiedCrewPipeline:
             # directory while the crew actually reads and writes.
             with _isolated_memory(self.memory_dir), \
                     _wall_clock_cap(CREW_RUN_WALL_CLOCK_S), suppress_io():
-                result = self.crew.kickoff(inputs={"user_input": user_input})
+                result = self.crew.kickoff(inputs=brace_identity_inputs(
+                    (getattr(task, attr, "") or ""
+                     for task in self.tasks.values()
+                     for attr in ("description", "expected_output")),
+                    {"user_input": user_input}))
         except Exception as exc:
             return {
                 "error": f"{type(exc).__name__}: {exc}"[:300],
