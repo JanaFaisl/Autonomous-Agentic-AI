@@ -1,0 +1,1265 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "All accounts (customers, delivery drivers, admins) with login credentials and encrypted contact data.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "nullable": false,
+          "unique": true,
+          "notes": "Login identifier, stored lowercase"
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "nullable": false,
+          "notes": "bcrypt/argon2 hash, never plaintext"
+        },
+        {
+          "name": "full_name_encrypted",
+          "type": "text",
+          "nullable": false,
+          "notes": "Application-level ciphertext (base64); text so ciphertext of any length fits"
+        },
+        {
+          "name": "phone_encrypted",
+          "type": "text",
+          "nullable": true,
+          "notes": "Application-level ciphertext"
+        },
+        {
+          "name": "role",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'customer'",
+          "notes": "One of customer, driver, admin"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "deletion_requested_at",
+          "type": "timestamptz",
+          "nullable": true,
+          "notes": "Hard delete of personal data within 30 days of this timestamp"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "email",
+        "role",
+        "deletion_requested_at"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "addresses",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-one",
+          "to_table": "carts",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "orders",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-one",
+          "to_table": "notification_preferences",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "device_tokens",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "notifications",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "deliveries",
+          "fk": "driver_id",
+          "ref": "id",
+          "notes": "Driver users assigned to deliveries"
+        }
+      ]
+    },
+    {
+      "name": "addresses",
+      "purpose": "Saved customer delivery addresses with encrypted personal fields.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "label",
+          "type": "varchar(50)",
+          "nullable": true,
+          "notes": "e.g. Home, Work"
+        },
+        {
+          "name": "recipient_name_encrypted",
+          "type": "text",
+          "nullable": false,
+          "notes": "Application-level ciphertext"
+        },
+        {
+          "name": "recipient_phone_encrypted",
+          "type": "text",
+          "nullable": true,
+          "notes": "Application-level ciphertext"
+        },
+        {
+          "name": "line1_encrypted",
+          "type": "text",
+          "nullable": false,
+          "notes": "Application-level ciphertext"
+        },
+        {
+          "name": "line2_encrypted",
+          "type": "text",
+          "nullable": true,
+          "notes": "Application-level ciphertext"
+        },
+        {
+          "name": "city",
+          "type": "varchar(100)",
+          "nullable": false
+        },
+        {
+          "name": "state",
+          "type": "varchar(100)",
+          "nullable": true
+        },
+        {
+          "name": "postal_code",
+          "type": "varchar(20)",
+          "nullable": false
+        },
+        {
+          "name": "country_code",
+          "type": "char(2)",
+          "nullable": false
+        },
+        {
+          "name": "latitude",
+          "type": "numeric(9,6)",
+          "nullable": true,
+          "notes": "From Google Maps geocoding"
+        },
+        {
+          "name": "longitude",
+          "type": "numeric(9,6)",
+          "nullable": true
+        },
+        {
+          "name": "is_default",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    },
+    {
+      "name": "notification_preferences",
+      "purpose": "Per-user notification channel and event preferences.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "push_enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "email_enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "sms_enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "order_updates_enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true",
+          "notes": "Order status and delivery notifications"
+        },
+        {
+          "name": "promotions_enabled",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    },
+    {
+      "name": "device_tokens",
+      "purpose": "Push notification device tokens for iOS, Android and web clients.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "token",
+          "type": "text",
+          "nullable": false,
+          "unique": true,
+          "notes": "FCM/APNs/web push token"
+        },
+        {
+          "name": "platform",
+          "type": "varchar(10)",
+          "nullable": false,
+          "notes": "One of ios, android, web"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "last_seen_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "token",
+        "user_id, is_active"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    },
+    {
+      "name": "occasions",
+      "purpose": "Occasions (birthday, anniversary, etc.) used to filter bouquets.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "name",
+          "type": "varchar(100)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "slug",
+          "type": "varchar(100)",
+          "nullable": false,
+          "unique": true
+        }
+      ],
+      "indexes": [
+        "slug"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "bouquet_occasions",
+          "fk": "occasion_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "bouquets",
+      "purpose": "Catalog of flowers and bouquets with price and stock.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "name",
+          "type": "varchar(200)",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "price",
+          "type": "numeric(10,2)",
+          "nullable": false,
+          "notes": "Current price; must be >= 0"
+        },
+        {
+          "name": "currency",
+          "type": "char(3)",
+          "nullable": false,
+          "default": "'USD'"
+        },
+        {
+          "name": "stock_quantity",
+          "type": "integer",
+          "nullable": false,
+          "default": "0",
+          "notes": "Bouquet is available only if is_active and stock_quantity > 0"
+        },
+        {
+          "name": "is_active",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "price",
+        "is_active, stock_quantity",
+        "name"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "bouquet_photos",
+          "fk": "bouquet_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "bouquet_occasions",
+          "fk": "bouquet_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "cart_items",
+          "fk": "bouquet_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "order_items",
+          "fk": "bouquet_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "bouquet_photos",
+      "purpose": "Photos for each bouquet.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "bouquet_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "url",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "alt_text",
+          "type": "varchar(255)",
+          "nullable": true
+        },
+        {
+          "name": "sort_order",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "is_primary",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        }
+      ],
+      "indexes": [
+        "bouquet_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "bouquets",
+          "fk": "bouquet_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    },
+    {
+      "name": "bouquet_occasions",
+      "purpose": "Junction table linking bouquets and occasions (many-to-many).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "bouquet_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "occasion_id",
+          "type": "uuid",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        "UNIQUE (bouquet_id, occasion_id)",
+        "occasion_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "bouquets",
+          "fk": "bouquet_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "occasions",
+          "fk": "occasion_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    },
+    {
+      "name": "carts",
+      "purpose": "One persistent cart per logged-in customer. Guests cannot add to cart.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "cart_items",
+          "fk": "cart_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "cart_items",
+      "purpose": "Bouquets and quantities in a cart; prices are read from bouquets at current price.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "cart_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "bouquet_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "nullable": false,
+          "default": "1",
+          "notes": "Must be > 0"
+        },
+        {
+          "name": "added_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "UNIQUE (cart_id, bouquet_id)",
+        "bouquet_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "carts",
+          "fk": "cart_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "bouquets",
+          "fk": "bouquet_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "orders",
+      "purpose": "Placed orders with delivery date, slot, gift message, address snapshot, status and estimated delivery time.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "order_number",
+          "type": "varchar(20)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "address_id",
+          "type": "uuid",
+          "nullable": true,
+          "notes": "Saved address used; may become null if deleted"
+        },
+        {
+          "name": "delivery_address_encrypted",
+          "type": "text",
+          "nullable": false,
+          "notes": "Encrypted JSON snapshot of address at order time"
+        },
+        {
+          "name": "delivery_latitude",
+          "type": "numeric(9,6)",
+          "nullable": true
+        },
+        {
+          "name": "delivery_longitude",
+          "type": "numeric(9,6)",
+          "nullable": true
+        },
+        {
+          "name": "delivery_date",
+          "type": "date",
+          "nullable": false,
+          "notes": "Validated by API to be today or later"
+        },
+        {
+          "name": "delivery_time_slot",
+          "type": "varchar(30)",
+          "nullable": false,
+          "notes": "e.g. 09:00-12:00"
+        },
+        {
+          "name": "gift_message",
+          "type": "varchar(500)",
+          "nullable": true
+        },
+        {
+          "name": "subtotal",
+          "type": "numeric(10,2)",
+          "nullable": false
+        },
+        {
+          "name": "delivery_fee",
+          "type": "numeric(10,2)",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "total",
+          "type": "numeric(10,2)",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "char(3)",
+          "nullable": false,
+          "default": "'USD'"
+        },
+        {
+          "name": "status",
+          "type": "varchar(30)",
+          "nullable": false,
+          "default": "'pending_payment'",
+          "notes": "One of pending_payment, paid, preparing, ready_for_delivery, out_for_delivery, delivered, cancelled"
+        },
+        {
+          "name": "estimated_delivery_at",
+          "type": "timestamptz",
+          "nullable": true,
+          "notes": "Estimated arrival time shown to customer; set at confirmation, updated by admin/driver"
+        },
+        {
+          "name": "placed_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "delivered_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id, placed_at DESC",
+        "status",
+        "delivery_date",
+        "order_number"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "addresses",
+          "fk": "address_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "order_items",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "payments",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-one",
+          "to_table": "deliveries",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "order_status_history",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "notifications",
+          "fk": "order_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "order_items",
+      "purpose": "Line items of an order with price and name snapshots; source for reorder.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "bouquet_id",
+          "type": "uuid",
+          "nullable": true,
+          "notes": "Null if bouquet is later removed"
+        },
+        {
+          "name": "bouquet_name",
+          "type": "varchar(200)",
+          "nullable": false
+        },
+        {
+          "name": "unit_price",
+          "type": "numeric(10,2)",
+          "nullable": false
+        },
+        {
+          "name": "quantity",
+          "type": "integer",
+          "nullable": false
+        },
+        {
+          "name": "line_total",
+          "type": "numeric(10,2)",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        "order_id",
+        "bouquet_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "orders",
+          "fk": "order_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "bouquets",
+          "fk": "bouquet_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        }
+      ]
+    },
+    {
+      "name": "payments",
+      "purpose": "Stripe payment records; no card data stored.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "stripe_payment_intent_id",
+          "type": "varchar(255)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "amount",
+          "type": "numeric(10,2)",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "char(3)",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "varchar(30)",
+          "nullable": false,
+          "notes": "One of requires_payment, succeeded, failed, refunded"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "order_id",
+        "stripe_payment_intent_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "orders",
+          "fk": "order_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "deliveries",
+      "purpose": "Driver assignment and delivery progress for an order, including drop-off confirmation and live location.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "driver_id",
+          "type": "uuid",
+          "nullable": false,
+          "notes": "users.id with role driver"
+        },
+        {
+          "name": "assigned_by",
+          "type": "uuid",
+          "nullable": true,
+          "notes": "users.id of admin who assigned"
+        },
+        {
+          "name": "status",
+          "type": "varchar(30)",
+          "nullable": false,
+          "default": "'assigned'",
+          "notes": "One of assigned, accepted, picked_up, out_for_delivery, delivered, failed"
+        },
+        {
+          "name": "current_latitude",
+          "type": "numeric(9,6)",
+          "nullable": true
+        },
+        {
+          "name": "current_longitude",
+          "type": "numeric(9,6)",
+          "nullable": true
+        },
+        {
+          "name": "location_updated_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "drop_off_notes",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "proof_photo_url",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "assigned_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "picked_up_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "delivered_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "order_id",
+        "driver_id, status",
+        "status"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-one",
+          "to_table": "orders",
+          "fk": "order_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "driver_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "assigned_by",
+          "ref": "id",
+          "notes": "Admin who assigned the order"
+        }
+      ]
+    },
+    {
+      "name": "order_status_history",
+      "purpose": "Audit trail of status changes that powers real-time tracking timeline.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "order_status",
+          "type": "varchar(30)",
+          "nullable": false,
+          "notes": "Value of orders.status at this point"
+        },
+        {
+          "name": "delivery_status",
+          "type": "varchar(30)",
+          "nullable": true,
+          "notes": "Value of deliveries.status at this point, if any"
+        },
+        {
+          "name": "customer_status",
+          "type": "varchar(30)",
+          "nullable": true,
+          "notes": "Mapped customer-facing status: order_placed, preparing, out_for_delivery, delivered"
+        },
+        {
+          "name": "changed_by",
+          "type": "uuid",
+          "nullable": true,
+          "notes": "users.id of actor; null for system"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "order_id, created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "orders",
+          "fk": "order_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "changed_by",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "purpose": "Log of notifications sent or queued for users, e.g. order status updates.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "order_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "channel",
+          "type": "varchar(10)",
+          "nullable": false,
+          "notes": "One of push, email, sms, in_app"
+        },
+        {
+          "name": "type",
+          "type": "varchar(40)",
+          "nullable": false,
+          "notes": "e.g. order_placed, preparing, out_for_delivery, delivered"
+        },
+        {
+          "name": "title",
+          "type": "varchar(150)",
+          "nullable": false
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "read_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id, created_at DESC",
+        "order_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "orders",
+          "fk": "order_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "Cart model: only logged-in customers can add to cart. Guests may browse the catalog but must register or log in to add items, so there is no session_token or guest cart merge logic; carts.user_id is required and unique.",
+    "No favourites, reviews or rating features are in the requirements, so there are no favourites or bouquet_reviews tables and no rating columns on bouquets.",
+    "users.full_name_encrypted, phone_encrypted and the address *_encrypted columns are text and hold application-level ciphertext (e.g. AES-GCM, base64) so length is never a constraint. Remaining data is encrypted at rest by PostgreSQL storage-level encryption. Personal data is hard-deleted or anonymized within 30 days of users.deletion_requested_at.",
+    "Four customer-facing statuses: Order Placed, Preparing, Out for Delivery, Delivered.",
+    "Mapping to Order Placed: orders.status = 'paid' and no delivery in progress.",
+    "Mapping to Preparing: orders.status in ('preparing','ready_for_delivery'); deliveries.status 'assigned' or 'accepted' (or no delivery row) stays Preparing.",
+    "Mapping to Out for Delivery: orders.status = 'out_for_delivery' and deliveries.status in ('picked_up','out_for_delivery').",
+    "Mapping to Delivered: orders.status = 'delivered' and deliveries.status = 'delivered'.",
+    "Internal-only statuses not shown in the tracking view: orders.status 'pending_payment' and 'cancelled'; deliveries.status 'failed' (the customer is notified and support follows up).",
+    "The driver updates deliveries.status; the server syncs orders.status in the same transaction, writes an order_status_history row with the mapped customer_status, and creates notifications.",
+    "Notification delivery respects notification_preferences (channel flags and order_updates_enabled) and uses active device_tokens rows for push; inactive or invalid tokens are marked is_active = false.",
+    "orders.estimated_delivery_at stores the estimated delivery time shown to the customer; it is set at order confirmation from the chosen slot and updated when the admin assigns a driver or the driver reports a change.",
+    "Stock is decremented when payment succeeds; order_items snapshot name and price. Reorder adds order_items to the cart at current bouquets.price, skipping unavailable bouquets.",
+    "User roles are stored in users.role (customer, driver, admin); each user has exactly one role. Driver users are referenced from deliveries.driver_id.",
+    "Card details are handled entirely by Stripe; only the payment intent ID and status are stored.",
+    "All primary keys are single-column UUIDs; junction table bouquet_occasions uses a surrogate id with a unique composite index."
+  ]
+}

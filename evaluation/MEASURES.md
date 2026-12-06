@@ -507,6 +507,91 @@ the arms on repair. The guard's direct half is correct and tested
 (`tests/test_repair_refusal_symmetry.py` drives the real loop) but unmeasured
 by this entry.
 
+**Correction: the budget does not move the gate verdict.** The paragraph
+above says "at 32000 the gate passes most projects" and offers that as the
+obstacle to five non-vacuous pairs. Recomputed over every stored run that
+records both a gate and a design budget, CREWAI passes 7 of 17 at 32000 (41%)
+and 2 of 5 at 16000 (40%): `runs_repair_d32` 3 PASS / 2 FAIL,
+`runs_sonnet55_d32` 1 PASS / 4 FAIL, `runs_pass_vs_framework` 3 PASS / 2 FAIL,
+`runs_repair_filtered` and `runs_sonnet55_probe` 0 PASS / 1 FAIL each, against
+`runs_repair_post` 2 PASS / 2 FAIL / 1 UNKNOWN and `runs_repair` 0 PASS / 1
+FAIL at 16000. The verdict varies by project and by arm, not by budget, so the
+sentence was wrong about the cause. The entry's conclusion is unaffected: the
+obstacle to five non-vacuous pairs is still the experiment's design, since a
+gate that passes two runs in five leaves too few repaired pairs either way.
+
+### Apparatus note: one measure does separate the arms, and it is not the composite
+
+`runs_pass_vs_framework` (2026-12-06, apparatus `da4204f`, clean tracked tree,
+`EVAL_DESIGN_MAX_TOKENS=32000`, sonnet-5-5) is the first sweep in this project
+to run two arms through one apparatus on the same five projects with the
+starting arm alternated between pairs. CREWAI and NOCREW_CYCLES share the gate,
+the router, `MAX_REPAIR_CYCLES`, the prompts, the refusal guard and
+`applicable_fixes`; CrewAI itself is the only remaining difference. 10/10 runs
+completed, $17.19.
+
+Mechanical design defects, counted directly from the delivered `design.json`
+and `database_schema.json` with `core.design_checks` (`unreachable_screens` +
+`unbacked_affordances`), paired by project:
+
+| project | CREWAI | NOCREW_CYCLES |
+|---|---|---|
+| 1 | 0 | 0 |
+| 2 | 0 | 0 |
+| 3 | 0 | 3 |
+| 4 | 0 | 1 |
+| 5 | 0 | 1 |
+| **mean** | **0.00** | **1.00** |
+
+Three of five pairs favour CREWAI, two are ties, none favours NOCREW_CYCLES.
+The direction is unanimous and the exact sign test on the three non-tied pairs
+gives p = 0.25 two-sided, so **this is a consistent direction at n = 5, not a
+significant difference.** It is reported beside the pre-registered composite,
+never inside it.
+
+The pre-registered composite does not separate the arms: 0.973 against 0.969,
+mean paired difference +0.003, 3 up / 2 down. Two sub-scores move in opposite
+directions and largely cancel -- `fk_integrity` +0.103 to CREWAI,
+`nfr_quantified` -0.080 to CREWAI. The null is the result.
+
+**What this run rules out.** The free decomposition taken from stored
+artifacts (NOCREW 4.30 defects, CREW 3.40, CREWAI 1.00) was read as "most of
+the effect is the repair pass". That reading is now contradicted.
+NOCREW_CYCLES has the repair pass and ran *more* of it than CREWAI -- 8 passes
+against 7, and 2 passes on four of five projects against CREWAI's 2, 2, 1, 0 --
+and still delivered 1.00 defects, the same as plain NOCREW on this model. The
+repair pass bought no measurable reduction in mechanical defects; whatever
+separates the arms here sits in the framework, not in the extra pass.
+
+**Gate verdicts differ too, and also not significantly:** CREWAI 3 PASS / 2
+FAIL, NOCREW_CYCLES 1 PASS / 4 FAIL (Fisher exact p = 0.52).
+
+**Cost, the second number.** CREWAI $12.20 for 831 calls (mean $2.44/run,
+166 calls/run); NOCREW_CYCLES $5.00 for 54 calls (mean $1.00/run, 10.8
+calls/run). The framework costs 2.4x for a defect difference that does not
+reach significance at this n.
+
+**Two asymmetries in the evidence, neither in the loops.** `applicable_fixes`
+and the refusal guard are wired into both loops
+(`agents/org_flow.py:715,760` and `evaluation/pipeline_runner.py:455,467`),
+and the differing logs are outcomes, not holes: the filter fired twice in
+CREWAI (projects 1 and 2) and never in NOCREW_CYCLES, and the refusal guard
+fired once in NOCREW_CYCLES (project 3, design, F6) and never in CREWAI. But
+`org_flow._finish` does not persist `refused_reports` into `crews`, while
+`pipeline_runner` writes it into `cycles`, so **refusal counts cannot be
+compared across arms from `metrics.json`** -- only `rolled_back`, which is
+persisted in both and is empty for every CREWAI run. And project 3, the one
+NOCREW_CYCLES run whose design was rolled back, is also its worst at 3
+defects; a guard that preserves a defective previous version is a plausible
+contributor to that single pair and cannot be separated from the framework
+effect at n = 5.
+
+**`repair_eval` drops this sweep's NOCREW_CYCLES half entirely.** Only
+`org_flow._finish` writes the `*_cycleN` snapshots, so the defect counts above
+are taken from the delivered artifacts rather than from `repair_eval`, exactly
+as the limitation two paragraphs up predicts. Nothing in this note is a
+`repair_eval` output.
+
 ## Summary
 
 | measure | verdict |

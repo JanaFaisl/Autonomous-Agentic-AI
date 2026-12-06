@@ -1,0 +1,149 @@
+{
+  "plan_name": "MVP Plan",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Design and create PostgreSQL schema (users, roles, categories, suppliers, products, stock_movements, alerts, barcode_scans, report_exports), indexes on barcode and SKU, and daily backups",
+      "assigned_agent": "DBA",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": []
+    },
+    {
+      "id": "T2",
+      "title": "Build design system and app shell: blue/teal theme, Inter typography, bottom navigation, Sign In screen, and shared components (cards, chips, toasts, steppers)",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F2",
+        "F4"
+      ],
+      "estimate": 3,
+      "depends_on": []
+    },
+    {
+      "id": "T3",
+      "title": "Implement JWT authentication with bcrypt, HTTPS, and role-based access (Owner, Manager, Clerk) on all REST endpoints, plus the Sign In integration",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T4",
+      "title": "Build Product Catalog REST API and UI: create, edit, categorize, deactivate, search and filter products, with duplicate barcode rejection and clear error messages (Catalog and Product Form screens)",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T1",
+        "T2",
+        "T3"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Implement barcode scanning: HTML5 camera scanner, handheld and manual input, lookup under 1 second, and unknown-barcode flow that opens Product Form with the barcode prefilled (Scan screen)",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T2",
+        "T4"
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Implement real-time stock tracking: stock movement API for sale, receipt and adjust, WebSocket broadcast within 2 seconds, Product Detail screen and live Dashboard",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T1",
+        "T3",
+        "T4"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Implement low stock alerts: per-product reorder threshold, alert creation within 5 seconds, auto-clear on restock, Alerts screen and dashboard banner",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Implement inventory reports: stock levels, movement history by date range, valuation, and CSV export (Reports screen)",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Design and polish the Dashboard, Alerts and Reports screens for mobile PWA, with empty states and large touch targets for the 15-minute clerk learning goal",
+      "assigned_agent": "Designer",
+      "priority": "low",
+      "feature_ids": [
+        "F3",
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T2"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Optimize queries and load-test for 50 concurrent users (lookup under 1 second, sync under 2 seconds), and verify backup retention of 30 days",
+      "assigned_agent": "DBA",
+      "priority": "low",
+      "feature_ids": [
+        "F1",
+        "F2"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T5",
+        "T6"
+      ]
+    }
+  ],
+  "risks": [
+    "Camera barcode detection may be unreliable across browsers and devices, particularly on iOS Safari, so the handheld and manual input fallback is required.",
+    "Meeting the 2-second real-time sync target at 50 concurrent users may need WebSocket tuning and database optimization.",
+    "Scope creep across five features may delay the MVP, so lower-priority features (F3 alerts, F5 reports) may need to be cut or deferred.",
+    "Concurrent stock updates could cause race conditions and inaccurate quantities unless transactional locking is used.",
+    "Role-based access enforcement on every endpoint may be missed or delayed, which creates a security gap."
+  ]
+}

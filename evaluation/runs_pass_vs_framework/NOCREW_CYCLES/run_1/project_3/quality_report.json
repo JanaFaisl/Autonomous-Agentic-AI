@@ -1,0 +1,46 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {},
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Requirements / Design: Receptionist role",
+      "message": "Receptionist is a listed user role and the database supports front-desk booking (booking_channel, booked_by_user_id), but no requirements feature or design screen covers looking up a patient or booking, rescheduling and cancelling on their behalf."
+    },
+    {
+      "severity": "High",
+      "item": "Design vs Database: appointment status values",
+      "message": "Design status chips and the Check In button use 'booked' and 'checked_in', but appointments.status only allows scheduled, confirmed, completed, cancelled, rescheduled and no_show, so check-in and status display cannot work as designed."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Database: notification read state and delivery status",
+      "message": "The Notifications screen depends on notifications.read_at, which does not exist in the schema, and its delivery chip omits the 'delivered' status that the schema supports."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Database: missing data for UI fields",
+      "message": "The design needs saved_doctors, doctor photo_url, rating, years of experience, clinic location, per-appointment reminder opt-out and appointment 'notes', but the schema has no saved_doctors table or those doctor and appointment columns (it only has appointments.reason)."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design vs Database: reminder template placeholders",
+      "message": "Reminder Settings uses {first_name}, {doctor}, {date} and {time}, while reminder_settings.message_template uses {{patient_name}}, {{doctor_name}}, {{appointment_date}}, {{appointment_time}} and {{hospital_name}}."
+    }
+  ],
+  "required_fixes": [
+    "Add a Receptionist feature with user stories and acceptance criteria to the requirements, and add a front-desk booking-on-behalf screen to the design.",
+    "Align appointment status values between design and database by replacing 'booked' with scheduled/confirmed and either adding checked_in to the schema or removing the check-in action.",
+    "Add notifications.read_at and the 'delivered' chip state, and add the missing tables and columns (saved_doctors, doctor photo/rating/experience/clinic location, reminder opt-out flag, appointment notes) to the schema.",
+    "Standardize the reminder template placeholders to the {{snake_case}} names in both the Reminder Settings screen and the database."
+  ],
+  "recommendations": [
+    "Disable or hide Reschedule and Cancel in the UI once less than 24 hours remain before the visit, matching the cancellation rule.",
+    "Add a requirements feature for in-app notification read state and the per-appointment reminder opt-out so those UI elements trace back to a requirement.",
+    "Clarify whether reminder timing is a single global setting (as in the design) or one row per channel (as in reminder_settings), and add role-appropriate navigation for doctors, admins and receptionists."
+  ]
+}
