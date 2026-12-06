@@ -708,6 +708,17 @@ class OrgFlowPipeline:
                     self.state.artifacts.get("quality_report"),
                     self.state.artifacts)
                 if not targets:
+                    # Say WHY there is no target. "no target" alone cannot be
+                    # told apart from a report that named nothing at all, and
+                    # the measured case is the opposite: the gate named exactly
+                    # one thing and it was a change to the requirements.
+                    _kept, unapplicable = applicable_fixes(
+                        self.state.artifacts.get("quality_report"))
+                    if unapplicable:
+                        self.state.history.append(
+                            f"{len(unapplicable)} unapplicable fix(es) (ask the "
+                            f"requirements to change), nothing else to aim at: "
+                            f"{unapplicable[0][:80]}")
                     self.state.history.append("gate adverse, no target -> handover")
                     return "accepted"
                 # Before the repair overwrites it: this is the verdict the

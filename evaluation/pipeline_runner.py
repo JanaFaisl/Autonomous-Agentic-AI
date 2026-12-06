@@ -451,6 +451,13 @@ def run_pipeline(
                 break
             targets = targets_of(report, res.artifacts)
             if not targets:
+                # Same record as the crew arm: why, not just that.
+                _kept, unapplicable = applicable_fixes(report)
+                if unapplicable:
+                    history.append(
+                        f"{len(unapplicable)} unapplicable fix(es) (ask the "
+                        f"requirements to change), nothing else to aim at: "
+                        f"{unapplicable[0][:80]}")
                 history.append("gate adverse, no target -> handover")
                 break
             # Only the fixes this run can carry out, by the same rule the crew

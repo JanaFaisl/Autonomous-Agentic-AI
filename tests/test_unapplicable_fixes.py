@@ -167,3 +167,27 @@ def test_the_direct_arm_tells_the_agent_only_the_applicable_fixes(monkeypatch):
         assert ADD_TO_REQS_CAPS not in feedback, (
             "the repair agent was told to change the requirements, which "
             "nothing in this run can do")
+
+
+def test_the_record_says_why_there_was_no_target(monkeypatch):
+    """`no target -> handover` alone is ambiguous.
+
+    It reads the same whether the report named nothing or named exactly one
+    thing that cannot be done. The measured case is the second: in
+    runs_repair_filtered the gate's only fix was "Add an authentication
+    feature, or a note, to the requirements", and the stored history said only
+    that there was no target.
+    """
+    from tests.test_repair_refusal_symmetry import PROJECT, _install
+    from evaluation import pipeline_runner as pr
+
+    calls: list = []
+    _install(monkeypatch, calls, first_verdict=_report(ADD_TO_REQS_CAPS))
+    res = pr.run_pipeline(PROJECT, "key", condition="NOCREW_CYCLES",
+                          repair_cycles=2)
+
+    joined = " | ".join(res.cycles["history"])
+    assert "unapplicable fix(es)" in joined, joined
+    assert "requirements to change" in joined
+    assert "no target -> handover" in joined
+    assert res.cycles["passes"] == 0, "no pass may be spent"
