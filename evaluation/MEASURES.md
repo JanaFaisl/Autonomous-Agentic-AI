@@ -592,6 +592,79 @@ are taken from the delivered artifacts rather than from `repair_eval`, exactly
 as the limitation two paragraphs up predicts. Nothing in this note is a
 `repair_eval` output.
 
+### Diagnostic: project 3 re-run, and the failure it uncovered
+
+`runs_p3_diagnostic` (2026-12-06, apparatus identical to the sweep --
+`git diff da4204f..HEAD -- '*.py'` empty -- one repeat of project 3 per arm,
+$1.77). Recorded as a diagnostic: it is **not** merged into the paired mean of
+`runs_pass_vs_framework` and does not replace that sweep's project 3 values.
+It was run to test one thing: whether the guard's rollback on NOCREW_CYCLES
+project 3, the only rollback in the sweep and the pair carrying 60% of the
+defect difference, was a one-off or a behaviour.
+
+| | sweep | diagnostic |
+|---|---|---|
+| CREWAI completed | yes, gate PASS, 1 pass | **no** -- crashed, gate UNKNOWN |
+| CREWAI defects | 0 | 1 (in the design it produced before the crash) |
+| NOCREW_CYCLES completed | yes, gate FAIL, 2 passes | yes, gate FAIL, 2 passes |
+| NOCREW_CYCLES rolled_back | `design F6` | **none** |
+| NOCREW_CYCLES defects | 3 | **3** |
+
+**The rollback confound is ruled out for this pair.** The rollback did not
+recur, and the three unbacked affordances appeared anyway. Project 3's defect
+count is reproducible and is not an artefact of the guard preserving a
+defective previous version. The objection that pair was open to is answered;
+the paired result is cleaner than when it was recorded, and still p = 0.25.
+
+**A framework failure mode, verified at the library source.** The CREWAI run
+died in 0.2s on its second kickoff, before any API call (57 calls in total,
+all from the first kickoff), with
+`ValueError: Missing required template variable 'patient_name' in description`.
+Project 3 is the appointment-booking project, whose requirements ask for a
+reminder message template; the design and schema it produced contain
+`{{patient_name}}`, `{{doctor_name}}` and `{{appointment_time}}`.
+`crewai.utilities.string_utils.interpolate_only` raises `KeyError` for any
+`{name}` in a task description that is absent from `kickoff(inputs=...)`, and
+**doubling the braces does not escape it** -- there is no escape mechanism.
+Checked directly against crewai 1.15.47:
+
+    interpolate_only('use {{patient_name}} here', {'user_input': 'X'})
+    -> KeyError: Template variable 'patient_name' not found
+
+Our task descriptions carry `UPSTREAM_FROM_CONTEXT` placeholders, not inline
+artifact text (`agents/crew_pipeline.py:153-196`), so prior output reaches a
+later task through `context`. The path by which artifact text reaches a
+*description* is CrewAI's own persistence of an interpolated description
+across kickoffs (`crewai/task.py:1150`, `_input_description`), which this
+pipeline exposes because it calls `kickoff()` several times on one crew. That
+last link is read from the library source, not instrumented, and is the one
+part of this mechanism not directly verified.
+
+**Consequence for any quality claim: completion is not free in this arm.**
+Across every stored run, excluding credit-balance and API-400 outages:
+
+| arm | complete | incomplete | rate |
+|---|---|---|---|
+| CREWAI | 24 | 5 | **83%** |
+| CREW | 41 | 0 | 100% |
+| NOCREW | 44 | 0 | 100% |
+| NOCREW_CYCLES | 6 | 0 | 100% |
+| B0 / B2 / B3 / ANTHROPIC / CREW_FULL | all | 0 | 100% |
+
+CREWAI is the only arm that ever fails to complete. **This is specific to the
+CREWAI arm, not to CrewAI the library:** CREW is also CrewAI-based and is
+41/41. Of the five CREWAI failures, three are design JSON truncated at the
+16000 budget (`runs_repair_post` p1/p3/p4), one is the pilot's task-execution
+error, and this one is the interpolation crash at 32000 with the design
+parsing cleanly.
+
+All five CREWAI runs in `runs_pass_vs_framework` completed, so that sweep's
+defect comparison is not itself survivorship-biased. But a defect count is
+only defined for a run that produces a design, so **any claim that this arm
+delivers fewer defects must be reported together with its completion rate**,
+and the one CREWAI design here that never reached the gate carried a defect
+where the completed one carried none.
+
 ## Summary
 
 | measure | verdict |
