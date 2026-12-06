@@ -710,6 +710,51 @@ offers no way to escape a brace will kill a run on its own agents' output
 whenever that output legitimately contains one. What the fix changes is that
 this pipeline no longer pays for it.
 
+### The paid verification of that fix proved nothing, and the free one proves it
+
+`runs_p3_postfix` (CREWAI, project 3, apparatus `a20595b`, clean tree,
+32000): **COMPLETE**, 803s, 199 calls, gate FAIL after 2 repair passes,
+support package delivered, `errors: {}`. $3.28, not the ~$1.70 estimated,
+because this run spent two repair passes where the sweep's project 3 spent
+one.
+
+It does not verify the fix. **Not one artifact in the run carried a brace** --
+every `*.json` in the directory scans clean for `{name}`. The trigger never
+appeared, so the kickoff would have completed with or without the change.
+What the run does establish is narrower and worth keeping: a full CREWAI run
+on the patched apparatus, every kickoff, two repair passes and the support
+package, completes with no error. It is a regression check on the paid path,
+not a verification, and is recorded as one.
+
+The trigger rate was measurable for free before spending, and was not
+measured: across all stored runs, **3 of 45 project-3 runs carry braces
+(6.7%), and 0 of every other project's**. The brace comes from the reminder
+message template that project 3's requirements ask for, which is why no other
+project produces one. A paid re-run therefore exercises this fix about 7% of
+the time. Of the two CREWAI runs that did carry braces, both died
+(`runs_p3_diagnostic`, and the UNKNOWN gate in `runs_repair_post`); the one
+NOCREW_CYCLES run that carried them
+(`runs_pass_vs_framework/NOCREW_CYCLES/project_3`, five names including
+`{{doctor_name}}` and `{{appointment_date}}`) completed, as an arm with no
+interpolation layer must.
+
+Verification is therefore offline and deterministic, where it belongs.
+`tests/test_crew_brace_inputs.py` now drives the real
+`UnifiedCrewPipeline.run()` with a seeded schema that carries
+`{{patient_name}}`, over the `quality_report` task -- whose context takes the
+schema, and which sat in the kickoff that actually died -- and applies
+CrewAI's own `interpolate_only` to every description the pipeline built, which
+is exactly what kills a kickoff. A companion test asserts that the same
+description raises `KeyError` when the inputs are left bare, so the first test
+cannot pass by failing to reproduce the condition. The first version of it did
+seed `cycle_plan`, which does not take the schema, and so proved nothing;
+that is the shape of mistake the companion test exists to catch. Suite
+766 -> 768.
+
+**The completion-rate row stays a pre-change number.** Nothing here measures
+the post-change rate: one completed run at a 7% trigger rate is no estimate of
+it, and saying otherwise would be the same error twice.
+
 ## Summary
 
 | measure | verdict |
