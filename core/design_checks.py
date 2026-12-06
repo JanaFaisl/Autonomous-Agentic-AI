@@ -192,6 +192,53 @@ def unbacked_affordances(design: Any, schema: Any) -> List[Dict[str, str]]:
     return out
 
 
+def _singular(word: str) -> str:
+    """Crude depluralisation, enough to match a table name against prose."""
+    if len(word) > 3 and word.endswith("s") and not word.endswith("ss"):
+        return word[:-1]
+    return word
+
+
+def orphan_tables(design: Any, schema: Any) -> List[str]:
+    """Tables the design never uses: the mirror image of `unbacked_affordances`.
+
+    DELIBERATELY NOT in `defect_notes` or `summary`, and not part of the
+    pre-registered composite. `defect_notes` is read by `agents/design_agent`
+    and rebuilt by the crew path, so adding a check to it would change what
+    both arms are told and therefore what the experiment measures. This is a
+    candidate measure awaiting pre-registration in `evaluation/MEASURES.md`;
+    wire it in only as a recorded apparatus change.
+
+    Why it exists. `unbacked_affordances` counts one direction of
+    design/schema inconsistency -- a design element with no storage behind it.
+    Nothing counted the other direction, a table nothing on screen ever
+    touches, and the gate's own reports raise both ("the design shows data the
+    schema cannot store" and "the database includes favourites ... none of
+    which any requirement asks for"). A one-directional measure favours
+    whichever arm happens to err in the direction it cannot see.
+
+    A table counts as used when every token of its name appears somewhere in
+    the design, singularised, not necessarily adjacent: `note_comments` is
+    used by a design that says "Comments" on a "Note Detail" screen. Matching
+    the full table name as a substring instead would measure naming
+    convention, not coverage -- it judged 14 of 21 tables orphaned in a design
+    that plainly covered them.
+    """
+    if not isinstance(schema, dict) or not isinstance(design, dict):
+        return []
+    words = set(re.findall(r"[a-z]+", json.dumps(design, ensure_ascii=False).lower()))
+    words |= {_singular(w) for w in words}
+    out: List[str] = []
+    for table in (schema.get("tables") or []):
+        if not isinstance(table, dict):
+            continue
+        name = str(table.get("name") or "").lower()
+        tokens = [_singular(part) for part in name.split("_") if part]
+        if tokens and not all(token in words for token in tokens):
+            out.append(name)
+    return out
+
+
 def defect_notes(design: Any, schema: Any = None) -> List[str]:
     """The defects above, written as instructions for a redo."""
     notes = [

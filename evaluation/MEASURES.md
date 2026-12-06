@@ -817,6 +817,70 @@ p = 0.03" -- assumed project 6 would favour CREWAI, because that is the value
 it plugged in. It tied, so that projection is void and the table above
 replaces it.
 
+### Exploratory: the shipped defect measure is one-directional, and symmetry dissolves the arm difference
+
+**Exploratory, not a test.** Eleven candidate quantities were computed over
+the twelve pooled runs and ranked by *dynamic range* -- how many of the six
+pairs they leave non-tied, and their spread -- never by which arm they favour.
+Choosing among eleven post-hoc and reporting the one that moves a conclusion
+is a forking path, so nothing below may be cited as a result. What it produces
+is a hypothesis and a candidate to pre-register.
+
+Six of the eleven are dead on this data: `fk_dangling`,
+`dangling_feature_ids`, `icons_undeclared` and `components_without_interaction`
+are zero in all twelve runs; `unreachable_strict` and `plan_screens_missing`
+fire once each. Removing the once-per-kind dedup inside
+`unbacked_affordances` widens its ceiling (3 to 9 on project 3) but still
+leaves ten of twelve runs at zero, so the dedup is not what saturates it.
+
+One candidate has real range, and it is the mirror image of the shipped check.
+`core.design_checks.orphan_tables` counts tables the design never uses, where
+`unbacked_affordances` counts design elements the schema cannot store. The
+gate's own reports raise both directions -- "the design shows data the schema
+cannot store" and "the database includes favourites, bouquet_reviews ... none
+of which any requirement asks for" -- so both are real defect classes and a
+measure that sees only one favours whichever arm errs in its blind spot.
+
+| measure | CREWAI | NOCREW_CYCLES | non-tied | sign p | diffs by project |
+|---|---|---|---|---|---|
+| design-ahead (shipped) | 0.00 | 0.83 | 3/6 | 0.25 | 0, 0, -3, -1, -1, 0 |
+| schema-ahead (`orphan_tables`) | 1.67 | 1.50 | 5/6 | 1.00 | +3, 0, -2, +2, -1, -1 |
+| **symmetric sum** | **1.67** | **2.33** | **5/6** | **1.00** | +3, 0, -5, +1, -2, -1 |
+
+**The hypothesis this generates.** CREWAI never commits the design-ahead error
+in these six runs and commits the schema-ahead error at NOCREW_CYCLES' rate,
+so measuring both directions leaves no arm difference at all: three projects
+favour CREWAI, two favour NOCREW_CYCLES, sign p = 1.00. The shipped measure's
+one-sided result is consistent with being an artefact of its direction. It is
+also consistent with CREWAI genuinely being better in the direction that
+matters more; nothing here separates those, and the symmetric measure has the
+range the shipped one lacks (five of six pairs non-tied, values 0 to 9).
+
+**How `orphan_tables` was validated, and how far.** Its first version matched
+the full table name as a substring and judged 14 of 21 tables orphaned in a
+design that plainly covered them -- it was measuring naming convention, since
+a design says "Comments" where the schema says `note_comments`. The shipped
+version requires every token of the name, singularised, to appear somewhere
+in the design. Inspected on project 4 it returns `universities`, `roles`,
+`user_roles` for CREWAI and `email_verification_tokens` for
+NOCREW_CYCLES, which are plausible: neither design has a role-management or
+email-verification screen. That is inspection of two runs, not validation.
+Before this measure carries any weight it needs checking against the gate's
+own schema-ahead issues across all twelve runs.
+
+**Deliberately not wired in.** `orphan_tables` is absent from `defect_notes`
+and `summary`, and `tests/test_orphan_tables.py` asserts that it stays absent.
+`defect_notes` is imported by `agents/design_agent` and rebuilt by the crew
+path, so a check added there changes what both arms are told and therefore
+what the experiment measures. Wiring it in is an apparatus change and must be
+recorded as one. Suite 768 -> 774.
+
+**What this says about the $21.** It argues against spending it on the shipped
+measure specifically. The symmetric measure already has the range the repeats
+were meant to buy, costs nothing to compute on runs already paid for, and
+currently shows no arm difference -- which is a finding about the arms or
+about the measure, and the next free step is to tell which.
+
 ## Summary
 
 | measure | verdict |
