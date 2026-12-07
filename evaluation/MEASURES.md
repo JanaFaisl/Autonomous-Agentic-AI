@@ -1093,6 +1093,11 @@ the fix carried no brace at all and could not test it.
    withdrawn.** Section 8. It is withdrawn rather than deferred: three of the
    six projects tie at zero in both arms, so the exact sign test cannot go
    below 0.25 on this set and no resweep can recover the claim.
+8. **The design step is not given the same inputs in both arms** -- the crew
+   arm's design task has the database schema in its `context` and the direct
+   arm's design agent has no schema parameter at all. Unfixed, and it is a
+   second and independent reason the defect attribution in section 2 does not
+   hold. Section 8.
 
 ## Synthesis, 2026-12-07: the arms were not running the same repair
 
@@ -1162,6 +1167,63 @@ told it was a rejected design.**
 
 The defect comparisons in the older directories are untouched: CREW and NOCREW
 have no repair loop at all, so no repair prompt separates them.
+
+### A second reason the attribution fails: the design step is not given the same inputs
+
+Found on 2026-12-07 while answering a question about what each arm's agents
+can see, and **not fixed**. It is older than the arm-parity review's scope
+(`cc4bd32..HEAD`), which is why that review did not surface it.
+
+In the CREWAI arm the design task declares
+`"context": ["requirements", "database_schema"]` (`agents/crew_pipeline.py`,
+the `design` task spec), and CrewAI feeds a task's context to the model. In
+the direct arm the call is `design_agent.generate_design(requirements)` --
+there is no schema parameter at all, so it cannot be passed without a code
+change. **The crew arm's design model sees the database schema; the direct
+arm's does not.**
+
+This matters because of which defect class produced the difference in section
+2. `unbacked_affordances` counts a design element the schema cannot store, and
+the four such defects in the direct arm were a password-reset link with no
+token table, a rating control with no ratings table, and a favourites control
+with no favourites table. A design that was shown the schema is less likely to
+offer an affordance the schema cannot back. The mechanism is at least as
+plausible as "the framework coordinates better", and it is available to any
+pipeline for the price of one argument.
+
+The fair statement of the other side: context chaining IS the framework, and a
+crew's topology is exactly what decides which step sees what, so this could be
+counted as part of the intended variable. That reading is defensible -- but it
+changes the claim from "the framework coordinates better" to "the framework
+hands this step more information", and those are different findings. The
+second one is reproducible without a framework.
+
+Every other step was checked and the two arms are equal:
+
+| step | CREWAI model is given | direct model is given | equal |
+|---|---|---|---|
+| requirements | the brief | the brief | yes |
+| database_schema | requirements | requirements | yes |
+| **design** | requirements + **schema** | requirements | **no** |
+| cycle_plan | requirements + design | requirements + design | yes |
+| quality_report | requirements + schema + design | requirements + design + schema | yes |
+| support_package | all four | all four | yes |
+
+The `quality_report` row needed checking twice. `generate_quality_report` takes
+`cycle_plan` as a fourth argument, which looks like the direct arm seeing more
+-- but `build_quality_prompt` takes three artifacts and the plan never reaches
+the model. It is read by `core.plan_checks` and its provable defects are
+merged into `required_fixes` by `_with_plan_defects`, which
+`agents/crew_pipeline.py` applies to the crew's report as well. So the
+deterministic plan defects reach both gates and neither model reviews the plan
+in prose. Symmetric, by a longer route than the signature suggests.
+
+No reported number falls because of this: the defect claim it bears on is
+already withdrawn, for the repair-prompt reason above. What it withdraws is
+the *explanation* -- that the difference, had it been real, was the
+framework's coordination. Left unfixed deliberately, because passing the
+schema to the direct design step is a treatment change and the right time to
+make one is before a sweep that could use it, not between two that cannot.
 
 ### Fixed, 2026-12-07
 
