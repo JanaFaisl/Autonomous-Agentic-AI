@@ -1090,7 +1090,9 @@ the fix carried no brace at all and could not test it.
    High complexity. All three are recorded above with the data that refuted
    them.
 7. **The defect result in section 2 is confounded by a prompt asymmetry and is
-   withdrawn.** Section 8.
+   withdrawn.** Section 8. It is withdrawn rather than deferred: three of the
+   six projects tie at zero in both arms, so the exact sign test cannot go
+   below 0.25 on this set and no resweep can recover the claim.
 
 ## Synthesis, 2026-12-07: the arms were not running the same repair
 
@@ -1184,10 +1186,60 @@ since they share the dict handed to `targets_of`.
 ### What this costs in data
 
 The NOCREW_CYCLES halves of `runs_pass_vs_framework` and `runs_p6` are not one
-dataset with any post-fix run. Sections 2 and 4 need a 6x2 resweep before any
-defect claim can be made; section 3 does not, and its direction is safe
-either way. `metrics.json` records `git_commit` and `git_dirty`, so which side
-of the change a run belongs to is readable per run rather than inferred.
+dataset with any post-fix run, so no defect claim can be drawn from them.
+Section 3 is unaffected and its direction is safe either way. `metrics.json`
+records `git_commit` and `git_dirty`, so which side of the change a run
+belongs to is readable per run rather than inferred.
+
+### The resweep was costed and NOT bought, and the reason is arithmetic
+
+An earlier version of this section said sections 2 and 4 "need a 6x2 resweep
+before any defect claim can be made". That was written before the cost was
+checked against what the measure can return, and it is wrong in a way worth
+recording: the resweep cannot produce a claim on this project set at any
+price.
+
+**1. The measure cannot reach significance here.** The exact sign test at
+n = 6 needs all six pairs non-tied and unanimous to give p = 0.031; five
+unanimous non-tied pairs give 0.0625, already over the threshold. Three of
+these six projects (1, 2 and 6) tie at zero defects in BOTH arms, and CREWAI
+scores zero on all six, so only the three projects where the direct arm has a
+defect can be non-tied at all. With three non-tied pairs the **smallest p the
+test can return is 0.25** -- and the fix can only remove defects from the
+direct arm, so it can only remove non-ties. A re-run could of course produce a
+new CREWAI defect and make a currently-tied project non-tied, but in the
+direction that weakens the claim, not strengthens it.
+
+**2. The fix is expected to raise the number of ties, not lower it.** Four of
+the five NOCREW_CYCLES defects are `unbacked_affordances`, which is exactly
+the design/schema divergence that regeneration causes and the fix removes. The
+predicted post-fix state is five or six ties at zero -- a null on a saturated
+measure, bought at full price.
+
+**3. The free data already shows the editing repair has almost nothing to
+repair.** Defects in the CREWAI arm before and after its repair pass, from the
+`design_cycle0` snapshots:
+
+| project | before | after |
+|---|---|---|
+| 1 | 1 (`save / wishlist`) | 0 |
+| 4 | 0 | 0 |
+| 5 | 0 | 0 |
+| 6 | 0 | 0 |
+| 2, 3 | no repair pass | -- |
+
+So CREWAI's 0.00 is not "the repair removed them" but "they were not there" in
+four of five, plus one genuine fix. A convergence comparison over both arms --
+the one measure the new snapshots make possible, and the best reason to spend
+-- would therefore have little to act on either.
+
+**What this means for the claim.** The defect comparison is not awaiting data.
+On six one-sentence projects it is **unanswerable**, and the honest form in the
+paper is that the measure saturates on half the set and the design cannot
+reach significance on it -- not that a sweep is pending. The binding
+constraint stopped being the apparatus when section 9 closed: it is n and the
+input style, which is the same obstacle entry 11 names, and no amount of money
+at this n moves it.
 
 **The methodological point, which is worth more than the result it cost.** The
 suite was green at 777 tests when this shipped, and two of those tests claimed
@@ -1211,7 +1263,10 @@ is narrower than "write tests": a test that exercises a path through a stub
 proves nothing until the mutation it is supposed to catch has been shown to
 fail it.
 
-## Synthesis, 2026-12-07b: the four parity debts, closed before the resweep
+## Synthesis, 2026-12-07b: the four parity debts, closed on their own merits
+
+(Closed for the apparatus, not for a planned sweep. Section 8 records why the
+resweep was costed and not bought.)
 
 The same review that found section 8's asymmetry found four more differences
 between the loops. All four were confirmed in the code and shown, from the
