@@ -417,7 +417,8 @@ def run_pipeline(
     # same calls in the same order as NOCREW -- the contrast is the repair
     # and only the repair.
     if repair_cycles > 0 and quality_agent is not None:
-        from agents.org_flow import applicable_fixes, gate_of, targets_of
+        from agents.org_flow import (RUN_WALL_CLOCK_S, applicable_fixes,
+                                     gate_accepted, gate_of, targets_of)
         # The same acceptance rule the crew arm's loop applies. Imported, not
         # repeated: if the two arms differed on which repairs they accept, the
         # measured gap between them would be ours and not the framework's.
@@ -445,9 +446,22 @@ def run_pipeline(
             report = res.artifacts.get("quality_report")
             verdict = gate_of(report)
             history.append(f"cycle {cycle}: gate {verdict}")
-            # UNKNOWN is not adverse: a report the gate cannot read is not a
-            # refusal, and repairing on it would spend a pass on nothing.
-            if verdict in ("PASS", "APPROVED", "OK", "UNKNOWN"):
+            # The same predicate the crew arm's router and repair loop use,
+            # imported rather than restated. UNKNOWN is accepted there for the
+            # reason it was accepted here: a report the gate cannot read is
+            # not a refusal, and repairing on it spends a pass on nothing.
+            if gate_accepted(verdict):
+                break
+            # The ceiling the crew arm has had since it was written, and this
+            # loop had not. Checked in the same place -- before a pass is
+            # begun, never mid-call -- and against the same constant, so
+            # neither arm may spend wall-clock the other may not. Nothing
+            # stored ever reached it (this arm's worst case under the
+            # per-call timeouts is about 4.1k s against a 4500 s ceiling), so
+            # it corrects no reported number; it removes a difference in what
+            # each arm is permitted. See evaluation/MEASURES.md section 9.
+            if time.perf_counter() - run_start >= RUN_WALL_CLOCK_S:
+                history.append("out of time -> handover")
                 break
             targets = targets_of(report, res.artifacts)
             if not targets:

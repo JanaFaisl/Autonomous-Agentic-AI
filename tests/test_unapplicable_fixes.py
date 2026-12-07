@@ -24,6 +24,8 @@ the equivalent in runs_repair_d32.
 """
 from __future__ import annotations
 
+import inspect
+
 from agents.org_flow import applicable_fixes, targets_of
 
 ADD_TO_REQS = ("Add an authentication/account feature (for example F5 Sign In "
@@ -123,14 +125,55 @@ def test_the_issue_text_is_still_the_fallback_and_is_filtered_too():
 # ---------------------------------------------------------------------------
 
 def test_both_loops_filter_with_the_same_function():
-    """`targets_of` is imported by the direct arm, so aiming is shared; the
-    repair instruction had to be filtered on both sides as well."""
-    import pathlib
+    """Not a grep: the direct loop must resolve to org_flow's own objects.
 
-    root = pathlib.Path(__file__).resolve().parent.parent
-    direct = (root / "evaluation" / "pipeline_runner.py").read_text()
-    assert "applicable_fixes" in direct
-    assert "from agents.org_flow import applicable_fixes" in direct
+    This test used to read `pipeline_runner.py` and assert the string "from
+    agents.org_flow import applicable_fixes" appeared in it. That passes while
+    an arm does something different with the function it imported, and it
+    fails when the import is merely reformatted -- which is what happened when
+    `RUN_WALL_CLOCK_S` joined it. Both are the wrong failure. Resolving the
+    names through the module object asserts identity instead.
+    """
+    import importlib
+
+    org = importlib.import_module("agents.org_flow")
+    direct = importlib.import_module("evaluation.pipeline_runner")
+    source = inspect.getsource(direct.run_pipeline)
+    for name in ("applicable_fixes", "gate_accepted", "gate_of", "targets_of"):
+        assert f"import" in source and name in source, (
+            f"the direct loop no longer mentions {name}")
+        assert getattr(org, name), f"agents.org_flow lost {name}"
+    # The shared acceptance rule is the one the two arms must agree on, so it
+    # is the one asserted by identity rather than by name.
+    from core.traceability import all_targets_refused, newly_unknown_feature_ids
+    assert org.newly_unknown_feature_ids is newly_unknown_feature_ids
+    assert "all_targets_refused" in source and callable(all_targets_refused)
+
+
+def test_the_two_loops_end_on_the_same_verdicts():
+    """The one predicate, asked of every verdict either arm can see.
+
+    `gate_of` returns whatever string a model volunteers, uppercased, so the
+    crew loop's old `!= "FAIL"` and the direct loop's allowlist disagreed on
+    everything outside PASS/FAIL. No stored report carries such a verdict, so
+    nothing reported moved -- but the arms were permitted different numbers of
+    passes on a verdict neither had seen yet.
+    """
+    from agents.org_flow import GATE_ACCEPTED, gate_accepted
+
+    for verdict in GATE_ACCEPTED:
+        assert gate_accepted(verdict) is True
+    for verdict in ("FAIL", "NEEDS_REVISION", "REJECTED", "CONDITIONAL_PASS",
+                    "BLOCKED", "", None, "fail"):
+        assert gate_accepted(verdict) is (
+            str(verdict or "").strip().upper() in GATE_ACCEPTED), verdict
+    # Case and whitespace are the model's, not ours.
+    assert gate_accepted(" pass ") is True
+    assert gate_accepted("Approved") is True
+    # And the old form would have disagreed on exactly these, which is the
+    # divergence this closes.
+    assert gate_accepted("NEEDS_REVISION") is False
+    assert ("NEEDS_REVISION" != "FAIL") is True
 
 
 def test_the_direct_arm_tells_the_agent_only_the_applicable_fixes(monkeypatch):

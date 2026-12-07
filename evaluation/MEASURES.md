@@ -1211,6 +1211,76 @@ is narrower than "write tests": a test that exercises a path through a stub
 proves nothing until the mutation it is supposed to catch has been shown to
 fail it.
 
+## Synthesis, 2026-12-07b: the four parity debts, closed before the resweep
+
+The same review that found section 8's asymmetry found four more differences
+between the loops. All four were confirmed in the code and shown, from the
+stored runs, to be **inert in the data collected so far** -- none corrects a
+reported number. They are closed anyway, because "it has not fired yet" is a
+property of the data, not of the apparatus, and the next sweep is new data.
+
+| | difference | which arm it favoured | why it never fired |
+|---|---|---|---|
+| 1 | continuation: crew loop `!= "FAIL"`, router and direct loop an allowlist | NOCREW_CYCLES on passes and cost | of 266 stored quality reports, none carries a verdict outside PASS/FAIL |
+| 2 | wall-clock ceiling: crew 4500s, direct loop none | NOCREW_CYCLES on completion, CREWAI on cost | the direct arm's worst case under the per-call timeouts is about 4.1k s |
+| 3 | partial refusal: the crew reviews inside the kickoff that produced the refused version | CREWAI on passes, cost and gate verdict | `rolled_back` is empty for every CREWAI run in the reported sweeps |
+| 4 | the crew loop's default repair target `or ["design"]` | CREWAI, by aiming a paid pass at nothing | the router only enters with non-empty targets |
+
+**1 and 4** are now one predicate and no default. `gate_accepted` and
+`GATE_ACCEPTED` live in `agents/org_flow.py` and both loops call them; the
+crew arm was not even consistent with itself, since its router already used
+the allowlist and only its repair loop compared against `"FAIL"`. The
+allowlist wins for that reason. `or ["design"]` is gone and the crew loop now
+hands over on re-entry with no target, as the direct loop always did.
+
+**2** reads the same `RUN_WALL_CLOCK_S`, checked in the same place -- before a
+pass is begun, never mid-call -- so neither arm may spend wall-clock the other
+may not.
+
+**3 is the one where the arms legitimately differ in mechanism**, and saying
+why matters more than the fix. The crew arm rewrites and re-reviews in ONE
+kickoff, so its reviewer has read every new version including any then rolled
+back; the direct arm's `_accept` runs BEFORE its separate re-review, so its
+verdict always describes exactly what the store holds. The property to
+equalise is "the stored verdict describes the stored artifacts", not the shape
+of the test. So `core.traceability` now offers both questions:
+`any_target_refused` for the crew arm, where one refusal is enough to spoil
+the verdict, and `all_targets_refused` for the direct arm, which keeps its
+re-review on a partial refusal because that re-review is correct. Equalising
+by degrading the direct arm would have made both arms wrong instead of both
+right. On a partial refusal the aimed verdict is stale for the target that was
+accepted, so neither verdict is exact; keeping the aimed one can only cost the
+crew arm an extra pass, never save it one, which is the conservative
+direction.
+
+**Residue, recorded rather than fixed.** In a partially refused kickoff a
+target downstream of a refused one -- a `cycle_plan` built against a design
+that was then rolled back -- was still produced against the refused version.
+Correcting it needs another kickoff, which would make the arms differ in what
+they spend. It is a limit of the crew arm, not a difference the direct arm
+exploits.
+
+### The tests, and what they cost to get right
+
+`tests/test_repair_loop_parity.py`, and every one of the four was
+mutation-checked: the fix was reverted, the test run, and the test required to
+fail. The first run of that check said **2 of 4 NOT CAUGHT**.
+
+Both misses were in the same helper. The two differences that live inside the
+crew's Flow closure cannot be called without building a flow and a crew, so
+they are guarded by a ban on the superseded form rather than by behaviour --
+and the helper that reads the code for those bans first failed on its own
+docstring, which quotes the form it forbids, then was "fixed" by skipping
+every string token, which deleted `"FAIL"` and `"design"` -- the literals the
+bans look for. Both bans then passed against mutated code. Comments now go by
+token type, docstrings by AST position, every other string stays, and
+whitespace is stripped so reformatting cannot evade a match.
+
+A ban that cannot fail is worse than no ban, because it reads as coverage.
+That is the same failure as section 8's grep tests, found twice in two days,
+and the only reason it was found at all is that the mutation was actually run.
+Suite at 810 passed.
+
 ## Summary
 
 | measure | verdict |

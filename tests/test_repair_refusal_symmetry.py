@@ -202,15 +202,41 @@ def test_the_crew_arm_restores_the_aimed_verdict_when_all_targets_refused():
     assert "every target refused" in state.history[0]
 
 
-def test_the_crew_arm_keeps_the_re_review_when_a_target_was_accepted():
-    """A partially accepted pass produced a real artifact, so its review stands."""
+def test_the_crew_arm_restores_the_aimed_verdict_on_a_partial_refusal_too():
+    """One refusal is enough in this arm, and this test used to assert the opposite.
+
+    It read: "a partially accepted pass produced a real artifact, so its
+    review stands". That is true of the DIRECT arm, whose `_accept` runs
+    before its separate re-review. It is false here: this arm rewrites and
+    re-reviews in one kickoff, so the reviewer read the refused version as
+    well, and a reviewer approving an artifact nobody kept ends the loop early
+    and pays for fewer passes -- in this arm's own favour. See
+    `core.traceability.any_target_refused` and MEASURES.md section 9.
+    """
     from agents.org_flow import restore_aimed_verdict
 
     state = types.SimpleNamespace(
         artifacts={"quality_report": dict(REVIEW_OF_REFUSED)}, cycle=1,
         refused_reports=[dict(AIMED_VERDICT)], history=[])
-    assert restore_aimed_verdict(state, ["design", "cycle_plan"], ["design"]) is False
+    assert restore_aimed_verdict(state, ["design", "cycle_plan"], ["design"]) is True
+    assert state.artifacts["quality_report"] == AIMED_VERDICT
+    # And the record distinguishes the two cases, since they are not the same
+    # event: on a partial refusal the aimed verdict is stale for the target
+    # that WAS accepted, and keeping it can only cost this arm a pass.
+    assert "a target refused" in state.history[0]
+    assert "every target refused" not in state.history[0]
+
+
+def test_nothing_is_restored_when_no_target_was_refused():
+    """The guard must not fire on a pass that landed everything."""
+    from agents.org_flow import restore_aimed_verdict
+
+    state = types.SimpleNamespace(
+        artifacts={"quality_report": dict(REVIEW_OF_REFUSED)}, cycle=1,
+        refused_reports=[dict(AIMED_VERDICT)], history=[])
+    assert restore_aimed_verdict(state, ["design", "cycle_plan"], []) is False
     assert state.artifacts["quality_report"] == REVIEW_OF_REFUSED
+    assert state.history == []
 
 
 def test_the_crew_arm_restores_nothing_without_an_aimed_verdict():

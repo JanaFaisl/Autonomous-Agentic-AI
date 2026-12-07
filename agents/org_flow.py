@@ -299,6 +299,7 @@ def _snapshot(state: Any, targets: List[str]) -> None:
 # loop applies the identical one -- see newly_unknown_feature_ids there.
 from core.traceability import (  # noqa: E402
     all_targets_refused,
+    any_target_refused,
     declared_feature_ids,
     newly_unknown_feature_ids,
     unknown_feature_ids,
@@ -327,17 +328,36 @@ def restore_aimed_verdict(state: Any, targets: List[str],
     the verdict the pass was aimed at, which is the state the artifacts are
     actually in.
 
+    One refusal is enough, not all of them. The reviewer in that kickoff read
+    every new version, so a single rolled-back artifact already makes its
+    verdict describe a state the store is not in -- and the direction of that
+    error is the one that favours this arm: a reviewer approving an artifact
+    nobody kept ends the loop early and pays for fewer passes. On a partial
+    refusal the aimed verdict is stale for the targets that WERE accepted, so
+    neither verdict describes the store exactly; keeping the aimed one can
+    only cost this arm an extra pass, never save it one, which is the
+    conservative direction. The direct arm keeps its re-review on a partial
+    refusal because its `_accept` runs first, so its verdict is exact.
+
+    Known residue, not fixed here: in a partially refused kickoff a target
+    downstream of a refused one -- a `cycle_plan` built against a design that
+    was then rolled back -- was still produced against the refused version.
+    Correcting that needs another kickoff, which would make the arms differ in
+    what they spend, so it is recorded in MEASURES.md section 9 instead.
+
     Returns whether anything was restored.
     """
-    if not all_targets_refused(targets, refused):
+    if not any_target_refused(targets, refused):
         return False
     aimed = (getattr(state, "refused_reports", None) or [None])[-1]
     if not isinstance(aimed, dict) or not aimed:
         return False
     state.artifacts["quality_report"] = json.loads(json.dumps(aimed))
+    every = all_targets_refused(targets, refused)
     state.history.append(
-        f"every target refused (cycle {getattr(state, 'cycle', 0)}): kept the "
-        f"verdict the pass was aimed at, not the review of the refused version")
+        f"{'every' if every else 'a'} target refused "
+        f"(cycle {getattr(state, 'cycle', 0)}): kept the verdict the pass was "
+        f"aimed at, not the review of the refused version")
     return True
 
 
@@ -516,6 +536,32 @@ def targets_of(report: Any, artifacts: Dict[str, Any]) -> List[str]:
 # rate, not an artifact of the rule, and what the four refused runs
 # actually show is the repair budget -- see MAX_REPAIR_CYCLES above.
 gate_of = FlowCyclesPipeline._gate_of
+
+#: Verdicts that end the repair loop. An allowlist, not "anything but FAIL":
+#: `gate_of` returns whatever string a model volunteers in `gate_decision`,
+#: `gate`, `decision` or `status`, uppercased, so the two forms disagree on
+#: every verdict outside this list -- "NEEDS_REVISION" is adverse to an
+#: allowlist and acceptable to `!= "FAIL"`.
+GATE_ACCEPTED = ("PASS", "APPROVED", "OK", "UNKNOWN")
+
+
+def gate_accepted(verdict: Any) -> bool:
+    """Whether this verdict ends the repair loop, for BOTH arms.
+
+    The two loops used to ask this differently: the router here and the direct
+    loop in `evaluation/pipeline_runner.py` tested the allowlist, while this
+    arm's repair loop tested `!= "FAIL"`. Of the 266 stored quality reports
+    none carries a verdict outside PASS/FAIL, so nothing reported was moved by
+    it -- but a model that volunteers "NEEDS_REVISION" would have had the crew
+    arm stop repairing and the direct arm carry on, which is a difference in
+    how many passes each arm may spend. The allowlist wins because it is what
+    the router already used, so the crew arm was not even consistent with
+    itself. See evaluation/MEASURES.md section 9.
+
+    UNKNOWN is accepted on purpose: a report the gate cannot read is not a
+    refusal, and repairing on it spends a pass on nothing.
+    """
+    return str(verdict or "").strip().upper() in GATE_ACCEPTED
 
 
 class OrgFlowPipeline:
@@ -702,7 +748,7 @@ class OrgFlowPipeline:
                 if self.state.cycle >= MAX_REPAIR_CYCLES:
                     self.state.history.append("cycle budget spent -> handover")
                     return "accepted"
-                if self.state.gate in ("PASS", "APPROVED", "OK", "UNKNOWN"):
+                if gate_accepted(self.state.gate):
                     return "accepted"
                 targets = targets_of(
                     self.state.artifacts.get("quality_report"),
@@ -747,9 +793,21 @@ class OrgFlowPipeline:
                 the decision to enter this step at all.
                 """
                 while True:
+                    # No `or ["design"]`. The router only enters this step
+                    # with non-empty targets and the report does not change in
+                    # between, so the default was already unreachable -- but it
+                    # was a divergence in what each loop MAY edit: the direct
+                    # arm hands over instead of repairing something at random,
+                    # and a fall-back that aims a paid pass at the design on
+                    # the strength of nothing is not a rule either arm should
+                    # have. See evaluation/MEASURES.md section 9.
                     targets = targets_of(
                         self.state.artifacts.get("quality_report"),
-                        self.state.artifacts) or ["design"]
+                        self.state.artifacts)
+                    if not targets:
+                        self.state.history.append(
+                            "no target on re-entry -> handover")
+                        break
                     # The required fixes travel as an explicit instruction, not
                     # only as context: a crew re-running an artifact needs to
                     # be told what was wrong with the version it is replacing.
@@ -792,7 +850,10 @@ class OrgFlowPipeline:
                         self.state.artifacts.get("quality_report"))
                     self.state.history.append(
                         f"after repair {self.state.cycle}: gate {self.state.gate}")
-                    if self.state.gate != "FAIL":
+                    # The same predicate the router above and the direct arm's
+                    # loop use. This line read `!= "FAIL"` and was the one
+                    # place in either arm that did.
+                    if gate_accepted(self.state.gate):
                         break
                     if pipeline._out_of_time():
                         self.state.history.append("out of time -> handover")

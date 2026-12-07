@@ -257,6 +257,28 @@ def newly_unknown_feature_ids(key: str, before: Any, after: Any,
     return sorted(after_unknown - before_unknown)
 
 
+def any_target_refused(targets: Any, refused: Any) -> bool:
+    """True when a repair pass had at least one of its targets refused.
+
+    The weaker condition, and the one the CREW arm needs. That arm rewrites
+    the artifacts and re-reviews them in ONE kickoff, so its reviewer has read
+    every new version -- including any that is then refused and rolled back.
+    One refusal is therefore enough to make its verdict a description of a
+    state that is not in the store, and a verdict that approves an artifact
+    nobody kept let the arm leave the loop early and pay for fewer passes.
+
+    The direct arm does not need this: its `_accept` runs BEFORE its separate
+    re-review, so its verdict always describes exactly what the store holds,
+    and on a partial refusal its re-review is correct and must be kept. The
+    two arms ask different questions here because the review happens at
+    different points, and the property being equalised is "the stored verdict
+    describes the stored artifacts", not the shape of the test.
+    """
+    wanted = {str(t) for t in (targets or [])}
+    got = {str(r) for r in (refused or [])}
+    return bool(wanted & got)
+
+
 def all_targets_refused(targets: Any, refused: Any) -> bool:
     """True when a repair pass had every one of its targets refused.
 
