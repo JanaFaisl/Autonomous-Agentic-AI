@@ -153,10 +153,11 @@ def test_the_direct_arm_tells_the_agent_only_the_applicable_fixes(monkeypatch):
     real_db = agents.DatabaseAgent
 
     class Db(real_db):  # type: ignore[misc, valid-type]
-        def generate_schema(self, requirements, feedback=None):
+        def generate_schema(self, requirements, feedback=None, current=None):
             if feedback:
                 seen.append(list(feedback))
-            return real_db.generate_schema(self, requirements, feedback=feedback)
+            return real_db.generate_schema(self, requirements, feedback=feedback,
+                                           current=current)
 
     monkeypatch.setattr(agents, "DatabaseAgent", Db, raising=True)
     pr.run_pipeline(PROJECT, "key", condition="NOCREW_CYCLES", repair_cycles=1)

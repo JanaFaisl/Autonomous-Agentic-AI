@@ -180,6 +180,26 @@ def install_requests_stub(default_schema: Any = None) -> RequestsStub:
     """
     import requests
 
+    def _prompt_text(body: Dict[str, Any]) -> str:
+        """Every piece of text in one request body, system prompt included."""
+        parts: List[str] = []
+        system = body.get("system")
+        if isinstance(system, str):
+            parts.append(system)
+        elif isinstance(system, list):
+            parts += [str(b.get("text", "")) for b in system
+                      if isinstance(b, dict)]
+        for message in (body.get("messages") or []):
+            if not isinstance(message, dict):
+                continue
+            content = message.get("content")
+            if isinstance(content, str):
+                parts.append(content)
+            elif isinstance(content, list):
+                parts += [str(b.get("text", "")) for b in content
+                          if isinstance(b, dict)]
+        return "\n".join(parts)
+
     original_post = requests.post
     original_session_post = requests.Session.post
     calls: List[Dict[str, Any]] = []
@@ -188,7 +208,14 @@ def install_requests_stub(default_schema: Any = None) -> RequestsStub:
         body = kwargs.get("json") or {}
         calls.append({"url": url, "model": body.get("model"),
                       "has_schema": schema_in(body) is not None,
-                      "tool_choice": body.get("tool_choice")})
+                      "tool_choice": body.get("tool_choice"),
+                      # The prompt as it went out. Recorded because a parity
+                      # claim about what the two arms are told can only be
+                      # checked on the text the model actually receives -- a
+                      # test that greps the source for a shared helper passes
+                      # while one arm sends an instruction the other does not.
+                      # See evaluation/MEASURES.md section 8.
+                      "text": _prompt_text(body)})
         return _StubResponse(reply_for(body, len(calls), default_schema), url)
 
     requests.post = post                                    # type: ignore[assignment]

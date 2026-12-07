@@ -474,25 +474,44 @@ def run_pipeline(
             # FAIL readable afterwards.
             refused.append(dict(report or {}))
             cycle += 1
+            # Also stored as an artifact, not only in `cycles`, because
+            # `repair_eval._checklist_regressions` reads it from disk by this
+            # name and `org_flow` has written it since cc4bd32. In `cycles` it
+            # was readable by a human and invisible to the measure.
+            res.artifacts[f"quality_report_cycle{cycle - 1}"] = dict(report or {})
             history.append(f"repair {'+'.join(targets)} (cycle {cycle})")
             # In STEP_KEYS order, as `targets_of` returns them, so an
             # artifact is regenerated before anything downstream reads it.
             for target in targets:
+                # The version about to be replaced, handed to the agent so the
+                # pass edits it rather than producing the artifact again, and
+                # snapshotted under the same `_cycleN` key `org_flow` uses.
+                #
+                # Both halves were missing. Without `current=` this arm
+                # regenerated design and schema side by side and they came
+                # back inconsistent with each other, while the crew arm had
+                # been asking for an edit since `cc4bd32` -- the asymmetry
+                # that withdrew the defect claim (MEASURES.md section 8).
+                # Without the snapshot, `repair_eval` could not score this arm
+                # at all, so the one measure that detects divergence was
+                # blind to the only arm that diverged.
+                before = res.artifacts.get(target)
+                res.artifacts[f"{target}_cycle{cycle - 1}"] = before
                 if target == "database_schema":
                     fresh = _repair_call(res, "database", lambda: db_agent.generate_schema(
-                        requirements, feedback=fixes), history)
+                        requirements, feedback=fixes, current=before), history)
                     if fresh is not None and _accept("database_schema", fresh):
                         res.artifacts["database_schema"] = fresh
                         schema_ok = fresh
                 elif target == "design":
                     fresh = _repair_call(res, "design", lambda: design_agent.generate_design(
-                        requirements, feedback=fixes), history)
+                        requirements, feedback=fixes, current=before), history)
                     if fresh is not None and _accept("design", fresh):
                         res.artifacts["design"] = fresh
                         design_ok = fresh
                 elif target == "cycle_plan":
                     fresh = _repair_call(res, "planning", lambda: plan_agent.generate_cycle_plan(
-                        requirements, design_ok, feedback=fixes), history)
+                        requirements, design_ok, feedback=fixes, current=before), history)
                     if fresh is not None and _accept("cycle_plan", fresh):
                         res.artifacts["cycle_plan"] = fresh
                         plan_ok = fresh

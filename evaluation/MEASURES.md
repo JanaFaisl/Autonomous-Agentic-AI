@@ -992,6 +992,11 @@ not predict which projects discriminate (project 6 is High and tied); and a
 defect count exists only for a run that produced a design, which section 5
 qualifies.
 
+**WITHDRAWN as a statement about the framework, 2026-12-07.** The counts in
+the table are correct; the attribution is not. The arms did not run the same
+repair, and the difference between the two repair prompts points the same way
+as the result. See section 8.
+
 ### 3. The strongest result, and it is about cost
 
 | | CREWAI | NOCREW_CYCLES | ratio |
@@ -1012,6 +1017,12 @@ on this model. **The repair pass bought no measurable reduction in mechanical
 defects.** This contradicts the earlier free decomposition
 (NOCREW 4.30 -> CREW 3.40 -> CREWAI 1.00) read as "most of the effect is the
 repair pass", and that reading is withdrawn.
+
+**This section is itself withdrawn, 2026-12-07.** "Both arms ran the same
+bounded repair loop" is false: the loops are the same, the instruction inside
+them is not. The sentence that survives is narrower -- a repair pass that
+regenerates bought no measurable reduction -- and it says nothing about the
+repair pass CREWAI actually runs. See section 8.
 
 Gate verdicts differ and also do not reach significance: CREWAI 3 PASS / 3
 FAIL, NOCREW_CYCLES 1 PASS / 5 FAIL (Fisher p = 0.52 on the five-project
@@ -1078,6 +1089,127 @@ the fix carried no brace at all and could not test it.
    contaminated its pair, and that project 6 would favour CREWAI because it is
    High complexity. All three are recorded above with the data that refuted
    them.
+7. **The defect result in section 2 is confounded by a prompt asymmetry and is
+   withdrawn.** Section 8.
+
+## Synthesis, 2026-12-07: the arms were not running the same repair
+
+An arm-parity review of every change since the last audit found one asymmetry
+that matters, and it points the same way as the result reported in section 2.
+The finding is recorded here in full because the claim it withdraws was written
+in this file a day earlier.
+
+### What the two arms were actually told
+
+`cc4bd32` ("A repair pass now edits the artifact instead of regenerating it")
+fixed a real and well-diagnosed defect. Its own message states the mechanism:
+"a 32000-token regeneration at temperature returns a different design, which
+then mismatches the schema regenerated beside it in the same pass." The fix is
+to hand the agent the version being replaced and require a change-only edit.
+
+It was applied to `agents/crew_pipeline.py` and `agents/org_flow.py`. It was
+not applied to the direct loop. `git show --stat cc4bd32` touches
+`evaluation/pipeline_runner.py` in eleven lines, and all eleven are the
+`OPTIONAL_ARTIFACT_FILES` snapshot names -- not the repair.
+
+So from `cc4bd32` until today:
+
+| | CREWAI | NOCREW_CYCLES |
+|---|---|---|
+| the version being replaced | embedded whole in the task | **not sent** |
+| the instruction | "Return that same artifact with ONLY the required fixes applied. Keep every other field, id, name, ordering and value exactly as it is." | **"Produce a corrected design"** |
+| the operation requested | an edit | **a regeneration** |
+
+`core/prompts.py` carried, directly above the function responsible, the
+comment "It matters that all three say the same thing. The arms are compared on
+what the orchestration does, so a repair that reaches one agent with a
+different instruction than another would put wording inside the measurement."
+The comment was right and the code did not honour it.
+
+### Why this is not a theoretical objection
+
+From the stored runs of `runs_pass_vs_framework` and `runs_p6`:
+
+- All five repairing NOCREW_CYCLES runs regenerated **both** `design` and
+  `database_schema`, twice each (`cycles.repaired = {'database_schema': 2,
+  'design': 2}`; project 2 passed the gate and never repaired).
+- **Four of its five mechanical defects are `unbacked_affordances`** -- a
+  design element the schema cannot store. That is precisely the design/schema
+  divergence `cc4bd32` says regeneration causes.
+- On the crew side the edit instruction demonstrably held: in all four CREWAI
+  runs that have a `design_cycle0.json`, the screen count and the list of
+  screen names are identical before and after repair (16/16, 19/19, 9/9,
+  11/11).
+
+A second asymmetry travels with it. The direct arm's feedback channel was
+design-specific prose -- "the previous **design** was rejected ... add the
+missing **screens/components**" -- and it is the channel for the schema and
+plan agents too. Every one of the ten stored NOCREW_CYCLES repair passes
+included `database_schema`, so **every stored schema repair in this arm was
+told it was a rejected design.**
+
+### What is withdrawn, and what survives
+
+| claim | status |
+|---|---|
+| Section 2: defects 0.00 vs 0.83, "direction unanimous" | counts stand; **attribution to the framework withdrawn** |
+| Section 4: "both arms ran the same bounded repair loop" | **false** |
+| Section 4: "the repair pass bought no measurable reduction" | narrowed to: *a repair pass that regenerates* bought none |
+| Section 1: the composite null | unaffected in direction; it was a null either way |
+| Section 3: cost 2.44x, calls 15.3x, p = 0.031 | **stands**, and the asymmetry ran **against** CREWAI: the embedded artifact cost it 10-19k input tokens per target per pass, so equalising the arms narrows the ratio by of order 10% rather than widening it |
+
+The defect comparisons in the older directories are untouched: CREW and NOCREW
+have no repair loop at all, so no repair prompt separates them.
+
+### Fixed, 2026-12-07
+
+The repair addendum now lives in `core/prompts.py` as `repair_preamble` and
+`required_fixes_block`, and `agents/crew_pipeline.py` imports both rather than
+holding its own copy. `REPAIR_ARTIFACT_MAX_CHARS` moved there too: while only
+the crew module held it, there was no artifact size at which the two arms
+behaved alike. The three repairable agents take `current=`, the direct loop
+passes the version it is replacing, and the design-specific wording is now
+artifact-neutral. `tests/test_repair_prompt_parity.py` (21 tests) asserts the
+two arms' repair text is byte-identical for each repairable kind, drives the
+real loop rather than reimplementing it, and pins both fall-backs.
+
+Two further defects were fixed in passing. `with_review_feedback` iterated a
+string `feedback` character by character, turning one fix into a bullet per
+letter; both arms shared it, so it was never an asymmetry. And the direct arm
+now writes the `*_cycleN` snapshots, which closes limit 4 above: `repair_eval`
+was a CREWAI-only measure, and it had been blind to the only arm that
+diverged. A test asserts the snapshots cannot shift what the next pass aims at,
+since they share the dict handed to `targets_of`.
+
+### What this costs in data
+
+The NOCREW_CYCLES halves of `runs_pass_vs_framework` and `runs_p6` are not one
+dataset with any post-fix run. Sections 2 and 4 need a 6x2 resweep before any
+defect claim can be made; section 3 does not, and its direction is safe
+either way. `metrics.json` records `git_commit` and `git_dirty`, so which side
+of the change a run belongs to is readable per run rather than inferred.
+
+**The methodological point, which is worth more than the result it cost.** The
+suite was green at 777 tests when this shipped, and two of those tests claimed
+to assert exactly this parity -- by grepping the source for a function name.
+A test that greps for a shared helper cannot see an entire instruction present
+on one arm and absent from the other. Parity has to be asserted on the text
+the model receives.
+
+**And the first version of the new tests passed on the broken code.** Mutating
+one call site back to its old form -- dropping `current=` from the design
+repair alone -- left both new tests green, because the fixture they used aimed
+its pass at the schema and never at the design. Running that mutation is what
+exposed a second, worse problem: `_repair_call` swallows the agent's
+exception, so the shared repair fixture's stubs, whose signatures did not have
+`current`, turned every repair in three test files into a swallowed
+`TypeError`. Those files asserted on what was recorded *before* the call, so
+they reported passing while no repair landed at all. The stubs now require the
+version they are replacing, and a test asserts that a run whose `repaired`
+counter moved does not also carry "did not land" in its history. The lesson
+is narrower than "write tests": a test that exercises a path through a stub
+proves nothing until the mutation it is supposed to catch has been shown to
+fail it.
 
 ## Summary
 

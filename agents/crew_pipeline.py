@@ -59,7 +59,10 @@ from core.prompts import (
     build_planning_prompt,
     build_quality_prompt,
     build_support_prompt,
+    repair_preamble,
+    required_fixes_block,
 )
+from core.prompts import REPAIR_ARTIFACT_MAX_CHARS
 from core.design_catalog import expand as expand_catalog
 from core.instructor_json_mode import apply as _use_json_repair_mode
 from agents.quality_agent import _with_plan_defects
@@ -413,17 +416,15 @@ def _wall_clock_cap(seconds: int) -> Iterator[None]:
         signal.signal(signal.SIGALRM, previous)
 
 
-#: A repair pass has to see the whole artifact. Truncating it is worse than not
-#: embedding it at all: the agent is told to return "that same artifact with
-#: ONLY the required fixes applied", and JSON cut mid-structure leaves it to
-#: drop the tail or invent one -- which would measure truncation, not repair.
-#: The stored artifacts reach 47.4k characters for a design and 32.7k for a
-#: schema (runs_sonnet55_d32/CREWAI/run_1, all five designs over the 20000 this
-#: once was), and DESIGN_MAX_TOKENS permits well over that, so the cap sits far
-#: above any observed size and is only a guard against something pathological.
-#: Past it the block is omitted entirely and the pass degrades to the earlier
-#: behaviour, rather than handing the agent a lie.
-REPAIR_ARTIFACT_MAX_CHARS = 200_000
+#: The cap above which the artifact being repaired is omitted rather than
+#: truncated, re-exported from `core.prompts` where the repair text now lives.
+#: It is imported rather than defined here because the direct arm reads the
+#: same constant: when only this module held it, only this module's repair
+#: pass embedded the artifact at all. The name stays bound here so a test may
+#: lower this arm's cap -- but lowering one arm's alone makes the arms
+#: incomparable, which is the whole lesson of MEASURES.md section 8. The
+#: `from core.prompts import` above is what binds it; there is deliberately no
+#: assignment here, so the value cannot drift from the one the direct arm uses.
 
 #: CrewAI's own placeholder pattern, mirrored from
 #: `crewai.utilities.string_utils._VARIABLE_PATTERN`.
@@ -723,23 +724,16 @@ class UnifiedCrewPipeline:
                 # explicit change-only-this instruction. `self.seed` is what
                 # the run has so far, which for a repair target is exactly
                 # that version.
-                current = self.seed.get(key)
-                dump = (json.dumps(current, ensure_ascii=False)
-                        if current else "")
-                if dump and len(dump) <= REPAIR_ARTIFACT_MAX_CHARS:
-                    description += (
-                        f"\n\n### Repair, not regeneration\n"
-                        f"This is a repair pass over an existing {key}, whose "
-                        f"current version is below. Return that same artifact "
-                        f"with ONLY the required fixes applied. Keep every "
-                        f"other field, id, name, ordering and value exactly as "
-                        f"it is. Do not redesign, rename, reorder, add or "
-                        f"remove anything the fixes do not name: everything "
-                        f"downstream was built against this version, and a "
-                        f"change it does not ask for creates a new "
-                        f"inconsistency somewhere else.\n\n"
-                        f"### Current {key}\n```json\n{dump}\n```")
-                description += f"\n\n### Required fixes\n{self.extra_instruction[:4000]}"
+                # Both texts come from core.prompts, which the direct arm's
+                # three repairable agents also call through
+                # `with_review_feedback`. Held in one place because when this
+                # module held its own copy, this arm was the only one that
+                # asked for an edit instead of a regeneration -- see
+                # MEASURES.md section 8 and tests/test_repair_prompt_parity.py.
+                description += repair_preamble(key, self.seed.get(key),
+                                               REPAIR_ARTIFACT_MAX_CHARS)
+                description += required_fixes_block(
+                    self.extra_instruction[:4000])
             kwargs = {
                 "name": key,
                 "description": description,

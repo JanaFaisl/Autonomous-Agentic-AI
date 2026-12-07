@@ -70,23 +70,36 @@ def _install(monkeypatch, calls: List[str], first_verdict=None) -> None:
     class Db:
         def __init__(self, *a, **k): pass
 
-        def generate_schema(self, requirements, feedback=None):
+        def generate_schema(self, requirements, feedback=None, current=None):
             calls.append("database")
+            if feedback:
+                # A repair pass must arrive with the version it replaces. A
+                # stub that silently tolerated its absence is how the arms
+                # drifted apart unnoticed -- MEASURES.md section 8 -- and a
+                # stub whose signature lags the agent's turns the repair into
+                # a swallowed TypeError while the suite stays green.
+                assert current, "the schema repair was given nothing to edit"
             return dict(SCHEMA)
 
     class Design:
         def __init__(self, *a, **k): pass
 
-        def generate_design(self, requirements, feedback=None, schema=None, **k):
+        def generate_design(self, requirements, feedback=None, schema=None,
+                            current=None, **k):
             calls.append("design")
+            if feedback:
+                assert current, "the design repair was given nothing to edit"
             # The repair pass is the one that arrives with feedback.
             return dict(BAD_DESIGN) if feedback else dict(GOOD_DESIGN)
 
     class Plan:
         def __init__(self, *a, **k): pass
 
-        def generate_cycle_plan(self, requirements, design=None, feedback=None):
+        def generate_cycle_plan(self, requirements, design=None, feedback=None,
+                                current=None):
             calls.append("planning")
+            if feedback:
+                assert current, "the plan repair was given nothing to edit"
             return dict(PLAN)
 
     class Quality:
