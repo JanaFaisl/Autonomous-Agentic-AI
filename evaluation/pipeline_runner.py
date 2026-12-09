@@ -1,11 +1,35 @@
 """Live pipeline execution for the paper's evaluation.
 
-Three conditions share one artifact format so downstream analysis (scaffold build
-rate, traceability coverage) runs identically over any of them:
+Every condition shares one artifact format so downstream analysis (scaffold
+build rate, traceability coverage) runs identically over any of them:
 
-    B2  run_pipeline(...)                     full system, all six agents
-    B1  run_pipeline(..., skip_quality=True)  ablation, Quality agent removed
-    B0  run_baseline(...)                     single LLM call for every artifact
+    B0  run_baseline(...)                     single prompt, every artifact
+    B1  run_pipeline(..., skip_quality=True)  bare pipeline, Quality removed
+    B2  run_pipeline(...)                     bare pipeline, all six agents
+    B3  run_crew_pipeline(...)                one crew, one kickoff
+    NOCREW         run_pipeline(...)          matched pipeline
+    NOCREW_CYCLES  run_pipeline(repair_cycles=N)  matched + the shared repair
+    CREWAI         run_org_pipeline(...)      the framework arm
+
+"B2" read "full system, all six agents" until 2026-12-09. That was true when
+B0-B3 were the whole study and is now the opposite of true: B2 is the POOREST
+multi-agent arm here. It is the bare pipeline -- six agents and nothing else,
+with `core.direct_mode`'s two switches off, so it has no role framing and no
+schema enforcement.
+
+The word that earns a comparison is "matched". NOCREW is the arm that may be
+contrasted with CREWAI, because `core/direct_mode.py` restores to it the two
+things that are NOT the framework -- the role/goal/backstory text, in the
+`system` field, verbatim from the same `role_spec`, and schema enforcement,
+from the same Pydantic model -- so what remains between the two arms is the
+framework itself. B2 is a baseline, not a counterpart: a CREWAI/B2 difference
+bundles four variables and can attribute nothing. See evaluation/MEASURES.md,
+"Naming the arms".
+
+The condition name is also the stored directory name
+(``evaluation/runs/<condition>/project_<id>/``), so these labels are not
+renamed even when a better word exists: renaming one orphans its stored runs.
+The better words live in the paper's prose and in MEASURES.md.
 
 Each run persists its artifacts and metrics under
 ``evaluation/runs/<condition>/project_<id>/`` so a run can be analysed, rebuilt,

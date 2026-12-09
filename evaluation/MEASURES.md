@@ -1398,6 +1398,65 @@ That is the same failure as section 8's grep tests, found twice in two days,
 and the only reason it was found at all is that the mutation was actually run.
 Suite at 810 passed.
 
+## Naming the arms, 2026-12-09
+
+The condition labels are stored directory names, so they are never renamed --
+renaming one orphans its stored runs. These are the words for the prose, and
+the reason each is the right word.
+
+| condition | call it | what distinguishes it |
+|---|---|---|
+| B0 | single-prompt baseline | one call produces every artifact |
+| B1 | bare pipeline, Quality removed | the B2 ablation |
+| **B2** | **bare pipeline** | six agents and **nothing else** |
+| B3 | one crew, one kickoff | CrewAI owns the sequencing only |
+| NOCREW | **matched pipeline** | role framing and schema enforcement restored *without* the framework |
+| NOCREW_CYCLES | matched pipeline + shared repair | the same gate, targeting, budget and refusal guard |
+| CREWAI | the framework arm | manager, tools, memory, `context` |
+
+**"B2" was documented as "full system, all six agents"** from the era when
+B0-B3 were the whole study. That is now the opposite of true: B2 is the
+poorest multi-agent arm in the project. The docstring in
+`evaluation/pipeline_runner.py` is corrected.
+
+**The word that earns a comparison is "matched".** NOCREW may be contrasted
+with CREWAI because `core/direct_mode.py` restores to it the two things that
+are not the framework -- the role/goal/backstory text, verbatim from the same
+`role_spec`, in the `system` field; and schema enforcement, generated from the
+same Pydantic model `output_json` uses -- so what remains between the arms is
+the framework. B2 is a baseline, not a counterpart: a CREWAI/B2 difference
+bundles four variables (framework, role framing, schema enforcement, repair)
+and can attribute nothing to any of them. Measured, on `claude-sonnet-4-5`
+over the four shared projects, it does not even favour the framework: CREWAI
+0.9670 against B2 0.9798, 0 projects up and 3 down, p = 0.20.
+
+### Is B2 "multi-agent"? Two answers, and the distinction is the point
+
+**By decomposition, yes.** Six distinct agents, six distinct task prompts, six
+distinct artifacts, in a fixed order.
+
+**By agency, no** -- and the literature has a word for this. Xia, Deng, Dunn
+and Zhang (arXiv:2407.01489, FSE 2025) coined **agentless** for a design that
+"does not allow LLMs to autonomously decide future actions or operate with any
+complex tools", following instead "a simple ... process" of fixed phases. By
+that definition **every direct arm here is agentless** -- B2, NOCREW and
+NOCREW_CYCLES alike, since no agent in any of them chooses its next action.
+The word names the family, not one arm, and it is the literature's term for
+our side of the comparison. Their stated aim, "to help reset the baseline,
+starting point, and horizon" for agents, is this project's aim as well.
+
+**And a third answer, sharper than either.** In B2 specifically, the role,
+goal and backstory never reach the model at all: `ROLE_FRAMING` is off, so
+`payload_extras` returns `{}` and `system_field` passes its base through
+untouched. Five of its six requests carry no `system` field whatsoever. So as
+far as the model can tell, B2 is not six agents -- it is **six prompts**, each
+a stateless request with a different task description. "Agent" there is a
+property of our Python classes, an engineering convenience, not of anything
+the model is told.
+
+That is why the honest name is *bare pipeline* and not *multi-agent system*:
+the second invites the agentic reading, and nothing in B2 earns it.
+
 ## Summary
 
 | measure | verdict |
