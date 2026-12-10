@@ -188,6 +188,53 @@ def test_the_criteria_claim_nothing_the_guardrail_cannot_see():
     assert set(others) <= set(ARTIFACT_FILES)
 
 
+def test_no_criterion_demands_a_field_the_enforced_schema_forbids():
+    """The deadlock that cost a run, and it cannot be rebuilt.
+
+    `output_json` forces the output into a Pydantic model; the guardrail then
+    judges it against a text criterion. Both are CrewAI features, and they can
+    contradict: the first `cycle_plan` criterion asked for a `description` per
+    task, `CycleTaskModel` has `title` and no `description`, so the agent could
+    not comply however often it retried. Three retries burned and the run died
+    at the fourth task -- $1.05 for three of six artifacts. CrewAI detects none
+    of this; it spends the budget and raises.
+
+    So every field named in a criterion is backticked, and every backticked
+    name must exist somewhere in that task's model.
+    """
+    import re
+    import typing
+
+    from agents.crew_tools import _MODELS
+
+    def names(model, depth=0, seen=None):
+        seen = seen if seen is not None else set()
+        if model in seen or depth > 3:
+            return set()
+        seen.add(model)
+        out = set(model.model_fields)
+        for field in model.model_fields.values():
+            stack = [field.annotation]
+            while stack:
+                ann = stack.pop()
+                args = typing.get_args(ann)
+                stack.extend(args)
+                if hasattr(ann, "model_fields"):
+                    out |= names(ann, depth + 1, seen)
+        return out
+
+    for key, text in GUARDRAIL_DESCRIPTIONS.items():
+        model = _MODELS.get(key)
+        assert model is not None, f"no enforced model for {key}"
+        allowed = names(model)
+        cited = set(re.findall(r"`([a-z_][a-z0-9_]*)`", text))
+        assert cited, f"{key}'s criterion names no field in backticks"
+        missing = sorted(cited - allowed)
+        assert not missing, (
+            f"{key}'s criterion demands {missing}, which {model.__name__} "
+            f"cannot carry. Fields available: {sorted(allowed)}")
+
+
 def test_the_object_handed_over_is_crewais_class_carrying_our_text():
     from crewai.tasks.llm_guardrail import LLMGuardrail
 

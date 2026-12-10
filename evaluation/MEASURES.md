@@ -1826,6 +1826,101 @@ artifacts, at about **$4.32 for nothing**.
 run on project 2 pins it for $0.95 to $3.80, which is the order `RUNBOOK.md`
 already prescribes: cheapest first.
 
+### The pilot ran, 2026-12-10: $1.05, and the run was lost
+
+One run, project 2, `runs_crewai_native`, `claude-sonnet-5-5`, crewai 1.15.47,
+apparatus `b5a7d5a`, clean tree. **INCOMPLETE: three artifacts of six.**
+342.5 s, 143 calls, **$1.048**.
+
+Against the same project's CREWAI run, which completed:
+
+| task | CREWAI | CREWAI_NATIVE |
+|---|---|---|
+| requirements | 3 calls / $0.036 | 10 calls / $0.060 |
+| database_schema | 15 / $0.111 | 23 / $0.152 |
+| design | 16 / $0.280 | 19 / $0.238 |
+| cycle_plan | 3 / $0.098 | **never produced** |
+| quality_report | 19 / $0.268 | never reached |
+| support_package | 3 / $0.113 | never reached |
+| **run** | **98 / $1.070** | **143 / $1.048** |
+| completed | True | **False** |
+
+**The same money, 46% more calls, half the artifacts.**
+
+Retry counts are not persisted (`Task._guardrail_retry_counts` is private
+state), so the call deltas are the evidence: all three tasks that finished
+spent more calls than CREWAI's same task, which one validation each cannot
+account for. The guardrail was adverse at least once on every artifact it
+judged, and those three recovered.
+
+#### What killed it, and it is a deadlock between two CrewAI features
+
+```
+Exception: Task failed guardrail validation after 3 retries. Last error:
+The result does not fully comply with the guardrail. The guardrail requires
+every task to carry an id, a description, an owner role and an estimate. All
+14 tasks (T1-T14) have an id, an owner role (assigned_agent) and an estima...
+```
+
+`CycleTaskModel` carries `id`, `title`, `assigned_agent`, `priority`,
+`feature_ids`, `estimate`, `depends_on`. **There is no `description`.** So the
+criterion demanded a field `output_json` forbids. The agent could not comply on
+any attempt, the three retries were spent proving it, and then the framework
+raised and took the run.
+
+Two honest halves to that.
+
+**The criterion was my error** -- one word, `description` where the schema says
+`title`. It is fixed, every field a criterion names is now backticked, and
+`test_no_criterion_demands_a_field_the_enforced_schema_forbids` checks each
+name against that task's model. The mutation that restores the exact criterion
+which lost this run fails that test.
+
+**The failure mode is the framework's.** `output_json` and `guardrail` are both
+CrewAI features, they can contradict, and CrewAI detects none of it: no
+pre-flight, no warning, no distinction between "the agent can do better" and
+"the agent cannot do this at all". It spends the whole budget and raises. This
+is exactly what `applicable_fixes` and an empty `targets_of` exist to absorb on
+our side -- a fix nothing in the run can carry out is dropped, and a report
+that aims at nothing hands over instead of repairing. Those are two of the
+three pieces with nowhere to go in this arm, and the pilot priced their absence
+at one lost run for $1.05.
+
+#### The prediction, scored
+
+| part | outcome |
+|---|---|
+| 1. blind to `unbacked_affordances` | **not reached** -- the design passed its own guardrail; the cross-artifact question never arose |
+| 2. retries spent on feedback nothing can act on | **CONFIRMED**, and in the strongest available form: not merely unapplicable but impossible, three retries against an enforced schema |
+| 3. no cross-artifact repair | **not reached** |
+| 4. "Try again" is regeneration | **observed** -- each retry re-executed the task, which is where the call deltas come from |
+| 5. the most expensive arm in the project | **REFUTED** -- $1.048 against CREWAI's $1.070 on the same project, and the five-project floor was already costed below CREWAI |
+| 6. completion below CREWAI's pre-change 83% | **CONFIRMED** -- 0/1 |
+
+Four predictions have now been written before their runs in this file. The
+first three were refuted. This one scores 2 confirmed, 1 refuted, 1 observed
+and 2 unreached, and part 5 is the interesting miss: dropping the Flow and our
+gate saves about what six validations plus the retries cost, so the arm is not
+dearer -- it is the same price for less.
+
+#### What a five-project sweep would now be worth
+
+The one thing the pilot bought is the failure rate, and it is high: adverse at
+least once on 3 of 3 judged artifacts, and fatal on the 4th. With the
+criterion corrected the deadlock is gone, but the rate is not a function of
+that bug -- it was adverse on three artifacts that had no such contradiction.
+So the floor estimate ($11.03) is the wrong anchor and the middle one ($18.36)
+is optimistic.
+
+And n = 5 still caps the sign test at 0.0625, so a sweep cannot produce a
+significant quality claim whatever it finds. What it can produce is a
+completion rate and a cost, both of which the pilot already indicates. **The
+recommendation is not to buy the sweep**: re-run the one project to confirm the
+corrected criterion completes, and report the arm as a mechanism finding --
+single-artifact judging, verbatim feedback, no filter, no targeting, no
+regression guard, and a schema-versus-criterion deadlock the framework cannot
+see -- rather than as a quality comparison it is not powered to make.
+
 ### Status
 
 `agents/native_guardrails.py`, the `native_guardrails` flag on

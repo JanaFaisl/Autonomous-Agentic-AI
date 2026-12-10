@@ -113,44 +113,61 @@ CREWAI_GUARDRAIL_MAX_RETRIES = 3
 #: function receives. Written as a standard to meet rather than as a defect to
 #: hunt, which is the form `LLMGuardrail`'s prompt expects ("Ensure the
 #: following task result complies with the given guardrail").
+#:
+#: **Every field a criterion names is written in backticks and must exist in
+#: the Pydantic model `output_json` enforces for that task.** That rule was
+#: bought with a lost run, and the cost is recorded in MEASURES.md under
+#: "Condition CREWAI_NATIVE". The first version of the `cycle_plan` criterion
+#: asked for "an id, a description, an owner role and an estimate".
+#: `CycleTaskModel` has `id`, `title`, `assigned_agent` and `estimate` -- and
+#: no `description` at all. So the guardrail demanded a field the enforced
+#: schema forbids, the agent could not satisfy it however many times it tried,
+#: three retries burned and the run died at the fourth task with three of six
+#: artifacts delivered. `tests/test_crewai_native.py` now checks every
+#: backticked name against the model, so that deadlock cannot be rebuilt.
 GUARDRAIL_DESCRIPTIONS: Dict[str, str] = {
     "requirements": (
-        "The result must be a complete requirements specification. Every "
-        "feature carries an id, a name, user stories and acceptance criteria. "
-        "No field is a placeholder, a TODO or an empty string, and no "
-        "acceptance criterion is a vague quality wish such as 'the app should "
-        "be user-friendly' instead of a checkable condition."
+        "The result must be a complete requirements specification. Every entry "
+        "of `features` carries an `id`, a `name`, a `description`, "
+        "`user_stories` and `acceptance_criteria`. No field is a placeholder, "
+        "a TODO or an empty string, and no entry of `acceptance_criteria` is a "
+        "vague quality wish such as 'the app should be user-friendly' instead "
+        "of a checkable condition."
     ),
     "database_schema": (
-        "The result must be a complete database schema. Every table carries a "
-        "name, a purpose and at least one column; every column carries a name "
-        "and a type; exactly one column per table is the primary key. Every "
-        "relationship names the table it points to, the foreign key column "
-        "and the column it references, and both of those columns exist in "
-        "this schema."
+        "The result must be a complete database schema. Every entry of "
+        "`tables` carries a `name`, a `purpose` and at least one entry in "
+        "`columns`; every column carries a `name` and a `type`; exactly one "
+        "column per table has `pk` true. Every entry of `relationships` names "
+        "`to_table`, the foreign key column `fk` and the column `ref` it "
+        "points at, and both of those columns exist in this schema."
     ),
     "design": (
-        "The result must be a complete UI design. Every screen carries a "
-        "name, a purpose, the requirement ids it implements and its key "
-        "components; every component carries a catalog ref, a name, a styling "
-        "description and an interaction. No screen is empty, and no screen is "
-        "unreachable: some other screen's interaction, or the navigation, "
-        "leads to it."
+        "The result must be a complete UI design. Every entry of `screens` "
+        "carries a `name`, a `purpose`, the `feature_ids` it implements and "
+        "its `key_components`; every component carries a `ref`, a `name`, a "
+        "`styling` description and an `interaction`. No screen's "
+        "`key_components` is empty, and no screen is unreachable: some other "
+        "screen's `interaction`, or `navigation`, leads to it."
     ),
     "cycle_plan": (
-        "The result must be a complete development plan. Every task carries "
-        "an id, a description, an owner role and an estimate, and the risks "
-        "section names concrete risks rather than generic ones."
+        "The result must be a complete development plan. Every entry of "
+        "`tasks` carries an `id`, a `title`, an `assigned_agent`, a `priority` "
+        "and an `estimate`, and `risks` names concrete risks rather than "
+        "generic ones."
     ),
     "quality_report": (
-        "The result must be a complete quality report: it names the artifact "
-        "reviewed, a checklist with a result per item, issues with a severity "
-        "each, and required fixes that each name what to change and where."
+        "The result must be a complete quality report: `artifact_reviewed` "
+        "names what was reviewed, `checklist` carries a result per item, every "
+        "entry of `issues` carries a `severity`, an `item` and a `message`, "
+        "and every entry of `required_fixes` names what to change and where."
     ),
     "support_package": (
-        "The result must be a complete support package: it says how to run "
-        "what was delivered, how to operate it, and what to do when it fails, "
-        "with no section left as a placeholder."
+        "The result must be a complete support package: `app_documentation` "
+        "says how to run and operate what was delivered and what to do when "
+        "it fails, `baseline_artifacts` records what was delivered, and "
+        "`glossary` defines the terms it uses. No section is left as a "
+        "placeholder."
     ),
 }
 
