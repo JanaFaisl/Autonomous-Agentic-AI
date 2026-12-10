@@ -537,6 +537,19 @@ class UnifiedCrewPipeline:
     ) -> None:
         self.api_key = api_key
         self.full = full
+        #: Why construction failed, when it did. Empty otherwise.
+        #:
+        #: `_build` has three handlers that leave the pipeline empty and
+        #: return -- Agent, Task and Crew -- and all three used to discard the
+        #: exception. The cost of that showed up the first time CI ran this
+        #: suite on a machine without a warm environment: the only thing any
+        #: report could say was "CrewAI unavailable or crew not initialized",
+        #: which names the symptom and not one fact about the cause. A sweep
+        #: that loses the arm has to be re-run to find out why, and a re-run
+        #: of a paid arm is the expensive way to read an exception.
+        #:
+        #: It changes nothing an arm does. Only what a failure can say.
+        self.build_error: str = ""
         # Condition CREWAI_NATIVE. Attaches CrewAI's own `LLMGuardrail` to
         # every task and lets the framework own the quality verdict, the
         # feedback and the retry budget. Off everywhere else, so no stored arm
@@ -694,7 +707,8 @@ class UnifiedCrewPipeline:
             try:
                 with suppress_stderr():
                     self.agents[spec["key"]] = Agent(**kwargs)
-            except Exception:
+            except Exception as exc:
+                self._note_build_error(f"Agent({spec['key']})", exc)
                 self.agents = {}
                 return
 
@@ -799,7 +813,8 @@ class UnifiedCrewPipeline:
             try:
                 self.tasks[key] = Task(**kwargs)
                 self._task_order.append(key)
-            except Exception:
+            except Exception as exc:
+                self._note_build_error(f"Task({key})", exc)
                 self.tasks = {}
                 return
 
@@ -851,8 +866,19 @@ class UnifiedCrewPipeline:
                         crew_kwargs["manager_llm"] = llm
                         self.manager_degraded = True
                 self.crew = Crew(**crew_kwargs)
-        except Exception:
+        except Exception as exc:
+            self._note_build_error("Crew", exc)
             self.crew = None
+
+    def _note_build_error(self, where: str, exc: BaseException) -> None:
+        """Record the first construction failure, with its type and message.
+
+        First rather than last: the ones after it are consequences. The text
+        is truncated because it reaches `metrics.json`, and a 40 KB Pydantic
+        validation error in a metrics file is not a diagnosis either.
+        """
+        if not self.build_error:
+            self.build_error = f"{where}: {type(exc).__name__}: {exc}"[:2000]
 
     # ------------------------------------------------------------------
     @staticmethod
@@ -931,7 +957,11 @@ class UnifiedCrewPipeline:
         kickoff failed outright.
         """
         if not CREWAI_AVAILABLE or not self.crew:
-            return {"error": "CrewAI unavailable or crew not initialized",
+            # Name the cause when there is one. "not initialized" is the
+            # symptom, and a symptom is not something a sweep can act on.
+            why = ("CrewAI import unavailable" if not CREWAI_AVAILABLE
+                   else self.build_error or "crew not initialized")
+            return {"error": f"CrewAI unavailable or crew not initialized: {why}",
                     "artifacts": {}, "latency_s": {}}
 
         latency: Dict[str, float] = {}

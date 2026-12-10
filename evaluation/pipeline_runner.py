@@ -725,7 +725,10 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
                                    memory=memory,
                                    native_guardrails=native_guardrails)
     if not pipeline.crew:
-        res.errors["crew"] = "crew failed to initialize"
+        # With the reason, so a lost arm can be diagnosed from metrics.json
+        # rather than by paying for the run again.
+        why = getattr(pipeline, "build_error", "") or "no reason recorded"
+        res.errors["crew"] = f"crew failed to initialize: {why}"
         return res
 
     outcome = pipeline.run(project["input"])

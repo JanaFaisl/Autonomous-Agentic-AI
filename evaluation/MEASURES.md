@@ -2013,6 +2013,88 @@ carry no guardrail, checked directly. And `CREWAI_NATIVE` is in
 that can spend $11 to $44 without being asked for is not a default, so the arm
 runs only on an explicit `--arms CREWAI_NATIVE`.
 
+## Apparatus defect, 2026-12-10: the published repository could not build its own crew arm
+
+CI was added to this project today, and its first run failed. The cause is not
+in the change it was testing, and it is worth recording because it is the kind
+of defect a passing local suite cannot see.
+
+```
+tests/test_offline_arms.py::TestCrewaiRunsEndToEnd::
+  test_nothing_rejected_goes_out_and_the_count_is_honest  FAILED
+  PipelineResult.artifacts was {} -- "CrewAI unavailable or crew not initialized"
+1 failed, 853 passed, 4 skipped, 18 deselected
+```
+
+Reproduced in a clean virtualenv built only from `requirements.txt`. The real
+error, once the construction handlers were made to record one:
+
+```
+Crew: ImportError: ONNXMiniLM_L6_V2 requires chromadb.
+                   Install it with: pip install crewai[chromadb]
+```
+
+`core/constants.MEMORY_EMBEDDER` is `{"provider": "onnx"}`. In crewai,
+`chromadb` is an **extra** -- `chromadb~=1.5.9; extra == "chromadb"` in 1.15.47
+and in 1.15.51 alike, so this was never a version regression -- and
+`requirements.txt` never asked for it. So on a fresh install `Crew(...)` is
+never built, and **every arm that turns memory on, CREWAI and CREWAI_NATIVE,
+cannot initialize at all.**
+
+It passed locally for the whole study because this machine carries chromadb
+**1.1.1** from some earlier install: not the `~=1.5.9` crewai asks for, and not
+required by any file in the repository. A dependency only the environment
+supplies is not a dependency of the project, it is an accident, and an arm that
+depends on an accident is not reproducible. Anyone following `requirements.txt`
+to reproduce the paper's framework arm got a run that could not start, and
+nothing said why.
+
+### What was changed
+
+1. **`requirements.txt` asks for `crewai[chromadb]`**, with the error text
+   beside it. crewai then pins the compatible chromadb itself.
+2. **The three construction handlers record why they failed.**
+   `UnifiedCrewPipeline._build` has three `except` blocks -- Agent, Task, Crew
+   -- that leave the pipeline empty and return, and all three discarded the
+   exception. `build_error` now carries the first one, `run()` includes it in
+   its error string and `run_crew_pipeline` puts it in
+   `res.errors["crew"]`, so it reaches `metrics.json`. This is what turned the
+   failure from "not initialized" into the ImportError above, on its first
+   use. It changes nothing an arm does; only what a failure can say.
+3. **`tests/test_environment_contract.py`**, three tests: that
+   `requirements.txt` covers whatever `MEMORY_EMBEDDER` needs, that a crew with
+   `memory=True` actually builds, and that a planted construction failure
+   reaches the caller's report rather than dying silently.
+
+### Verified both ways
+
+| environment | result |
+|---|---|
+| this machine: crewai 1.15.47, chromadb 1.1.1 | **861 passed, 18 deselected** |
+| clean venv from `requirements.txt`: crewai 1.15.51, chromadb 1.5.9 | **861 passed, 18 deselected, 0 skipped** |
+
+The four skips in the CI run were the same cause: tests that skip when the
+crew cannot be constructed. With the extra declared, nothing skips.
+
+### What it does not change
+
+No stored run moves. Every paid run in this file was produced on this machine
+with chromadb 1.1.1, and that is now a recorded fact about the apparatus rather
+than an invisible one. The suite is offline and asserts that the embedder
+*imports*, never anything about its output, so a fresh install resolving
+chromadb 1.5.9 makes the tests runnable without making any claim about the
+stored runs. **Whether to upgrade this machine's chromadb to the version crewai
+asks for is a treatment question, not a housekeeping one -- the embedder is
+inside the CREWAI arm -- so it is left alone and noted here.**
+
+### And the point about CI
+
+The argument for adding the workflow was that 858 tests pinning the
+experiment's parity properties ran only when someone remembered to run them.
+The first run found a defect that had been in the repository for the whole
+study, that no local run could have found, and that broke the headline arm for
+every reader. That is a better argument than the one made for it.
+
 ## Summary
 
 | measure | verdict |
