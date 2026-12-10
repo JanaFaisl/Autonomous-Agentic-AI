@@ -1457,6 +1457,201 @@ the model is told.
 That is why the honest name is *bare pipeline* and not *multi-agent system*:
 the second invites the agentic reading, and nothing in B2 earns it.
 
+## Synthesis, 2026-12-10: the instrument measures what the prompt names
+
+Asked whether "number of unlinked tables and screens" could serve as a
+CREWAI/NOCREW_CYCLES comparison, and then whether design principles and rules
+could be added to it. Both were computed on `runs_pass_vs_framework`, the
+one-apparatus paired sweep. Nothing was spent. The answer to the question as
+asked is no, and the reason turned into the more useful finding.
+
+### 1. Unlinked screens: already measured, and one pair
+
+`unreachable_screens` over the delivered designs: CREWAI 0, NOCREW_CYCLES 1
+(`Upload Note`, project 4), from 64 and 65 screens. One non-tied pair in five.
+
+### 2. Unlinked tables: the raw measure runs against the framework, and is wrong
+
+A table the design never names, counted directly:
+
+| project | CREWAI | NOCREW_CYCLES |
+|---|---|---|
+| 1 | 6 / 19 | 3 / 16 |
+| 2 | 0 / 2 | 0 / 2 |
+| 3 | 8 / 15 | 6 / 15 |
+| 4 | 11 / 21 | 10 / 21 |
+| 5 | 5 / 12 | 4 / 12 |
+| **total** | **30 / 69 (43.5%)** | **23 / 66 (34.8%)** |
+
+Four pairs of five favour NOCREW_CYCLES, one ties. So the measure as proposed
+says the framework is *worse*.
+
+It should not be reported in either direction, because all 58 flagged tables
+are bridged by a foreign key to a table the design does name:
+
+    user_roles          -> roles, users
+    order_items         -> bouquets, orders
+    doctor_specialties  -> doctors, specialties
+    alert_notifications -> alerts, users
+
+These are junction and detail tables, which no screen names by design. The
+measure is counting normalisation depth, and CREWAI normalises more (69 tables
+against 66), so the raw form penalises it for that. Parsing the foreign keys --
+which these schemas write in a column's `notes` as free text, "FK to users.id",
+as well as in `relationships` -- and asking for a table that is neither named
+by the design nor reachable from a named one:
+
+| | CREWAI | NOCREW_CYCLES |
+|---|---|---|
+| truly orphaned storage | **0 / 69** | **0 / 66** |
+
+Zero against zero, 135 tables, ten runs. The existing Summary row for this
+measure ("tables weaker, screens null; not usable between the arms") stands,
+and this is the arithmetic behind it.
+
+### 3. The design-system family is saturated, and the checks are not vacuous
+
+Five deterministic checks over `design.json` alone, so clean of limit 8:
+
+| check | CREWAI | NOCREW_CYCLES |
+|---|---|---|
+| `undefined_component_refs` -- a ref the `ui_components` library never defines | 0 | 0 |
+| `off_palette_colors` -- a hex not in the declared `color_scheme` | 0 | 0 |
+| `off_set_icons` -- an icon outside the declared set | 0 | 0 |
+| `inert_screens` -- every component display-only | 0 | 0 |
+| `dangling_nav_items` -- a nav destination with no screen | 4 | 5 |
+
+The one row that moves is not a framework difference: three of five projects
+carry the identical defect in both arms, and it is a naming mismatch rather
+than a broken link -- the navigation offers `Home` and the screen is called
+`Dashboard`. Each of the five was mutation-checked on a real design (a planted
+`Nonexistent Widget`, `#123456`, `rocket`, an all-display-only screen, a
+`Teleporter` nav item); all five fire. The zeros are clean designs, not checks
+that cannot fail.
+
+### 4. Why they saturate, which is the finding
+
+`agents/design_agent.py`'s prompt names these rules itself:
+
+| the prompt says | the measure that then saturates |
+|---|---|
+| "a screen nothing opens is reported as an error" | `unreachable_screens` |
+| "NEVER invent a ref ... the design is sent back" | `undefined_component_refs` |
+| twelve icons, listed by name | `off_set_icons` |
+| `color_scheme` declared, then used | `off_palette_colors` |
+| "every requirement id must appear in at least one screen" | `req_has_screen` = 1.000 |
+
+So the ceiling is the prompt's work, not the framework's. The arms are being
+compared on properties that were guaranteed before either arm's orchestration
+began.
+
+### 5. The published heuristics are NOT saturated
+
+`core/heuristic_checks.py` implements the five of Nielsen's ten and
+Shneiderman's eight that admit a mechanical check over `design.json`
+(Nielsen 1994, CHI'94 152-158; Shneiderman et al. 2016, 6th ed. 3.3.4). After
+narrowing, on the paired sweep:
+
+| check | heuristic | CREWAI | NOCREW_CYCLES |
+|---|---|---|---|
+| `destructive_without_confirm` | N5 / S5+6 | 1 | 1 |
+| `committing_action_without_feedback` | N1 / S3 | 1 | 0 |
+| `no_back_affordance` | N3 | 0 | 0 |
+| `list_without_empty_state` | N10 | 7 | 7 |
+| `inputs_without_error_feedback` | N9 | 4 | 7 |
+| `component_count_out_of_band` | N8 | 4 | 1 |
+| `inconsistent_icon_for_component` | N4 / S1 | 0 | 0 |
+| `flow_without_closure` | S4 | 0 | 0 |
+
+**No row separates the arms** -- that is a sixth null, not a result. What the
+family does show is headroom: 33 defensible violations across ten delivered
+designs on rules nobody disputes, against zero on every rule the prompt
+states. `component_count_out_of_band` is the sharpest, because it asserts the
+prompt's own band: five screens are built with 5 components where the prompt
+asks for 6-12.
+
+### 6. What narrowing cost, and the precision discipline
+
+The first draft was eight one-line heuristics and about 290 flags, and seven
+of the eight were dominated by false positives. Six narrowings, each named in
+the module docstring and each pinned by a test that fails when the narrowing is
+reverted:
+
+| reported | why it is not a defect |
+|---|---|
+| `Sign Out Button` with no confirmation | no guideline asks to confirm a sign-out; 4 of 6 flags |
+| `Remove Item` from a Cart | Shneiderman 6 answers this with easy reversal, not confirmation |
+| `Sign In` with no back control | reached from a sign-out, but its own button opens Home: not a trap |
+| `Home Catalog` as an unreachable sub-screen | the nav item is `Home`; the match must run both ways |
+| `Order Confirmation` / `Profile` lists with no empty state | line items and account rows cannot be empty; `List Row` is one static row, not a collection |
+| `Search & Filters`, a Cart stepper, a sort dropdown, with no validation message | a search box and a bounded control have no invalid value to diagnose |
+| `Pinned Notice Editor`, "Limits text to 200 characters" | stating a limit is error prevention, a different rule |
+| `Icon Button`: `filter` then `heart`; then `Bottom Nav`: `home` then `user` | a generic ref carries a different icon per use; nav chrome shows the ACTIVE destination |
+
+The calibration target is deliberately **not** `design_checks`'s. That module
+is narrowed until the designs the gate passed on their own merits come back
+clean, because its claim is "this has a dangling reference". The claim here is
+"this does not do what the published heuristics ask", and a design the gate
+passed can still fail that -- the gate never asked. What is required instead is
+that every surviving flag be defensible one by one, which
+`tests/test_heuristic_checks.py` asserts screen by screen from fixtures copied
+out of the stored runs, and that the weakest surviving class be named: three
+of the eleven `inputs_without_error_feedback` flags are comment and message
+composers, where "Accepts message text" plausibly leaves the error path to the
+platform.
+
+### 7. Nothing here is scored, and nothing here reaches a prompt
+
+`core/heuristic_checks.py` is a separate module from `core.design_checks`
+because `defect_notes` and the run summary read `design_checks`, and both arms
+read those -- a check added there changes the treatment for every arm at once.
+`test_no_agent_gate_prompt_or_summary_imports_these_checks` asserts that no
+file under `agents/`, nor `core/prompts.py`, `core/design_checks.py`,
+`evaluation/pipeline_runner.py` or `evaluation/quality_eval.py`, mentions the
+module. The moment one of these checks reaches a prompt it stops being a
+measurement and becomes part of what is measured.
+
+### 8. And none of it could have produced a claim anyway
+
+n = 5. If one arm won all five pairs, the exact two-sided sign test gives
+2 x 0.5^5 = 0.0625, which is larger than 0.05. **No measure can reach
+significance on this apparatus, whatever it finds** -- the same arithmetic that
+declined the $21 resweep (see "The resweep was costed and NOT bought").
+
+### What the literature says about doing this with a model instead
+
+Asked, and the answer is against it. Automated UI-defect work splits the way
+this module does: narrow static analysis is accurate on a tightly defined
+defect (the Blob-listener analysis in `InspectorGuidget` reports 36 of 37
+instances, 97.37% precision), while model-based evaluation is not -- GPT-4o
+matched only 21.2% of the issues human experts found on web interfaces, did
+better on heuristics with checkable layout properties and worse on
+`Aesthetic and Minimalist Design` and `Flexibility and Efficiency of Use`, and
+in one study most of the issues a model described were not heuristic
+violations at all. Deque finds automated checks for 16 of 50 WCAG 2.1 AA
+criteria, about 32%, for the same reason.
+
+That matters here because our gate is not free: a repair kickoff is about 45%
+of a run (599 s / 184 calls with one against 333 s / 105 without). Feeding
+model-judged heuristic verdicts into it buys false positives at the price of
+repair passes. The deterministic checks are the ones worth having, and only
+for the rules that admit them.
+
+### Limit 9, for the paper
+
+**The null between the arms is measured on properties the design prompt
+already guarantees.** Eight of nine scored measures sit at the ceiling in both
+arms, and section 4 traces each ceiling to a line of the prompt. On rules the
+prompt does not state, the same delivered designs carry 33 defensible
+violations. So "the framework buys no quality" is established only over the
+measured set, and the measured set is close to the prompt's own checklist.
+This is a limit on the instrument. It does not weaken the cost result, and it
+does not license the opposite claim either: the heuristic family does not
+separate the arms, so nothing here says the framework would have won on a
+wider instrument. The honest statement is that a one-sentence brief plus a
+prompt this prescriptive leaves little for orchestration to do, and we have
+not measured an input where it would.
+
 ## Summary
 
 | measure | verdict |
@@ -1470,7 +1665,7 @@ the second invites the agentic reading, and nothing in B2 earns it.
 | Schema and scaffold validity | schema conformance usable; **SBR saturates at 100% in all three arms** -- report as a null, and note it measures renderability, not correctness |
 | Lower code bloat | measurable but **against the framework**; rename, move to discussion |
 | Reducing maintenance overhead | **not measured**; needs a change experiment |
-| Number of unlinked tables and screens | **USABLE against B0 for plan tasks** (55.1% vs 4.2%, survives strict normalisation); tables weaker, screens null; not usable between the arms |
+| Number of unlinked tables and screens | **USABLE against B0 for plan tasks** (55.1% vs 4.2%, survives strict normalisation); tables weaker, screens null; not usable between the arms; between the arms, truly orphaned storage is 0 vs 0 once foreign keys are resolved -- see Synthesis 2026-12-10 |
 
 **The pattern across all ten.** On one-sentence inputs most binary pass/fail
 measures saturate (completion, unlinked screens, end-to-end alignment, render,
