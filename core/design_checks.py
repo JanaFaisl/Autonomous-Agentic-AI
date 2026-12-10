@@ -128,8 +128,21 @@ def unreachable_screens(design: Any) -> List[str]:
     screens = _screens(design)
     if len(screens) < 2:
         return []
-    nav = " ".join(str(x) for x in
-                   ((design.get("navigation") or {}).get("items") or []))
+    # `navigation` is a free-form field in the schema, so a model may return a
+    # dict with "items", a bare list of screen names, or a single string. Every
+    # other helper in this file tolerates the shapes it is given; this one used
+    # to assume the dict and raised AttributeError on the other two, taking the
+    # whole design check down with it.
+    nav_field = design.get("navigation")
+    if isinstance(nav_field, dict):
+        nav_items = nav_field.get("items") or []
+    elif isinstance(nav_field, (list, tuple)):
+        nav_items = list(nav_field)
+    elif isinstance(nav_field, str):
+        nav_items = [nav_field]
+    else:
+        nav_items = []
+    nav = " ".join(str(x) for x in nav_items)
     out: List[str] = []
     for index, screen in enumerate(screens):
         if index == 0:
@@ -176,6 +189,78 @@ def unbacked_affordances(design: Any, schema: Any) -> List[Dict[str, str]]:
                     "affordance": rule["affordance"],
                     "needs": " or ".join(rule["needs"][:3]),
                 })
+    return out
+
+
+def _singular(word: str) -> str:
+    """Depluralisation good enough to match a table name against prose.
+
+    The first version dropped a trailing "s" and nothing else, which turned
+    `categories` into `categorie` and `specialties` into `specialtie` while a
+    design says "category" and "specialty". Seven of the nineteen tables
+    `orphan_tables` flagged across the twelve pooled runs were that bug and
+    nothing else, so the -ies and -es endings are handled here.
+    """
+    if len(word) <= 3 or not word.endswith("s") or word.endswith("ss"):
+        return word
+    if word.endswith("ies"):
+        return word[:-3] + "y"
+    if word.endswith(("ches", "shes", "sses", "xes", "zes")):
+        return word[:-2]
+    return word[:-1]
+
+
+def orphan_tables(design: Any, schema: Any) -> List[str]:
+    """Tables the design never uses: the mirror image of `unbacked_affordances`.
+
+    DELIBERATELY NOT in `defect_notes` or `summary`, and not part of the
+    pre-registered composite. `defect_notes` is read by `agents/design_agent`
+    and rebuilt by the crew path, so adding a check to it would change what
+    both arms are told and therefore what the experiment measures. This is a
+    candidate measure awaiting pre-registration in `evaluation/MEASURES.md`;
+    wire it in only as a recorded apparatus change.
+
+    Why it exists. `unbacked_affordances` counts one direction of
+    design/schema inconsistency -- a design element with no storage behind it.
+    Nothing counted the other direction, a table nothing on screen ever
+    touches, and the gate's own reports raise both ("the design shows data the
+    schema cannot store" and "the database includes favourites ... none of
+    which any requirement asks for"). A one-directional measure favours
+    whichever arm happens to err in the direction it cannot see.
+
+    A table counts as used when every token of its name appears somewhere in
+    the design, singularised, not necessarily adjacent: `note_comments` is
+    used by a design that says "Comments" on a "Note Detail" screen. Matching
+    the full table name as a substring instead would measure naming
+    convention, not coverage -- it judged 14 of 21 tables orphaned in a design
+    that plainly covered them.
+
+    **IT FAILED VALIDATION. Do not use it as a defect measure.** Checked
+    against the twelve pooled runs of `runs_pass_vs_framework` + `runs_p6`, it
+    flagged nineteen tables, of which the gate's own reports name **none**.
+    Seven were the depluralisation bug now fixed in `_singular`. Another seven
+    are infrastructure that correctly has no screen -- `auth_tokens`,
+    `user_sessions`, `password_reset_tokens`, `email_verification_tokens`,
+    `audit_logs` -- and no exclusion rule for them is written here, because
+    choosing one is a judgment that belongs in a pre-registration rather than
+    in a helper. Five remain plausible, by inspection only. "No screen touches
+    this table" is therefore not "this table is a defect", and the arm
+    comparison built on this function in `evaluation/MEASURES.md` was
+    withdrawn for that reason. It is kept, unwired, as the starting point for
+    a measure that excludes infrastructure.
+    """
+    if not isinstance(schema, dict) or not isinstance(design, dict):
+        return []
+    words = set(re.findall(r"[a-z]+", json.dumps(design, ensure_ascii=False).lower()))
+    words |= {_singular(w) for w in words}
+    out: List[str] = []
+    for table in (schema.get("tables") or []):
+        if not isinstance(table, dict):
+            continue
+        name = str(table.get("name") or "").lower()
+        tokens = [_singular(part) for part in name.split("_") if part]
+        if tokens and not all(token in words for token in tokens):
+            out.append(name)
     return out
 
 

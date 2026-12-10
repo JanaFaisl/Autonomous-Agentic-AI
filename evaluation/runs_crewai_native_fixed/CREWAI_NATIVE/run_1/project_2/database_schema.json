@@ -1,0 +1,189 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores registered users (role: User). Each user owns their own tasks and can only access those tasks.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Login identifier; stored in lowercase"
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Hashed password (e.g. bcrypt); never store plain text"
+        },
+        {
+          "name": "display_name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional display name"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "CURRENT_TIMESTAMP",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "CURRENT_TIMESTAMP",
+          "notes": "Updated on every modification"
+        }
+      ],
+      "indexes": [
+        "email"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "tasks",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "A user owns many tasks; the foreign key user_id is located in tasks"
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "purpose": "Stores tasks created by users, including title, optional description and due date, and completion status (supports create, complete/uncomplete, delete, view and filter).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Foreign key to users.id; ON DELETE CASCADE. All queries must be scoped by user_id so users only access their own tasks"
+        },
+        {
+          "name": "title",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Required; empty or blank titles are rejected by validation (CHECK length(trim(title)) > 0)"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional task description"
+        },
+        {
+          "name": "due_date",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional due date"
+        },
+        {
+          "name": "is_completed",
+          "type": "boolean",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "false",
+          "notes": "Completion status; new tasks are incomplete; used for Active/Completed filters"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Set when marked complete; reset to NULL when unmarked"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "CURRENT_TIMESTAMP",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "CURRENT_TIMESTAMP",
+          "notes": "Updated on every modification"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "user_id, is_completed",
+        "user_id, created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each task belongs to exactly one user; ON DELETE CASCADE"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "PostgreSQL is the database, so uuid primary keys use gen_random_uuid() as the default.",
+    "Only one user role (User) exists, so no roles table is needed and role is not stored.",
+    "Authentication is required to enforce per-user task access, so a users table with email and password_hash is included.",
+    "Tasks are permanently deleted (hard delete) as required, so there is no soft-delete column; deleting a user cascades to delete their tasks.",
+    "Completion status is modeled as a boolean is_completed with an optional completed_at timestamp; Active/Completed filters use is_completed.",
+    "Due date is optional and stored as a timestamp because only the listed common SQL types are used.",
+    "No many-to-many relationships exist in the requirements (no tags, categories, sharing or assignment), so no junction tables are created.",
+    "Title is required (non-null and non-blank); the maximum title length is assumed to be 255 characters.",
+    "Composite indexes on (user_id, is_completed) and (user_id, created_at) support fast per-user list and filter queries to meet the 2-second load target at 100 concurrent users.",
+    "HTTPS, uptime and usability requirements are handled at the infrastructure and application levels and do not require extra tables."
+  ]
+}

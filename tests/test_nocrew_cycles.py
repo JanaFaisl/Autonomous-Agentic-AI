@@ -215,7 +215,7 @@ def _install_fake_agents(monkeypatch, calls: List[str], verdict: str,
     class Db:
         def __init__(self, *a, **k): pass
 
-        def generate_schema(self, requirements, feedback=None):
+        def generate_schema(self, requirements, feedback=None, current=None):
             calls.append("database")
             if feedback and break_repair:
                 return {"error": "the model refused"}
@@ -231,7 +231,8 @@ def _install_fake_agents(monkeypatch, calls: List[str], verdict: str,
     class Plan:
         def __init__(self, *a, **k): pass
 
-        def generate_cycle_plan(self, requirements, design=None, feedback=None):
+        def generate_cycle_plan(self, requirements, design=None, feedback=None,
+                                current=None):
             calls.append("planning")
             return dict(_PLAN)
 

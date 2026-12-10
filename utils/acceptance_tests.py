@@ -44,6 +44,8 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Set, Tuple
 
+from utils.code_scaffold import pk_is_autoincrement
+
 # Column types, mapped to a value SQLite will accept. The scaffold's DDL uses
 # these type names (see DatabaseAgent.generate_ddl), so the mapping follows the
 # schema rather than guessing from the column name.
@@ -69,10 +71,15 @@ def _primary_key(table: Dict[str, Any]) -> str:
 
 
 def _is_autoincrement(table: Dict[str, Any], pk: str) -> bool:
-    for column in table.get("columns") or []:
-        if isinstance(column, dict) and column.get("name") == pk:
-            return _base_type(column.get("type")) in _INT_TYPES
-    return False
+    """Delegates to the scaffold's definition -- see `pk_is_autoincrement`.
+
+    These generated tests assert against generated routes, so the two must
+    answer this question identically. They did not: this used to test
+    `_base_type` (which strips modifiers) against `_INT_TYPES` (which includes
+    `tinyint` and `mediumint`), while the routes used a narrower rule.
+    `_INT_TYPES` is still used for sample values, where the wider set is right.
+    """
+    return pk_is_autoincrement(table, pk)
 
 
 def _sample_value(column: Dict[str, Any], token: str) -> Any:

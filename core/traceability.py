@@ -185,3 +185,109 @@ def change_impact(matrix: Dict[str, Any], feature_ids: List[str]) -> Dict[str, A
     order = ["database", "design", "planning", "quality", "support"]
     impact["steps_to_rerun"] = [s for s in order if s in steps]
     return impact
+
+
+# ---------------------------------------------------------------------------
+# Whether a repair pass may be accepted
+# ---------------------------------------------------------------------------
+# Both repair loops -- `agents/org_flow` for the crew arm and the cycle block in
+# `evaluation/pipeline_runner` for the direct one -- ask this question, so it is
+# defined once here. If the two arms answered it differently, the measured gap
+# between them would be ours rather than the framework's.
+
+#: Where each repairable artifact cites a requirement's feature id.
+_FEATURE_REF_PATH = {
+    "design": ("screens", "feature_ids"),
+    "cycle_plan": ("tasks", "feature_ids"),
+}
+
+
+def declared_feature_ids(requirements: Any) -> set:
+    """The feature ids the specification actually defines."""
+    if not isinstance(requirements, dict):
+        return set()
+    return {str(f.get("id")) for f in (requirements.get("features") or [])
+            if isinstance(f, dict) and f.get("id")}
+
+
+def unknown_feature_ids(key: str, artifact: Any, requirements: Any) -> set:
+    """Feature ids `artifact` cites that the requirements do not define."""
+    path = _FEATURE_REF_PATH.get(key)
+    if not path or not isinstance(artifact, dict):
+        return set()
+    collection, field = path
+    declared = declared_feature_ids(requirements)
+    cited: set = set()
+    for item in (artifact.get(collection) or []):
+        if not isinstance(item, dict):
+            continue
+        for value in (item.get(field) or []):
+            if value is not None:
+                cited.add(str(value))
+    return cited - declared
+
+
+def newly_unknown_feature_ids(key: str, before: Any, after: Any,
+                              requirements: Any) -> List[str]:
+    """The undefined feature ids a repair would ADD, sorted; empty to accept.
+
+    The first paid run of the repair loop is the reason this exists. The gate
+    asked for a two-part fix: add an authentication feature to the REQUIREMENTS
+    (its own example named it F5), then point the Sign In, Create Account and
+    Profile screens at it instead of F4. The requirements are deliberately not
+    repairable -- rewriting the specification mid-run would leave the schema,
+    design and plan describing a different project -- so the loop applied the
+    half it could reach. Three screens then cited F5 against a specification
+    defining F1 to F4, and deterministic traceability was measurably worse than
+    before the repair.
+
+    Half of a cross-artifact fix is worse than none of it, so a repair that
+    cites MORE undefined ids than the version it replaces is not accepted. A
+    specification declaring no ids at all disables the check, since every
+    citation would otherwise be "unknown" and no repair could ever land, and an
+    equal count is accepted -- the rule refuses regression, not pre-existing
+    damage.
+    """
+    if not declared_feature_ids(requirements):
+        return []
+    after_unknown = unknown_feature_ids(key, after, requirements)
+    before_unknown = unknown_feature_ids(key, before, requirements)
+    if len(after_unknown) <= len(before_unknown):
+        return []
+    return sorted(after_unknown - before_unknown)
+
+
+def any_target_refused(targets: Any, refused: Any) -> bool:
+    """True when a repair pass had at least one of its targets refused.
+
+    The weaker condition, and the one the CREW arm needs. That arm rewrites
+    the artifacts and re-reviews them in ONE kickoff, so its reviewer has read
+    every new version -- including any that is then refused and rolled back.
+    One refusal is therefore enough to make its verdict a description of a
+    state that is not in the store, and a verdict that approves an artifact
+    nobody kept let the arm leave the loop early and pay for fewer passes.
+
+    The direct arm does not need this: its `_accept` runs BEFORE its separate
+    re-review, so its verdict always describes exactly what the store holds,
+    and on a partial refusal its re-review is correct and must be kept. The
+    two arms ask different questions here because the review happens at
+    different points, and the property being equalised is "the stored verdict
+    describes the stored artifacts", not the shape of the test.
+    """
+    wanted = {str(t) for t in (targets or [])}
+    got = {str(r) for r in (refused or [])}
+    return bool(wanted & got)
+
+
+def all_targets_refused(targets: Any, refused: Any) -> bool:
+    """True when a repair pass had every one of its targets refused.
+
+    Such a pass leaves the store holding the PRE-repair artifacts, so the
+    verdict stored beside them must be the one the pass was aimed at, not the
+    re-review of artifacts that were discarded. Both loops ask this, for the
+    same reason, so it is defined here with the acceptance rule.
+    """
+    wanted = {str(t) for t in (targets or [])}
+    got = {str(r) for r in (refused or [])}
+    return bool(wanted) and wanted <= got
+

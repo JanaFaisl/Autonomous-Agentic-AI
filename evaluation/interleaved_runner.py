@@ -97,6 +97,13 @@ from evaluation.projects import PROJECTS  # noqa: E402
 # inside the run functions, so patching the module now reaches both paths.
 import core.constants as _constants  # noqa: E402
 
+# This runs on IMPORT, and `evaluation/crew_vs_direct` imports this module for
+# `run_pipeline` and friends -- so it inherits this budget too, for every arm of
+# every sweep. That is intended (both harnesses must agree with the stored runs)
+# but it is a side effect of an import, so: do not make this lazy, do not move
+# it into a function, and do not remove the import from crew_vs_direct without
+# applying the same value there. `tests/test_design_budget_provenance.py` locks
+# the consequence that matters -- what a run records equals what it sends.
 _DESIGN_MAX_TOKENS = int(os.environ.get("EVAL_DESIGN_MAX_TOKENS", "16000"))
 _constants.DESIGN_MAX_TOKENS = _DESIGN_MAX_TOKENS
 

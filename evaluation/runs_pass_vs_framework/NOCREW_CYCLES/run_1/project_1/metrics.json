@@ -1,0 +1,158 @@
+{
+  "condition": "NOCREW_CYCLES/run_1",
+  "project_id": 1,
+  "domain": "E-commerce / logistics",
+  "complexity": "Medium",
+  "user_input": "A flower delivery app where customers can browse flowers, place orders, and get them delivered to their door.",
+  "latency_s": {
+    "requirements": 16.4,
+    "database": 199.04,
+    "design": 287.95,
+    "planning": 12.08,
+    "quality": 67.22,
+    "support": 11.81
+  },
+  "fallbacks": {
+    "database": 3,
+    "design": 3,
+    "planning": 1,
+    "quality": 3,
+    "support": 1
+  },
+  "token_counters": {},
+  "tool_usage": {},
+  "usage_per_task": {},
+  "cycles": {
+    "budget": 2,
+    "passes": 2,
+    "gate": "FAIL",
+    "repaired": {
+      "database_schema": 2,
+      "design": 2
+    },
+    "rolled_back": [],
+    "history": [
+      "cycle 0: gate FAIL",
+      "repair database_schema+design (cycle 1)",
+      "after repair 1: gate FAIL",
+      "cycle 1: gate FAIL",
+      "repair database_schema+design (cycle 2)",
+      "after repair 2: gate FAIL"
+    ],
+    "refused_reports": [
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": {},
+        "issues": [
+          {
+            "severity": "Medium",
+            "item": "Occasion filters",
+            "message": "Shop Home chips (Birthday, Anniversary, Valentine's, Sympathy) and Filter Sheet options (Birthday, Wedding, Thank You, Get Well) list different occasions, and Edit Bouquet offers a single-select Occasion dropdown while the database allows many occasions per product."
+          },
+          {
+            "severity": "Medium",
+            "item": "Guest browsing vs cart",
+            "message": "The design offers 'Browse as guest' with add-to-cart, but carts.user_id is NOT NULL and the requirements never define guest access, so guests have no way to hold a cart."
+          },
+          {
+            "severity": "Medium",
+            "item": "Design data missing from schema",
+            "message": "The design shows data the schema cannot store: a human-readable order number (#BD-20418), product and driver ratings, saved/favourite bouquets, and a user avatar photo."
+          },
+          {
+            "severity": "Medium",
+            "item": "Privacy and account deletion",
+            "message": "The 30-day purge requirement is not fully supported because orders keep a PII snapshot (recipient, address, phone) tied to users.id with no anonymize or delete rule, and only some address fields (line1, phone) are marked for encryption."
+          },
+          {
+            "severity": "Medium",
+            "item": "Live map tracking",
+            "message": "The Order Tracking map shows a live driver pin, route and ETA, but the schema has no driver location or ETA storage, and the tracking source is only order_status_history."
+          }
+        ],
+        "required_fixes": [
+          "Use one occasion list sourced from the occasions table across Shop Home, Filter Sheet and Edit Bouquet, and support multi-select occasions in Edit Bouquet.",
+          "Either remove guest add-to-cart (require sign-in at cart or checkout) or add a guest cart model such as a session-based or nullable-user cart.",
+          "Add schema support for order_number, avatar_url, and any ratings/favourites shown in the design, or remove those elements from the design.",
+          "Define a deletion strategy for orders and PII (anonymize or purge order snapshot fields within 30 days), and mark all address and contact fields for encryption."
+        ],
+        "recommendations": [
+          "Add a driver_locations table or a real-time channel for driver position and ETA, and device push-token storage for notifications.",
+          "Add a CHECK constraint on orders.status and users.role, and use a composite primary key on junction tables.",
+          "Specify a password reset flow and how driver and admin accounts are provisioned."
+        ]
+      },
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": {},
+        "issues": [
+          {
+            "severity": "Medium",
+            "item": "Guest cart model",
+            "message": "The design requires sign-in before Add to Cart so every cart belongs to a user, but the database supports guest carts (session_token, nullable user_id, merge on login) and its assumptions say guests can add to cart and sign in only at checkout."
+          },
+          {
+            "severity": "Medium",
+            "item": "Favourites and ratings",
+            "message": "The design explicitly excludes ratings and favourites (no heart or rating icons), yet the database includes favourites, bouquet_reviews, bouquets.average_rating and rating_count, none of which any requirement asks for, and the favourites purpose cites a heart icon that does not exist in the design."
+          },
+          {
+            "severity": "Medium",
+            "item": "users.full_name encryption",
+            "message": "users.full_name is documented as encrypted at rest but is typed varchar(150) and lacks the _encrypted naming used elsewhere, so application-level ciphertext may not fit and the encryption convention is inconsistent."
+          },
+          {
+            "severity": "Medium",
+            "item": "Notification preferences, push tokens and ETA",
+            "message": "The design has a Delivery Notifications toggle, push notifications and an ETA caption on Order Tracking, but the database has no column for the notification preference, no device or push token storage, and no estimated delivery time field."
+          },
+          {
+            "severity": "Medium",
+            "item": "Order status model",
+            "message": "The design shows one four-step status (Paid, Preparing, Out for Delivery, Delivered), while the database has separate, differing status vocabularies in orders.status (including ready_for_delivery, pending_payment) and deliveries.status (assigned, picked_up) with no defined mapping or sync rule."
+          }
+        ],
+        "required_fixes": [
+          "Align the cart model: either allow guest add-to-cart in the design or remove guest-cart fields and logic (session_token, merge) from the database and its assumptions.",
+          "Remove favourites and bouquet_reviews tables and the rating columns on bouquets, or add matching requirements and design screens for them.",
+          "Change users.full_name to a text column named full_name_encrypted, or otherwise ensure the ciphertext fits.",
+          "Add database support for notification preference and push device tokens plus an estimated delivery time, and document how orders.status and deliveries.status map to the four customer-facing statuses."
+        ],
+        "recommendations": [
+          "Make the order_number format consistent between the design example (BD-10482) and the database example (BD-20261206-0001).",
+          "Add a requirement for delivery fee rules and time slot definitions so the $6.00 fee and slot labels are traceable to requirements.",
+          "Define the real-time update mechanism (WebSocket or polling interval) as a non-functional requirement for tracking latency."
+        ]
+      }
+    ]
+  },
+  "crews": {},
+  "manager_degraded": false,
+  "errors": {},
+  "total_latency_s": 594.52,
+  "language": "en",
+  "completed": true,
+  "default_model": "claude-sonnet-5-5",
+  "temperature_sent": null,
+  "design_max_tokens": 32000,
+  "default_max_tokens": 16000,
+  "schema_enforced": {
+    "emit_cycle_plan": true,
+    "emit_database_schema": true,
+    "emit_design": false,
+    "emit_quality_report": true,
+    "emit_requirements": true,
+    "emit_support_package": true
+  },
+  "crewai_version": "1.15.47",
+  "git_commit": "da4204f807adba33868421a803548cd09460be84",
+  "git_dirty": false
+}

@@ -1,11 +1,39 @@
 """Live pipeline execution for the paper's evaluation.
 
-Three conditions share one artifact format so downstream analysis (scaffold build
-rate, traceability coverage) runs identically over any of them:
+Every condition shares one artifact format so downstream analysis (scaffold
+build rate, traceability coverage) runs identically over any of them:
 
-    B2  run_pipeline(...)                     full system, all six agents
-    B1  run_pipeline(..., skip_quality=True)  ablation, Quality agent removed
-    B0  run_baseline(...)                     single LLM call for every artifact
+    B0  run_baseline(...)                     single prompt, every artifact
+    B1  run_pipeline(..., skip_quality=True)  bare pipeline, Quality removed
+    B2  run_pipeline(...)                     bare pipeline, all six agents
+    B3  run_crew_pipeline(...)                one crew, one kickoff
+    NOCREW         run_pipeline(...)          matched pipeline
+    NOCREW_CYCLES  run_pipeline(repair_cycles=N)  matched + the shared repair
+    CREWAI         run_org_pipeline(...)      the framework arm
+    CREWAI_NATIVE  run_crew_pipeline(native_guardrails=True)
+                                              the framework arm with the
+                                              framework's OWN quality
+                                              mechanism and none of ours
+
+"B2" read "full system, all six agents" until 2026-12-09. That was true when
+B0-B3 were the whole study and is now the opposite of true: B2 is the POOREST
+multi-agent arm here. It is the bare pipeline -- six agents and nothing else,
+with `core.direct_mode`'s two switches off, so it has no role framing and no
+schema enforcement.
+
+The word that earns a comparison is "matched". NOCREW is the arm that may be
+contrasted with CREWAI, because `core/direct_mode.py` restores to it the two
+things that are NOT the framework -- the role/goal/backstory text, in the
+`system` field, verbatim from the same `role_spec`, and schema enforcement,
+from the same Pydantic model -- so what remains between the two arms is the
+framework itself. B2 is a baseline, not a counterpart: a CREWAI/B2 difference
+bundles four variables and can attribute nothing. See evaluation/MEASURES.md,
+"Naming the arms".
+
+The condition name is also the stored directory name
+(``evaluation/runs/<condition>/project_<id>/``), so these labels are not
+renamed even when a better word exists: renaming one orphans its stored runs.
+The better words live in the paper's prose and in MEASURES.md.
 
 Each run persists its artifacts and metrics under
 ``evaluation/runs/<condition>/project_<id>/`` so a run can be analysed, rebuilt,
@@ -202,6 +230,32 @@ class PipelineResult:
             meta["crewai_version"] = str(crewai.__version__)
         except Exception:
             meta["crewai_version"] = None
+        # Which code produced this run. The model, the crewai version and the
+        # design budget were recorded because they make runs incomparable --
+        # and so does a change to the apparatus itself. The repair loop changed
+        # in 4c22db4 (a repair citing an undefined feature id is now refused),
+        # which means runs taken either side of it are not one dataset and
+        # nothing in the record said which side a run was on. `dirty` matters
+        # as much as the hash: a run from a modified tree is not reproducible
+        # from the commit it names.
+        try:
+            import subprocess
+            here = Path(__file__).resolve().parent.parent
+            meta["git_commit"] = subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=here, capture_output=True,
+                text=True, timeout=10).stdout.strip() or None
+            # `--untracked-files=no` is the whole point: a sweep writes its
+            # own run directory, which is untracked, so a plain
+            # `git status --porcelain` reported every run as dirty -- including
+            # the five in runs_repair_post, whose trees were in fact clean.
+            # What matters is whether the TRACKED apparatus differs from the
+            # commit named above.
+            meta["git_dirty"] = bool(subprocess.run(
+                ["git", "status", "--porcelain", "--untracked-files=no"],
+                cwd=here, capture_output=True, text=True,
+                timeout=10).stdout.strip())
+        except Exception:
+            meta["git_commit"], meta["git_dirty"] = None, None
         (out / "metrics.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
         return out
 
@@ -391,57 +445,135 @@ def run_pipeline(
     # same calls in the same order as NOCREW -- the contrast is the repair
     # and only the repair.
     if repair_cycles > 0 and quality_agent is not None:
-        from agents.org_flow import gate_of, targets_of
+        from agents.org_flow import (RUN_WALL_CLOCK_S, applicable_fixes,
+                                     gate_accepted, gate_of, targets_of)
+        # The same acceptance rule the crew arm's loop applies. Imported, not
+        # repeated: if the two arms differed on which repairs they accept, the
+        # measured gap between them would be ours and not the framework's.
+        from core.traceability import (all_targets_refused,
+                                       newly_unknown_feature_ids)
 
         history: List[str] = []
         refused: List[Dict[str, Any]] = []
         repaired: Dict[str, int] = {}
+        rolled_back: List[Dict[str, Any]] = []
+
+        def _accept(target: str, fresh: Any) -> bool:
+            """Whether a regenerated artifact may replace the current one."""
+            added = newly_unknown_feature_ids(
+                target, res.artifacts.get(target), fresh, requirements)
+            if not added:
+                return True
+            rolled_back.append({"cycle": cycle, "key": target, "ids": added})
+            history.append(
+                f"refused repair of {target} (cycle {cycle}): cites undefined "
+                f"feature id(s) {', '.join(added)} -> kept previous")
+            return False
         cycle = 0
         while cycle < repair_cycles:
             report = res.artifacts.get("quality_report")
             verdict = gate_of(report)
             history.append(f"cycle {cycle}: gate {verdict}")
-            # UNKNOWN is not adverse: a report the gate cannot read is not a
-            # refusal, and repairing on it would spend a pass on nothing.
-            if verdict in ("PASS", "APPROVED", "OK", "UNKNOWN"):
+            # The same predicate the crew arm's router and repair loop use,
+            # imported rather than restated. UNKNOWN is accepted there for the
+            # reason it was accepted here: a report the gate cannot read is
+            # not a refusal, and repairing on it spends a pass on nothing.
+            if gate_accepted(verdict):
+                break
+            # The ceiling the crew arm has had since it was written, and this
+            # loop had not. Checked in the same place -- before a pass is
+            # begun, never mid-call -- and against the same constant, so
+            # neither arm may spend wall-clock the other may not. Nothing
+            # stored ever reached it (this arm's worst case under the
+            # per-call timeouts is about 4.1k s against a 4500 s ceiling), so
+            # it corrects no reported number; it removes a difference in what
+            # each arm is permitted. See evaluation/MEASURES.md section 9.
+            if time.perf_counter() - run_start >= RUN_WALL_CLOCK_S:
+                history.append("out of time -> handover")
                 break
             targets = targets_of(report, res.artifacts)
             if not targets:
+                # Same record as the crew arm: why, not just that.
+                _kept, unapplicable = applicable_fixes(report)
+                if unapplicable:
+                    history.append(
+                        f"{len(unapplicable)} unapplicable fix(es) (ask the "
+                        f"requirements to change), nothing else to aim at: "
+                        f"{unapplicable[0][:80]}")
                 history.append("gate adverse, no target -> handover")
                 break
-            fixes = [str(f) for f in ((report or {}).get("required_fixes") or [])
-                     if str(f).strip()]
+            # Only the fixes this run can carry out, by the same rule the crew
+            # arm applies -- `targets_of` already aims with it, and the repair
+            # agent must be told the same subset or it would be asked to add a
+            # feature to the requirements, which nothing here can do.
+            fixes, unapplicable = applicable_fixes(report)
+            if unapplicable:
+                history.append(
+                    f"dropped {len(unapplicable)} unapplicable fix(es) (ask the "
+                    f"requirements to change): {unapplicable[0][:80]}")
             # Kept before the repair overwrites it: this is the verdict the
             # pass about to run was aimed at, which is what makes a remaining
             # FAIL readable afterwards.
             refused.append(dict(report or {}))
             cycle += 1
+            # Also stored as an artifact, not only in `cycles`, because
+            # `repair_eval._checklist_regressions` reads it from disk by this
+            # name and `org_flow` has written it since cc4bd32. In `cycles` it
+            # was readable by a human and invisible to the measure.
+            res.artifacts[f"quality_report_cycle{cycle - 1}"] = dict(report or {})
             history.append(f"repair {'+'.join(targets)} (cycle {cycle})")
             # In STEP_KEYS order, as `targets_of` returns them, so an
             # artifact is regenerated before anything downstream reads it.
             for target in targets:
+                # The version about to be replaced, handed to the agent so the
+                # pass edits it rather than producing the artifact again, and
+                # snapshotted under the same `_cycleN` key `org_flow` uses.
+                #
+                # Both halves were missing. Without `current=` this arm
+                # regenerated design and schema side by side and they came
+                # back inconsistent with each other, while the crew arm had
+                # been asking for an edit since `cc4bd32` -- the asymmetry
+                # that withdrew the defect claim (MEASURES.md section 8).
+                # Without the snapshot, `repair_eval` could not score this arm
+                # at all, so the one measure that detects divergence was
+                # blind to the only arm that diverged.
+                before = res.artifacts.get(target)
+                res.artifacts[f"{target}_cycle{cycle - 1}"] = before
                 if target == "database_schema":
                     fresh = _repair_call(res, "database", lambda: db_agent.generate_schema(
-                        requirements, feedback=fixes), history)
-                    if fresh is not None:
+                        requirements, feedback=fixes, current=before), history)
+                    if fresh is not None and _accept("database_schema", fresh):
                         res.artifacts["database_schema"] = fresh
                         schema_ok = fresh
                 elif target == "design":
                     fresh = _repair_call(res, "design", lambda: design_agent.generate_design(
-                        requirements, feedback=fixes), history)
-                    if fresh is not None:
+                        requirements, feedback=fixes, current=before), history)
+                    if fresh is not None and _accept("design", fresh):
                         res.artifacts["design"] = fresh
                         design_ok = fresh
                 elif target == "cycle_plan":
                     fresh = _repair_call(res, "planning", lambda: plan_agent.generate_cycle_plan(
-                        requirements, design_ok, feedback=fixes), history)
-                    if fresh is not None:
+                        requirements, design_ok, feedback=fixes, current=before), history)
+                    if fresh is not None and _accept("cycle_plan", fresh):
                         res.artifacts["cycle_plan"] = fresh
                         plan_ok = fresh
                 repaired[target] = repaired.get(target, 0) + 1
+            # Still called, and still paid for, even when every target was
+            # refused: the crew arm reviews inside the same kickoff whatever
+            # happens, so dropping the call here would make the arms differ in
+            # what they spend.
             re_review = _repair_call(res, "quality", lambda: quality_agent.generate_quality_report(
                 requirements, design_ok, schema_ok, plan_ok), history)
-            if re_review is not None:
+            refused_now = [e["key"] for e in rolled_back if e["cycle"] == cycle]
+            if all_targets_refused(targets, refused_now):
+                # The store holds the pre-repair artifacts, so the verdict
+                # beside them is the one the pass was aimed at -- the same
+                # record the crew arm now keeps.
+                history.append(
+                    f"every target refused (cycle {cycle}): kept the verdict "
+                    f"the pass was aimed at, not the review of the refused "
+                    f"version")
+            elif re_review is not None:
                 res.artifacts["quality_report"] = re_review
             history.append(f"after repair {cycle}: gate "
                            f"{gate_of(res.artifacts.get('quality_report'))}")
@@ -450,6 +582,10 @@ def run_pipeline(
             "passes": cycle,
             "gate": gate_of(res.artifacts.get("quality_report")),
             "repaired": repaired,
+            # Passes whose output was refused by the shared acceptance rule.
+            # A run with entries here repaired fewer artifacts than `repaired`
+            # counts, exactly as in the crew arm's `crews.rolled_back`.
+            "rolled_back": rolled_back,
             "history": history,
             # Each verdict a pass was aimed at, oldest first. `artifacts`
             # keeps only the newest version of the report, so without these a
@@ -549,7 +685,9 @@ def run_flow_cycles_pipeline(project: Dict[str, Any], api_key: str,
 def run_crew_pipeline(project: Dict[str, Any], api_key: str,
                       allow_delegation: bool = False,
                       full: bool = False,
-                      condition: Optional[str] = None) -> PipelineResult:
+                      condition: Optional[str] = None,
+                      memory: Optional[bool] = None,
+                      native_guardrails: bool = False) -> PipelineResult:
     """Condition B3: one crew, six agents, context-chained tasks, one kickoff.
 
     Same agents and same role framing as B2; the only difference is who owns
@@ -558,11 +696,20 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
 
     Unlike B2 there is no per-agent fallback, so a mid-chain failure loses the
     whole run. Token usage, which B2 cannot report, is captured here.
+
+    `native_guardrails` is condition CREWAI_NATIVE: every CrewAI mechanism for
+    quality and repair, and none of ours. It is run through here rather than
+    through `run_org_pipeline` on purpose, and the reason is a finding rather
+    than a convenience. Our gate is what the Flow's `@router` routes on, so
+    removing it leaves the router nothing to decide and the orchestration layer
+    collapses to a single kickoff. The Flow was hosting our decision; the
+    decision was never the framework's. See agents/native_guardrails.py.
     """
     from agents.crew_pipeline import UnifiedCrewPipeline
 
     res = PipelineResult(
-        condition=condition or ("CREW_FULL" if full else "B3"),
+        condition=condition or ("CREWAI_NATIVE" if native_guardrails
+                                else "CREW_FULL" if full else "B3"),
         project_id=project["id"],
         domain=project["domain"],
         complexity=project["complexity"],
@@ -574,9 +721,14 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
     # finished artifact cost.
     from evaluation.usage_probe import snapshot as usage_snapshot
     pipeline = UnifiedCrewPipeline(api_key, allow_delegation=allow_delegation,
-                                   full=full, usage_at=usage_snapshot)
+                                   full=full, usage_at=usage_snapshot,
+                                   memory=memory,
+                                   native_guardrails=native_guardrails)
     if not pipeline.crew:
-        res.errors["crew"] = "crew failed to initialize"
+        # With the reason, so a lost arm can be diagnosed from metrics.json
+        # rather than by paying for the run again.
+        why = getattr(pipeline, "build_error", "") or "no reason recorded"
+        res.errors["crew"] = f"crew failed to initialize: {why}"
         return res
 
     outcome = pipeline.run(project["input"])

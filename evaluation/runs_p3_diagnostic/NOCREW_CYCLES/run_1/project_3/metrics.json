@@ -1,0 +1,142 @@
+{
+  "condition": "NOCREW_CYCLES/run_1",
+  "project_id": 3,
+  "domain": "Healthcare",
+  "complexity": "High",
+  "user_input": "A hospital appointment booking system where patients can schedule visits with doctors.",
+  "latency_s": {
+    "requirements": 9.44,
+    "database": 118.71,
+    "design": 256.33,
+    "planning": 10.79,
+    "quality": 60.48,
+    "support": 10.45
+  },
+  "fallbacks": {
+    "database": 3,
+    "design": 3,
+    "planning": 1,
+    "quality": 3,
+    "support": 1
+  },
+  "token_counters": {},
+  "tool_usage": {},
+  "usage_per_task": {},
+  "cycles": {
+    "budget": 2,
+    "passes": 2,
+    "gate": "FAIL",
+    "repaired": {
+      "database_schema": 2,
+      "design": 2
+    },
+    "rolled_back": [],
+    "history": [
+      "cycle 0: gate FAIL",
+      "dropped 1 unapplicable fix(es) (ask the requirements to change): Define receptionist and administrator features/screens in requirements and desig",
+      "repair database_schema+design (cycle 1)",
+      "after repair 1: gate FAIL",
+      "cycle 1: gate FAIL",
+      "repair database_schema+design (cycle 2)",
+      "after repair 2: gate FAIL"
+    ],
+    "refused_reports": [
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": {},
+        "issues": [
+          {
+            "severity": "Medium",
+            "item": "Doctor display data vs DB",
+            "message": "The design shows doctor photo, rating, years of experience, clinic location/room and a visit type selection, but the database has no columns or tables for photo, rating, experience, location or visit type."
+          },
+          {
+            "severity": "Medium",
+            "item": "Reminder preferences vs DB",
+            "message": "The design offers a per-appointment 'Email and SMS reminders' toggle and a 'Notify on cancel or reschedule' toggle, but reminder_settings is a global table and appointments has no reminder preference field or change-alert flag."
+          },
+          {
+            "severity": "Medium",
+            "item": "Notifications screen vs DB",
+            "message": "The Notifications screen shows message text, unread dots and a type filter, but the notifications table has no message/content or read-state column to support them."
+          },
+          {
+            "severity": "Medium",
+            "item": "Role coverage",
+            "message": "Receptionist is a defined role and booked_by_user_id supports staff booking, yet no requirement feature or screen covers the receptionist, and the admin-only Reminder Settings and Doctor portal row are reachable by patients without any role-gating shown."
+          }
+        ],
+        "required_fixes": [
+          "Add doctor profile attributes (photo URL, years of experience, rating, clinic location/room) and an appointment visit_type column to the database, or remove them from the design.",
+          "Add storage for per-appointment reminder opt-in and change-alert preference, or remove those toggles from the design.",
+          "Add message/title and read_at fields to notifications so the in-app Notifications screen can be rendered.",
+          "Define receptionist and administrator features/screens in requirements and design, and specify role-based visibility for the Doctor portal and Reminder Settings entry points."
+        ],
+        "recommendations": [
+          "Add a constraint or single-row policy for reminder_settings and consider partitioning audit_logs by date to support 6-year retention at scale.",
+          "Align the Register form (single full name) with users.first_name/last_name, and make phone required if SMS reminders are core.",
+          "Consider removing the redundant appointments.doctor_id or enforcing it matches time_slots.doctor_id to avoid inconsistent data."
+        ]
+      },
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": {},
+        "issues": [
+          {
+            "severity": "Medium",
+            "item": "appointments.reminder_opt_in / change_alert_opt_in vs Reminder Settings",
+            "message": "The database adds per-appointment reminder and change-alert opt-in flags, but the design states reminder timing and change alerts are a hospital-wide admin policy with no per-appointment toggle, and F5 requires the patient and doctor to always be notified on cancel or reschedule."
+          },
+          {
+            "item": "Reminder Settings channel toggles vs system_settings",
+            "message": "The design lets admins toggle email, SMS and change-alert channels, but the schema documents only the reminder_hours_before key, so persistence of the channel settings is undefined.</br>"
+          },
+          {
+            "severity": "Medium",
+            "item": "Doctor Schedule / Reminder Settings navigation",
+            "message": "The Administrator-only Reminder Settings screen is reachable only through the settings icon on the Doctor Schedule screen, and the Staff sign-in always lands on that doctor-centric screen, so admins (who have no doctor profile) have no coherent entry point."
+          }
+        ],
+        "required_fixes": [
+          "Remove reminder_opt_in and change_alert_opt_in from appointments, or change the design and requirements to support per-appointment preferences, so the hospital-wide policy model is consistent.",
+          "Define system_settings keys and value formats for the email, SMS and change-alert channel toggles alongside reminder_hours_before.",
+          "Give administrators their own landing or navigation path to Reminder Settings instead of routing them through the Doctor Schedule screen, and route sign-in by the users.role value."
+        ],
+        "recommendations": [
+          "Define screens or features for the Receptionist role, which is listed in user_roles but has no feature, screen or distinct data access.",
+          "Document how the 6-year audit log retention is enforced (partitioning or archival) and how the slot generation job creates time_slots from availability rules and time off.",
+          "Decide whether the extra doctor fields (rating, years_of_experience, clinic_location, room_number, photo_url) are needed, since the design shows only an initials avatar, name, specialty and department."
+        ]
+      }
+    ]
+  },
+  "crews": {},
+  "manager_degraded": false,
+  "errors": {},
+  "total_latency_s": 466.2,
+  "language": "en",
+  "completed": true,
+  "default_model": "claude-sonnet-5-5",
+  "temperature_sent": null,
+  "design_max_tokens": 32000,
+  "default_max_tokens": 16000,
+  "schema_enforced": {
+    "emit_cycle_plan": true,
+    "emit_database_schema": true,
+    "emit_design": false,
+    "emit_quality_report": true,
+    "emit_requirements": true,
+    "emit_support_package": true
+  },
+  "crewai_version": "1.15.47",
+  "git_commit": "07ae9ed7f6447c16139557d092c789e1ab9d26d7",
+  "git_dirty": false
+}

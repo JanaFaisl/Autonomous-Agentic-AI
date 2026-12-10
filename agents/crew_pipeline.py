@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import tempfile
@@ -58,7 +59,10 @@ from core.prompts import (
     build_planning_prompt,
     build_quality_prompt,
     build_support_prompt,
+    repair_preamble,
+    required_fixes_block,
 )
+from core.prompts import REPAIR_ARTIFACT_MAX_CHARS
 from core.design_catalog import expand as expand_catalog
 from core.instructor_json_mode import apply as _use_json_repair_mode
 from agents.quality_agent import _with_plan_defects
@@ -412,17 +416,50 @@ def _wall_clock_cap(seconds: int) -> Iterator[None]:
         signal.signal(signal.SIGALRM, previous)
 
 
-#: A repair pass has to see the whole artifact. Truncating it is worse than not
-#: embedding it at all: the agent is told to return "that same artifact with
-#: ONLY the required fixes applied", and JSON cut mid-structure leaves it to
-#: drop the tail or invent one -- which would measure truncation, not repair.
-#: The stored artifacts reach 47.4k characters for a design and 32.7k for a
-#: schema (runs_sonnet55_d32/CREWAI/run_1, all five designs over the 20000 this
-#: once was), and DESIGN_MAX_TOKENS permits well over that, so the cap sits far
-#: above any observed size and is only a guard against something pathological.
-#: Past it the block is omitted entirely and the pass degrades to the earlier
-#: behaviour, rather than handing the agent a lie.
-REPAIR_ARTIFACT_MAX_CHARS = 200_000
+#: The cap above which the artifact being repaired is omitted rather than
+#: truncated, re-exported from `core.prompts` where the repair text now lives.
+#: It is imported rather than defined here because the direct arm reads the
+#: same constant: when only this module held it, only this module's repair
+#: pass embedded the artifact at all. The name stays bound here so a test may
+#: lower this arm's cap -- but lowering one arm's alone makes the arms
+#: incomparable, which is the whole lesson of MEASURES.md section 8. The
+#: `from core.prompts import` above is what binds it; there is deliberately no
+#: assignment here, so the value cannot drift from the one the direct arm uses.
+
+#: CrewAI's own placeholder pattern, mirrored from
+#: `crewai.utilities.string_utils._VARIABLE_PATTERN`.
+#:
+#: `interpolate_only` raises KeyError for every `{name}` in a task description
+#: or expected_output that is absent from `kickoff(inputs=...)`, and doubling
+#: the braces does NOT escape it -- crewai 1.15.47 offers no escape mechanism
+#: at all. `tests/test_crew_brace_inputs.py` pins this pattern against the
+#: installed library, so a version bump that widens it fails a test instead of
+#: killing a paid run.
+_BRACE_VAR = re.compile(r"\{([A-Za-z_][A-Za-z0-9_\-]*)}")
+
+
+def brace_identity_inputs(texts: Iterator[str],
+                          inputs: Dict[str, Any]) -> Dict[str, Any]:
+    """`inputs` plus every brace name the crew's own text carries, mapped to itself.
+
+    A task description on this path carries artifact JSON appended verbatim --
+    dependencies owned by an earlier kickoff, a repair pass's current version,
+    and the gate's required fixes -- and an artifact may legitimately contain
+    braces. Project 3 asks for a reminder message template, so the design it
+    produces holds `{{patient_name}}`; CrewAI then demanded `patient_name` in
+    the inputs and killed the second kickoff in 0.2s, before any API call
+    (`runs_p3_diagnostic`, and the UNKNOWN gate in `runs_repair_post`).
+
+    Mapping each such name to ``"{name}"`` makes CrewAI's substitution an
+    identity, so the text the agent reads is byte-for-byte the text this
+    pipeline wrote, and the direct arm's agent reads the same bytes. Names
+    already in `inputs` are left alone, so `{user_input}` still interpolates.
+    """
+    out = dict(inputs)
+    for text in texts:
+        for name in _BRACE_VAR.findall(text or ""):
+            out.setdefault(name, "{" + name + "}")
+    return out
 
 
 class UnifiedCrewPipeline:
@@ -496,9 +533,30 @@ class UnifiedCrewPipeline:
         seed: Optional[Dict[str, Any]] = None,
         extra_instruction: str = "",
         instruction_for: Optional[Any] = None,
+        native_guardrails: bool = False,
     ) -> None:
         self.api_key = api_key
         self.full = full
+        #: Why construction failed, when it did. Empty otherwise.
+        #:
+        #: `_build` has three handlers that leave the pipeline empty and
+        #: return -- Agent, Task and Crew -- and all three used to discard the
+        #: exception. The cost of that showed up the first time CI ran this
+        #: suite on a machine without a warm environment: the only thing any
+        #: report could say was "CrewAI unavailable or crew not initialized",
+        #: which names the symptom and not one fact about the cause. A sweep
+        #: that loses the arm has to be re-run to find out why, and a re-run
+        #: of a paid arm is the expensive way to read an exception.
+        #:
+        #: It changes nothing an arm does. Only what a failure can say.
+        self.build_error: str = ""
+        # Condition CREWAI_NATIVE. Attaches CrewAI's own `LLMGuardrail` to
+        # every task and lets the framework own the quality verdict, the
+        # feedback and the retry budget. Off everywhere else, so no stored arm
+        # changes behaviour; see agents/native_guardrails.py for what the
+        # framework supplies and for the three pieces of ours that have
+        # nowhere to go inside it.
+        self.native_guardrails = bool(native_guardrails)
         # Before any task is built. A Task with `output_json` repairs an
         # invalid output through `instructor`, which defaults to a forced
         # `tool_choice` -- a 400 on every model this project runs, so the
@@ -649,7 +707,8 @@ class UnifiedCrewPipeline:
             try:
                 with suppress_stderr():
                     self.agents[spec["key"]] = Agent(**kwargs)
-            except Exception:
+            except Exception as exc:
+                self._note_build_error(f"Agent({spec['key']})", exc)
                 self.agents = {}
                 return
 
@@ -687,23 +746,16 @@ class UnifiedCrewPipeline:
                 # explicit change-only-this instruction. `self.seed` is what
                 # the run has so far, which for a repair target is exactly
                 # that version.
-                current = self.seed.get(key)
-                dump = (json.dumps(current, ensure_ascii=False)
-                        if current else "")
-                if dump and len(dump) <= REPAIR_ARTIFACT_MAX_CHARS:
-                    description += (
-                        f"\n\n### Repair, not regeneration\n"
-                        f"This is a repair pass over an existing {key}, whose "
-                        f"current version is below. Return that same artifact "
-                        f"with ONLY the required fixes applied. Keep every "
-                        f"other field, id, name, ordering and value exactly as "
-                        f"it is. Do not redesign, rename, reorder, add or "
-                        f"remove anything the fixes do not name: everything "
-                        f"downstream was built against this version, and a "
-                        f"change it does not ask for creates a new "
-                        f"inconsistency somewhere else.\n\n"
-                        f"### Current {key}\n```json\n{dump}\n```")
-                description += f"\n\n### Required fixes\n{self.extra_instruction[:4000]}"
+                # Both texts come from core.prompts, which the direct arm's
+                # three repairable agents also call through
+                # `with_review_feedback`. Held in one place because when this
+                # module held its own copy, this arm was the only one that
+                # asked for an edit instead of a regeneration -- see
+                # MEASURES.md section 8 and tests/test_repair_prompt_parity.py.
+                description += repair_preamble(key, self.seed.get(key),
+                                               REPAIR_ARTIFACT_MAX_CHARS)
+                description += required_fixes_block(
+                    self.extra_instruction[:4000])
             kwargs = {
                 "name": key,
                 "description": description,
@@ -744,10 +796,25 @@ class UnifiedCrewPipeline:
                 if rails:
                     kwargs["guardrails"] = rails
                     kwargs["guardrail_max_retries"] = GUARDRAIL_MAX_RETRIES
+            if self.native_guardrails:
+                # CREWAI_NATIVE, and it replaces nothing above: `_guardrails_for`
+                # is empty for every task, so these are the only guardrails any
+                # arm carries. The llm is read off the agent CrewAI would have
+                # taken it from, because a bare string guardrail raises
+                # "Agent is required to use LLMGuardrail" and `task.agent` is
+                # deliberately unset under hierarchical.
+                from agents.native_guardrails import (
+                    CREWAI_GUARDRAIL_MAX_RETRIES, native_guardrail)
+                agent_for_llm = self.agents.get(key)
+                rail = native_guardrail(key, getattr(agent_for_llm, "llm", None))
+                if rail is not None:
+                    kwargs["guardrail"] = rail
+                    kwargs["guardrail_max_retries"] = CREWAI_GUARDRAIL_MAX_RETRIES
             try:
                 self.tasks[key] = Task(**kwargs)
                 self._task_order.append(key)
-            except Exception:
+            except Exception as exc:
+                self._note_build_error(f"Task({key})", exc)
                 self.tasks = {}
                 return
 
@@ -799,8 +866,19 @@ class UnifiedCrewPipeline:
                         crew_kwargs["manager_llm"] = llm
                         self.manager_degraded = True
                 self.crew = Crew(**crew_kwargs)
-        except Exception:
+        except Exception as exc:
+            self._note_build_error("Crew", exc)
             self.crew = None
+
+    def _note_build_error(self, where: str, exc: BaseException) -> None:
+        """Record the first construction failure, with its type and message.
+
+        First rather than last: the ones after it are consequences. The text
+        is truncated because it reaches `metrics.json`, and a 40 KB Pydantic
+        validation error in a metrics file is not a diagnosis either.
+        """
+        if not self.build_error:
+            self.build_error = f"{where}: {type(exc).__name__}: {exc}"[:2000]
 
     # ------------------------------------------------------------------
     @staticmethod
@@ -879,7 +957,11 @@ class UnifiedCrewPipeline:
         kickoff failed outright.
         """
         if not CREWAI_AVAILABLE or not self.crew:
-            return {"error": "CrewAI unavailable or crew not initialized",
+            # Name the cause when there is one. "not initialized" is the
+            # symptom, and a symptom is not something a sweep can act on.
+            why = ("CrewAI import unavailable" if not CREWAI_AVAILABLE
+                   else self.build_error or "crew not initialized")
+            return {"error": f"CrewAI unavailable or crew not initialized: {why}",
                     "artifacts": {}, "latency_s": {}}
 
         latency: Dict[str, float] = {}
@@ -971,7 +1053,11 @@ class UnifiedCrewPipeline:
             # directory while the crew actually reads and writes.
             with _isolated_memory(self.memory_dir), \
                     _wall_clock_cap(CREW_RUN_WALL_CLOCK_S), suppress_io():
-                result = self.crew.kickoff(inputs={"user_input": user_input})
+                result = self.crew.kickoff(inputs=brace_identity_inputs(
+                    (getattr(task, attr, "") or ""
+                     for task in self.tasks.values()
+                     for attr in ("description", "expected_output")),
+                    {"user_input": user_input}))
         except Exception as exc:
             return {
                 "error": f"{type(exc).__name__}: {exc}"[:300],

@@ -1,0 +1,1748 @@
+{
+  "design_overview": "BloomDash is a soft, floral-toned, card-based app with role-based entry for Customer, Driver and Admin. Customers can browse the catalog as guests, but adding to cart requires an account. The cart is stored server-side per user, so there is no guest cart, session token or merge logic. Favourites, reviews and ratings are out of scope and not designed. Checkout takes three steps. The Account screen stores a notification preference, and push device tokens are registered silently at sign-in. Tracking shows an estimated delivery time. Four customer-facing statuses map from backend values. Placed = orders.status paid. Preparing = orders.status preparing or ready, or deliveries.status unassigned or assigned. Out for Delivery = deliveries.status picked_up or in_transit. Delivered = deliveries.status delivered. User names are stored as full_name_encrypted (text).",
+  "color_scheme": {
+    "primary": "#D6336C",
+    "secondary": "#2F6B4F",
+    "accent": "#F4A261",
+    "surface": "#FFFFFF",
+    "background": "#FFF8F6",
+    "text_primary": "#2B2024",
+    "error": "#C92A2A",
+    "success": "#2B8A3E",
+    "warning": "#E67700"
+  },
+  "typography": {
+    "font_family": "Inter",
+    "heading_font": "Playfair Display",
+    "body_font": "Inter",
+    "sizes": {
+      "title": 24,
+      "heading": 18,
+      "body": 15,
+      "caption": 12,
+      "button": 16
+    },
+    "weights": {
+      "regular": 400,
+      "medium": 500,
+      "semibold": 600,
+      "bold": 700
+    }
+  },
+  "navigation": {
+    "type": "bottom",
+    "items": [
+      "Shop",
+      "Cart",
+      "Orders",
+      "Account"
+    ]
+  },
+  "screens": [
+    {
+      "name": "Welcome and Sign In",
+      "purpose": "Let users log in or register; guests may browse the catalog. Role routes to customer, driver or admin home.",
+      "feature_ids": [
+        "F4"
+      ],
+      "key_components": [
+        {
+          "ref": "Hero Image",
+          "name": "Bloom Hero",
+          "styling": "Full-width floral photo with soft rose gradient overlay and 'BloomDash' wordmark",
+          "interaction": "Decorative only",
+          "icon": "none",
+          "type": "Image",
+          "position": "top",
+          "size": "large",
+          "has_image": true,
+          "image_type": "background"
+        },
+        {
+          "ref": "Tab Bar",
+          "name": "Sign In / Register Tabs",
+          "styling": "Two segmented tabs, 'Sign In' and 'Register', rose underline on the active tab",
+          "interaction": "Switches the form between sign in and register",
+          "icon": "none",
+          "type": "Tabs",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Text Input",
+          "name": "Full Name Input",
+          "styling": "Rounded field, label 'Full name', shown on Register tab only; stored encrypted",
+          "interaction": "Accepts text",
+          "icon": "user",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Text Input",
+          "name": "Email Input",
+          "styling": "Rounded field with label 'Email address' and inline validation",
+          "interaction": "Accepts email text",
+          "icon": "none",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Password Input",
+          "name": "Password Input",
+          "styling": "Rounded field, label 'Password', show/hide eye toggle, min 8 characters hint",
+          "interaction": "Masks or reveals password",
+          "icon": "none",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Primary Button",
+          "name": "Continue Button",
+          "styling": "Full-width rose gradient button, 'Sign In' or 'Create Account'",
+          "interaction": "Authenticates, registers push token, opens Catalog (driver opens Driver Deliveries, admin opens Admin Orders)",
+          "icon": "none",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Secondary Button",
+          "name": "Guest Browse Button",
+          "styling": "Outlined button 'Browse as guest', subtle green text",
+          "interaction": "Opens Catalog in guest mode",
+          "icon": "search",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "App launch \u2192 sign in or register, or browse as guest \u2192 Catalog (customer), Driver Deliveries or Admin Orders by role."
+    },
+    {
+      "name": "Catalog",
+      "purpose": "Browse and search bouquets with photos, prices and availability; filter by occasion and price.",
+      "feature_ids": [
+        "F1"
+      ],
+      "key_components": [
+        {
+          "ref": "Screen Header",
+          "name": "Shop Header",
+          "styling": "Rose gradient header with greeting 'Find the perfect bouquet' and sign-in link for guests",
+          "interaction": "Guest link opens Welcome and Sign In",
+          "icon": "none",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Search Field",
+          "name": "Bouquet Search",
+          "styling": "Rounded white field with placeholder 'Search roses, tulips, peonies'",
+          "interaction": "Filters the list as the user types",
+          "icon": "search",
+          "type": "Input",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Filter Chip",
+          "name": "Occasion Chips",
+          "styling": "Horizontal scroll chips: 'All', 'Birthday', 'Anniversary', 'Mother's Day', 'Sympathy'; selected is rose-filled",
+          "interaction": "Filters the list to the chosen occasion",
+          "icon": "none",
+          "type": "Chip",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Icon Button",
+          "name": "Price Filter Button",
+          "styling": "Round outlined button next to search, small dot when a filter is active",
+          "interaction": "Opens price Bottom Sheet",
+          "icon": "filter",
+          "type": "Button",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Bottom Sheet",
+          "name": "Price Filter Sheet",
+          "styling": "Sheet with price range options 'Under $40', '$40\u2013$80', '$80+' and 'Apply filters' button",
+          "interaction": "Apply updates the list and closes the sheet",
+          "icon": "filter",
+          "type": "Modal",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity List",
+          "name": "Bouquet Grid",
+          "styling": "Two-column grid of bouquet cards with generous spacing",
+          "interaction": "Scrolls; tapping a card opens Bouquet Detail",
+          "icon": "none",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity Card",
+          "name": "Bouquet Card",
+          "styling": "Photo, name, price '$54.00', rounded 16px, soft shadow",
+          "interaction": "Opens Bouquet Detail",
+          "icon": "none",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Status Chip",
+          "name": "Unavailable Chip",
+          "styling": "Grey chip 'Unavailable' on out-of-stock cards; photo dimmed",
+          "interaction": "Display only; card still opens Bouquet Detail",
+          "icon": "none",
+          "type": "Badge",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Empty State",
+          "name": "No Matches State",
+          "styling": "Illustration with 'No bouquets match' and 'Clear filters' link",
+          "interaction": "Clear filters resets the list",
+          "icon": "filter",
+          "type": "Banner",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Bottom Navigation Bar",
+          "name": "Customer Nav",
+          "styling": "Four tabs, active tab rose: Shop, Cart, Orders, Account",
+          "interaction": "Switches to Cart, Order History or Account",
+          "icon": "home",
+          "type": "Footer",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Reached after sign-in or as guest. Opens Bouquet Detail, or the Cart, Orders and Account tabs."
+    },
+    {
+      "name": "Bouquet Detail",
+      "purpose": "Show bouquet photos, description, price and stock so users know what they are ordering; add to cart.",
+      "feature_ids": [
+        "F1",
+        "F2"
+      ],
+      "key_components": [
+        {
+          "ref": "Back Header",
+          "name": "Detail Header",
+          "styling": "Transparent header over the photo with back arrow and share icon",
+          "interaction": "Back returns to Catalog",
+          "icon": "share",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Hero Image",
+          "name": "Bouquet Photo",
+          "styling": "Large rounded photo with dot pager for 3 images",
+          "interaction": "Swipe to see more photos",
+          "icon": "none",
+          "type": "Image",
+          "position": "top",
+          "size": "large",
+          "has_image": true,
+          "image_type": "background"
+        },
+        {
+          "ref": "Section Label",
+          "name": "Name and Price",
+          "styling": "Bold serif name 'Blush Peony Dream' and rose price '$64.00'",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Text",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Status Chip",
+          "name": "Stock Chip",
+          "styling": "Green chip 'In stock' or grey chip 'Unavailable'",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Badge",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "List Row",
+          "name": "Contents Row",
+          "styling": "Rows listing stems, vase option and size, with thin dividers",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Quantity Stepper",
+          "name": "Quantity Stepper",
+          "styling": "Pill with minus, count and plus buttons, minimum 1",
+          "interaction": "Changes quantity before adding",
+          "icon": "plus",
+          "type": "Input",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Primary Button",
+          "name": "Add to Cart Button",
+          "styling": "Sticky full-width rose button 'Add to Cart \u2013 $64.00'; disabled grey 'Unavailable' when out of stock",
+          "interaction": "Signed-in: adds item and shows Toast. Guest: opens Welcome and Sign In",
+          "icon": "plus",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Toast",
+          "name": "Added Toast",
+          "styling": "Green toast 'Added to cart' with 'View Cart' action",
+          "interaction": "View Cart opens Cart",
+          "icon": "none",
+          "type": "Alert",
+          "position": "bottom",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "From a Catalog card \u2192 add to cart (sign-in required for guests) \u2192 Cart, or back to Catalog."
+    },
+    {
+      "name": "Cart",
+      "purpose": "Review items, adjust quantities and proceed to checkout. Cart is saved to the signed-in account.",
+      "feature_ids": [
+        "F2"
+      ],
+      "key_components": [
+        {
+          "ref": "Screen Header",
+          "name": "Cart Header",
+          "styling": "Title 'Your Cart' with item count",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity List",
+          "name": "Cart Items List",
+          "styling": "Vertical list of item cards with spacing",
+          "interaction": "Scrolls; swipe left on an item to remove",
+          "icon": "none",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity Card",
+          "name": "Cart Item Card",
+          "styling": "Thumbnail, name, price, quantity stepper, trash icon",
+          "interaction": "Tap opens Bouquet Detail; trash opens Confirm Dialog",
+          "icon": "trash",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Quantity Stepper",
+          "name": "Item Quantity",
+          "styling": "Compact stepper on each item row",
+          "interaction": "Updates the line total and subtotal",
+          "icon": "plus",
+          "type": "Input",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Confirm Dialog",
+          "name": "Remove Item Dialog",
+          "styling": "Centered dialog 'Remove this bouquet?' with 'Cancel' and red 'Remove'",
+          "interaction": "Remove deletes the item and closes the dialog",
+          "icon": "trash",
+          "type": "Modal",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Banner",
+          "name": "Price Update Banner",
+          "styling": "Amber banner 'Prices updated since you added this item', shown when needed",
+          "interaction": "Dismiss with close tap",
+          "icon": "none",
+          "type": "Banner",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "List Row",
+          "name": "Subtotal Row",
+          "styling": "Row with 'Subtotal' and bold total on a surface card",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Empty State",
+          "name": "Empty Cart State",
+          "styling": "Floral illustration, 'Your cart is empty', button 'Browse bouquets'",
+          "interaction": "Button opens Catalog",
+          "icon": "search",
+          "type": "Banner",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Primary Button",
+          "name": "Checkout Button",
+          "styling": "Sticky full-width rose button 'Checkout \u2013 $128.00'",
+          "interaction": "Opens Checkout Delivery",
+          "icon": "none",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "From Bouquet Detail or Cart tab or Reorder \u2192 Checkout Delivery, or back to Catalog."
+    },
+    {
+      "name": "Checkout Delivery",
+      "purpose": "Step 1 of 2: choose address, delivery date, time slot and gift message with validation.",
+      "feature_ids": [
+        "F2"
+      ],
+      "key_components": [
+        {
+          "ref": "Back Header",
+          "name": "Checkout Header",
+          "styling": "Back arrow and title 'Delivery'",
+          "interaction": "Back returns to Cart",
+          "icon": "none",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Progress Steps",
+          "name": "Checkout Steps",
+          "styling": "Two dots: 'Delivery' (active), 'Payment'",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Tabs",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Dropdown",
+          "name": "Saved Address Dropdown",
+          "styling": "Field showing 'Home \u2013 24 Rose Lane' with chevron and 'Add new address' option",
+          "interaction": "Selects a saved address or reveals address fields",
+          "icon": "none",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Text Input",
+          "name": "Street Address Input",
+          "styling": "Rounded field 'Street, city, postcode', validation on blur",
+          "interaction": "Accepts a new address",
+          "icon": "edit",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Date Picker",
+          "name": "Delivery Date Picker",
+          "styling": "Field 'Delivery date' with calendar; red border and error text for past dates",
+          "interaction": "Opens calendar; past dates show error and block Continue",
+          "icon": "none",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Dropdown",
+          "name": "Time Slot Dropdown",
+          "styling": "Field 'Time slot' with '9\u201312', '12\u20133', '3\u20136'",
+          "interaction": "Selects a delivery window",
+          "icon": "none",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Text Input",
+          "name": "Gift Message Input",
+          "styling": "Multi-line field 'Gift message (optional)' with 150-character counter",
+          "interaction": "Accepts message text",
+          "icon": "edit",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Toast",
+          "name": "Past Date Error",
+          "styling": "Red toast 'Choose a delivery date today or later'",
+          "interaction": "Auto-dismisses after 4 seconds",
+          "icon": "none",
+          "type": "Alert",
+          "position": "bottom",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Primary Button",
+          "name": "Continue to Payment",
+          "styling": "Full-width rose button 'Continue to Payment'",
+          "interaction": "Validates, then opens Checkout Payment",
+          "icon": "none",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "From Cart \u2192 fill delivery details \u2192 Checkout Payment, or back to Cart."
+    },
+    {
+      "name": "Checkout Payment",
+      "purpose": "Step 2 of 2: review the order summary and pay securely online through Stripe.",
+      "feature_ids": [
+        "F2"
+      ],
+      "key_components": [
+        {
+          "ref": "Back Header",
+          "name": "Payment Header",
+          "styling": "Back arrow and title 'Payment'",
+          "interaction": "Back returns to Checkout Delivery",
+          "icon": "none",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Progress Steps",
+          "name": "Checkout Steps",
+          "styling": "Two dots: 'Delivery' (done), 'Payment' (active)",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Tabs",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "List Row",
+          "name": "Delivery Summary Row",
+          "styling": "Card showing date, time slot and address with 'Edit' link",
+          "interaction": "Edit returns to Checkout Delivery",
+          "icon": "edit",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Text Input",
+          "name": "Card Number Input",
+          "styling": "Stripe-hosted field 'Card number' with lock note 'Secured by Stripe'",
+          "interaction": "Accepts card number",
+          "icon": "none",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Text Input",
+          "name": "Expiry and CVC Input",
+          "styling": "Two side-by-side fields 'MM/YY' and 'CVC'",
+          "interaction": "Accepts card details",
+          "icon": "none",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "List Row",
+          "name": "Order Total Row",
+          "styling": "Rows for subtotal, delivery fee and bold total",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Banner",
+          "name": "Payment Error Banner",
+          "styling": "Red banner 'Payment declined. Try another card', shown on failure",
+          "interaction": "Dismissible",
+          "icon": "none",
+          "type": "Banner",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Primary Button",
+          "name": "Place Order Button",
+          "styling": "Full-width rose button 'Pay $138.00 and Place Order'",
+          "interaction": "Charges card, creates the order, opens Order Confirmation",
+          "icon": "none",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "From Checkout Delivery \u2192 pay \u2192 Order Confirmation, or back to edit."
+    },
+    {
+      "name": "Order Confirmation",
+      "purpose": "Confirm the order was created and offer next steps.",
+      "feature_ids": [
+        "F2",
+        "F3"
+      ],
+      "key_components": [
+        {
+          "ref": "Hero Image",
+          "name": "Success Illustration",
+          "styling": "Green check over a bouquet illustration on a soft background",
+          "interaction": "Decorative only",
+          "icon": "none",
+          "type": "Image",
+          "position": "top",
+          "size": "large",
+          "has_image": true,
+          "image_type": "background"
+        },
+        {
+          "ref": "Section Label",
+          "name": "Confirmation Title",
+          "styling": "Serif heading 'Order placed!' with order number '#BD-10482'",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Text",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Status Chip",
+          "name": "Status Chip",
+          "styling": "Rose chip 'Order Placed'",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Badge",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "List Row",
+          "name": "Estimated Delivery Row",
+          "styling": "Card row 'Estimated delivery' with date and time window",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity Card",
+          "name": "Order Summary Card",
+          "styling": "Compact card with item thumbnails, count and total",
+          "interaction": "Opens Order Tracking",
+          "icon": "none",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Primary Button",
+          "name": "Track Order Button",
+          "styling": "Full-width rose button 'Track Order'",
+          "interaction": "Opens Order Tracking",
+          "icon": "none",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Secondary Button",
+          "name": "Continue Shopping Button",
+          "styling": "Outlined button 'Continue Shopping'",
+          "interaction": "Opens Catalog",
+          "icon": "home",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "From Checkout Payment \u2192 Order Tracking or Catalog."
+    },
+    {
+      "name": "Order Tracking",
+      "purpose": "Show live order status, estimated delivery time and driver details with push notifications.",
+      "feature_ids": [
+        "F3"
+      ],
+      "key_components": [
+        {
+          "ref": "Back Header",
+          "name": "Tracking Header",
+          "styling": "Back arrow, title 'Order #BD-10482'",
+          "interaction": "Back returns to Order History",
+          "icon": "none",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Status Chip",
+          "name": "Current Status Chip",
+          "styling": "Colored chip with one of 'Order Placed', 'Preparing', 'Out for Delivery', 'Delivered'",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Badge",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Banner",
+          "name": "ETA Banner",
+          "styling": "Green-tinted card 'Estimated arrival 2:30\u20133:00 PM', updates in real time",
+          "interaction": "Display only",
+          "icon": "bell",
+          "type": "Banner",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Timeline",
+          "name": "Status Timeline",
+          "styling": "Vertical four-step timeline with timestamps; Placed, Preparing, Out for Delivery, Delivered; current step is rose",
+          "interaction": "Display only; updates live",
+          "icon": "none",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Media Card",
+          "name": "Map Card",
+          "styling": "Rounded Google Maps preview with driver pin, visible when out for delivery",
+          "interaction": "Tap expands the map",
+          "icon": "none",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "has_image": true,
+          "image_type": "content"
+        },
+        {
+          "ref": "List Row",
+          "name": "Driver Row",
+          "styling": "Avatar, driver first name, vehicle info",
+          "interaction": "Display only",
+          "icon": "user",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Toast",
+          "name": "Status Update Toast",
+          "styling": "In-app toast 'Your flowers are out for delivery'",
+          "interaction": "Tap refreshes the timeline",
+          "icon": "bell",
+          "type": "Alert",
+          "position": "bottom",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Secondary Button",
+          "name": "View Receipt Button",
+          "styling": "Outlined button 'View Order Details'",
+          "interaction": "Opens Order History",
+          "icon": "none",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "From Confirmation, Order History or a push notification \u2192 back to Order History."
+    },
+    {
+      "name": "Order History",
+      "purpose": "List past and active orders with one-tap reorder.",
+      "feature_ids": [
+        "F4",
+        "F3"
+      ],
+      "key_components": [
+        {
+          "ref": "Screen Header",
+          "name": "Orders Header",
+          "styling": "Title 'My Orders'",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Tab Bar",
+          "name": "Orders Tabs",
+          "styling": "Two tabs 'Active' and 'Past'",
+          "interaction": "Switches the list",
+          "icon": "none",
+          "type": "Tabs",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity List",
+          "name": "Orders List",
+          "styling": "Vertical list of order cards with spacing",
+          "interaction": "Scrolls; tapping a card opens Order Tracking",
+          "icon": "none",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity Card",
+          "name": "Order Card",
+          "styling": "Thumbnail, order number, date, total, status chip",
+          "interaction": "Opens Order Tracking",
+          "icon": "none",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Status Chip",
+          "name": "Order Status Chip",
+          "styling": "Chip 'Preparing', 'Out for Delivery' or 'Delivered' in matching colors",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Badge",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Secondary Button",
+          "name": "Reorder Button",
+          "styling": "Outlined rose button 'Reorder' on past orders",
+          "interaction": "Adds items at current prices, opens Cart",
+          "icon": "plus",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Empty State",
+          "name": "No Orders State",
+          "styling": "Illustration, 'No orders yet', button 'Shop bouquets'",
+          "interaction": "Opens Catalog",
+          "icon": "search",
+          "type": "Banner",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Bottom Navigation Bar",
+          "name": "Customer Nav",
+          "styling": "Four tabs, Orders active",
+          "interaction": "Switches to Shop, Cart or Account",
+          "icon": "home",
+          "type": "Footer",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "From Orders tab \u2192 Order Tracking, or Reorder \u2192 Cart."
+    },
+    {
+      "name": "Account",
+      "purpose": "Manage profile, saved addresses, notification preference, sign out and account deletion.",
+      "feature_ids": [
+        "F4"
+      ],
+      "key_components": [
+        {
+          "ref": "Screen Header",
+          "name": "Account Header",
+          "styling": "Rose gradient header with avatar, name and email",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Avatar",
+          "name": "Profile Avatar",
+          "styling": "Round 64px initials avatar",
+          "interaction": "Display only",
+          "icon": "user",
+          "type": "Image",
+          "position": "top",
+          "size": "small",
+          "has_image": true,
+          "image_type": "user"
+        },
+        {
+          "ref": "Section Label",
+          "name": "Saved Addresses Label",
+          "styling": "Small uppercase 'SAVED ADDRESSES'",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Text",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "List Row",
+          "name": "Address Row",
+          "styling": "Row with label 'Home', street and edit icon",
+          "interaction": "Opens an edit field Bottom Sheet",
+          "icon": "edit",
+          "type": "List",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Secondary Button",
+          "name": "Add Address Button",
+          "styling": "Outlined button 'Add address'",
+          "interaction": "Opens an add address Bottom Sheet",
+          "icon": "plus",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Toggle",
+          "name": "Delivery Notifications Toggle",
+          "styling": "Row 'Delivery updates' with a rose switch; saves the preference",
+          "interaction": "Turns push notifications on or off",
+          "icon": "bell",
+          "type": "Toggle",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Secondary Button",
+          "name": "Sign Out Button",
+          "styling": "Outlined button 'Sign Out'",
+          "interaction": "Ends the session, opens Welcome and Sign In",
+          "icon": "none",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Destructive Button",
+          "name": "Delete Account Button",
+          "styling": "Red text button 'Delete my account'",
+          "interaction": "Opens Confirm Dialog",
+          "icon": "trash",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Confirm Dialog",
+          "name": "Delete Account Dialog",
+          "styling": "Dialog 'Delete account?' noting data is removed within 30 days; 'Cancel' and red 'Delete'",
+          "interaction": "Delete submits request, opens Welcome and Sign In",
+          "icon": "trash",
+          "type": "Modal",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "From Account tab \u2192 manage settings \u2192 sign out to Welcome and Sign In."
+    },
+    {
+      "name": "Driver Deliveries",
+      "purpose": "Drivers see assigned deliveries, update status and confirm drop-off.",
+      "feature_ids": [
+        "F3"
+      ],
+      "key_components": [
+        {
+          "ref": "Screen Header",
+          "name": "Driver Header",
+          "styling": "Green header 'Today's Deliveries' with count",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Tab Bar",
+          "name": "Delivery Tabs",
+          "styling": "Tabs 'To Deliver' and 'Completed'",
+          "interaction": "Switches the list",
+          "icon": "none",
+          "type": "Tabs",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity List",
+          "name": "Deliveries List",
+          "styling": "Vertical list of delivery cards",
+          "interaction": "Scrolls; tap expands a card",
+          "icon": "none",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity Card",
+          "name": "Delivery Card",
+          "styling": "Order number, address, time slot, recipient, status chip",
+          "interaction": "Expands to show actions",
+          "icon": "none",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Status Chip",
+          "name": "Delivery Status Chip",
+          "styling": "Chip 'Assigned', 'Picked Up', 'In Transit' or 'Delivered'",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Badge",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Primary Button",
+          "name": "Start Delivery Button",
+          "styling": "Rose button 'Start Delivery' on assigned cards",
+          "interaction": "Sets status to picked up, customer is notified",
+          "icon": "none",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Primary Button",
+          "name": "Confirm Drop-off Button",
+          "styling": "Green button 'Confirm Drop-off' on in-transit cards",
+          "interaction": "Opens Confirm Dialog; confirming marks Delivered with timestamp",
+          "icon": "none",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Confirm Dialog",
+          "name": "Drop-off Dialog",
+          "styling": "Dialog 'Confirm flowers were delivered?' with 'Not yet' and 'Confirm'",
+          "interaction": "Confirm saves status and timestamp, shows Toast",
+          "icon": "none",
+          "type": "Modal",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Secondary Button",
+          "name": "Sign Out Button",
+          "styling": "Small outlined button 'Sign Out' in the header area",
+          "interaction": "Opens Welcome and Sign In",
+          "icon": "user",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Driver signs in \u2192 Driver Deliveries \u2192 update statuses \u2192 sign out."
+    },
+    {
+      "name": "Admin Orders",
+      "purpose": "Admins view incoming paid orders and assign them to drivers.",
+      "feature_ids": [
+        "F5",
+        "F3"
+      ],
+      "key_components": [
+        {
+          "ref": "Screen Header",
+          "name": "Admin Header",
+          "styling": "Dark green header 'Orders' with date",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Tab Bar",
+          "name": "Admin Tabs",
+          "styling": "Tabs 'Orders' (active) and 'Catalog'",
+          "interaction": "Catalog tab opens Admin Catalog",
+          "icon": "none",
+          "type": "Tabs",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Filter Chip",
+          "name": "Order Filter Chips",
+          "styling": "Chips 'New', 'Preparing', 'Out for Delivery', 'Delivered'",
+          "interaction": "Filters the order list",
+          "icon": "filter",
+          "type": "Chip",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity List",
+          "name": "Admin Orders List",
+          "styling": "Vertical list of order cards",
+          "interaction": "Scrolls; tap opens assign driver sheet",
+          "icon": "none",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity Card",
+          "name": "Admin Order Card",
+          "styling": "Order number, customer first name, slot, total, status chip, driver name or 'Unassigned'",
+          "interaction": "Opens Assign Driver Sheet",
+          "icon": "none",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Bottom Sheet",
+          "name": "Assign Driver Sheet",
+          "styling": "Sheet listing drivers with load counts and 'Assign' button",
+          "interaction": "Assign adds order to the driver's list, shows Toast",
+          "icon": "user",
+          "type": "Modal",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Toast",
+          "name": "Assigned Toast",
+          "styling": "Green toast 'Assigned to Maria'",
+          "interaction": "Auto-dismisses",
+          "icon": "none",
+          "type": "Alert",
+          "position": "bottom",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Secondary Button",
+          "name": "Sign Out Button",
+          "styling": "Outlined button 'Sign Out'",
+          "interaction": "Opens Welcome and Sign In",
+          "icon": "user",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "Admin signs in \u2192 Admin Orders \u2192 assign driver; Catalog tab opens Admin Catalog."
+    },
+    {
+      "name": "Admin Catalog",
+      "purpose": "Admins manage bouquet inventory, prices and stock levels.",
+      "feature_ids": [
+        "F5"
+      ],
+      "key_components": [
+        {
+          "ref": "Screen Header",
+          "name": "Catalog Header",
+          "styling": "Dark green header 'Catalog'",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Tab Bar",
+          "name": "Admin Tabs",
+          "styling": "Tabs 'Orders' and 'Catalog' (active)",
+          "interaction": "Orders tab opens Admin Orders",
+          "icon": "none",
+          "type": "Tabs",
+          "position": "top",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Search Field",
+          "name": "Inventory Search",
+          "styling": "Rounded field 'Search bouquets'",
+          "interaction": "Filters the list",
+          "icon": "search",
+          "type": "Input",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity List",
+          "name": "Inventory List",
+          "styling": "Vertical list of bouquet rows",
+          "interaction": "Scrolls; tap opens Admin Bouquet Editor",
+          "icon": "none",
+          "type": "List",
+          "position": "center",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Entity Card",
+          "name": "Inventory Card",
+          "styling": "Thumbnail, name, price, stock count, status chip",
+          "interaction": "Opens Admin Bouquet Editor",
+          "icon": "edit",
+          "type": "Card",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Status Chip",
+          "name": "Stock Chip",
+          "styling": "Chip 'In stock', 'Low stock' (amber) or 'Out of stock' (grey)",
+          "interaction": "Display only",
+          "icon": "none",
+          "type": "Badge",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Primary Button",
+          "name": "Add Bouquet Button",
+          "styling": "Floating rose button 'Add Bouquet'",
+          "interaction": "Opens Admin Bouquet Editor in create mode",
+          "icon": "plus",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "From Admin Orders Catalog tab \u2192 Admin Bouquet Editor."
+    },
+    {
+      "name": "Admin Bouquet Editor",
+      "purpose": "Create or edit a bouquet's details, price, stock and availability.",
+      "feature_ids": [
+        "F5",
+        "F1"
+      ],
+      "key_components": [
+        {
+          "ref": "Back Header",
+          "name": "Editor Header",
+          "styling": "Back arrow, title 'Edit Bouquet' or 'New Bouquet'",
+          "interaction": "Back returns to Admin Catalog",
+          "icon": "none",
+          "type": "Header",
+          "position": "top",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Product Image",
+          "name": "Bouquet Photo Upload",
+          "styling": "Rounded photo tile with 'Change photo' overlay",
+          "interaction": "Opens photo picker",
+          "icon": "edit",
+          "type": "Image",
+          "position": "center",
+          "size": "medium",
+          "has_image": true,
+          "image_type": "product"
+        },
+        {
+          "ref": "Text Input",
+          "name": "Name Input",
+          "styling": "Rounded field 'Bouquet name'",
+          "interaction": "Accepts text",
+          "icon": "none",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Text Input",
+          "name": "Price Input",
+          "styling": "Rounded numeric field 'Price (USD)'",
+          "interaction": "Accepts price",
+          "icon": "none",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Dropdown",
+          "name": "Occasion Dropdown",
+          "styling": "Field 'Occasion' with the catalog occasion list",
+          "interaction": "Selects occasion",
+          "icon": "none",
+          "type": "Input",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Quantity Stepper",
+          "name": "Stock Stepper",
+          "styling": "Labeled 'Stock level' stepper, minimum 0",
+          "interaction": "Adjusts stock; 0 marks unavailable",
+          "icon": "plus",
+          "type": "Input",
+          "position": "center",
+          "size": "small",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Toggle",
+          "name": "Available Toggle",
+          "styling": "Row 'Visible in catalog' with a rose switch",
+          "interaction": "Shows or hides the bouquet",
+          "icon": "none",
+          "type": "Toggle",
+          "position": "center",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Primary Button",
+          "name": "Save Button",
+          "styling": "Full-width rose button 'Save Changes'",
+          "interaction": "Saves; new price appears in catalog immediately; opens Admin Catalog",
+          "icon": "none",
+          "type": "Button",
+          "position": "bottom",
+          "size": "large",
+          "has_image": false,
+          "image_type": "none"
+        },
+        {
+          "ref": "Destructive Button",
+          "name": "Delete Button",
+          "styling": "Red outlined button 'Delete Bouquet'",
+          "interaction": "Opens Confirm Dialog, then Admin Catalog",
+          "icon": "trash",
+          "type": "Button",
+          "position": "bottom",
+          "size": "medium",
+          "has_image": false,
+          "image_type": "none"
+        }
+      ],
+      "user_flow": "From Admin Catalog \u2192 edit \u2192 save or delete \u2192 Admin Catalog."
+    }
+  ],
+  "ui_components": [
+    {
+      "ref": "Primary Button",
+      "name": "Primary Action",
+      "styling": "Rose gradient, 52px tall, 14px radius, white semibold text"
+    },
+    {
+      "ref": "Secondary Button",
+      "name": "Secondary Action",
+      "styling": "White fill, rose outline, rose text"
+    },
+    {
+      "ref": "Destructive Button",
+      "name": "Destructive Action",
+      "styling": "Red outline or fill for delete actions"
+    },
+    {
+      "ref": "Icon Button",
+      "name": "Icon Action",
+      "styling": "44px round button with outlined icon"
+    },
+    {
+      "ref": "Text Input",
+      "name": "Text Field",
+      "styling": "Rounded 12px, soft border, rose focus ring"
+    },
+    {
+      "ref": "Password Input",
+      "name": "Password Field",
+      "styling": "Text field with reveal toggle"
+    },
+    {
+      "ref": "Search Field",
+      "name": "Search",
+      "styling": "Pill-shaped white field with search icon"
+    },
+    {
+      "ref": "Dropdown",
+      "name": "Dropdown",
+      "styling": "Rounded field with chevron"
+    },
+    {
+      "ref": "Date Picker",
+      "name": "Date Field",
+      "styling": "Rounded field with calendar, red error state"
+    },
+    {
+      "ref": "Quantity Stepper",
+      "name": "Stepper",
+      "styling": "Pill with minus and plus"
+    },
+    {
+      "ref": "Toggle",
+      "name": "Switch",
+      "styling": "Rose on, grey off"
+    },
+    {
+      "ref": "Screen Header",
+      "name": "Screen Header",
+      "styling": "Gradient or dark green with serif title"
+    },
+    {
+      "ref": "Back Header",
+      "name": "Back Header",
+      "styling": "White bar with back arrow and centered title"
+    },
+    {
+      "ref": "Section Label",
+      "name": "Section Label",
+      "styling": "Serif headings or small uppercase captions"
+    },
+    {
+      "ref": "Tab Bar",
+      "name": "Tabs",
+      "styling": "Underline tabs with rose active indicator"
+    },
+    {
+      "ref": "Progress Steps",
+      "name": "Checkout Steps",
+      "styling": "Two-step dots with labels"
+    },
+    {
+      "ref": "Bottom Navigation Bar",
+      "name": "Customer Nav",
+      "styling": "White bar, four items, rose active"
+    },
+    {
+      "ref": "Entity Card",
+      "name": "Bouquet and Order Cards",
+      "styling": "White, 16px radius, soft shadow"
+    },
+    {
+      "ref": "Media Card",
+      "name": "Map Card",
+      "styling": "Rounded map preview card"
+    },
+    {
+      "ref": "Entity List",
+      "name": "Lists",
+      "styling": "Spaced card lists or grids"
+    },
+    {
+      "ref": "List Row",
+      "name": "Rows",
+      "styling": "Divider-separated rows with 16px padding"
+    },
+    {
+      "ref": "Timeline",
+      "name": "Status Timeline",
+      "styling": "Vertical line with dots; current is rose"
+    },
+    {
+      "ref": "Status Chip",
+      "name": "Status Chips",
+      "styling": "Small rounded pills in status colors"
+    },
+    {
+      "ref": "Filter Chip",
+      "name": "Filter Chips",
+      "styling": "Pills; selected is rose-filled"
+    },
+    {
+      "ref": "Empty State",
+      "name": "Empty States",
+      "styling": "Illustration, message and action"
+    },
+    {
+      "ref": "Banner",
+      "name": "Banners",
+      "styling": "Tinted rounded notice cards"
+    },
+    {
+      "ref": "Toast",
+      "name": "Toasts",
+      "styling": "Bottom pill alerts, auto-dismiss"
+    },
+    {
+      "ref": "Bottom Sheet",
+      "name": "Sheets",
+      "styling": "Rounded-top sheet with drag handle"
+    },
+    {
+      "ref": "Confirm Dialog",
+      "name": "Dialogs",
+      "styling": "Centered dialog with two actions"
+    },
+    {
+      "ref": "Avatar",
+      "name": "Avatar",
+      "styling": "Round initials avatar"
+    },
+    {
+      "ref": "Hero Image",
+      "name": "Hero Image",
+      "styling": "Full-width rounded photo"
+    },
+    {
+      "ref": "Product Image",
+      "name": "Product Image",
+      "styling": "Rounded square photo tile"
+    }
+  ],
+  "responsive_design": "Mobile-first single column. Bouquet grid is 2 columns on phones, 3\u20134 on tablets and web. Sticky bottom actions respect safe areas. Admin lists widen to table-like rows on web.",
+  "accessibility": "Minimum 44px touch targets, WCAG AA contrast, text labels with every icon, status chips never rely on color alone, dynamic type support, screen-reader labels for images.",
+  "animations": "Subtle 200ms transitions: sheet slide-up, toast fade, timeline step highlight, cart item removal slide. Button press scale 0.97. Respect reduced-motion settings.",
+  "icons": "Outlined single-weight set only: home, search, user, settings, bell, bookmark, filter, plus, edit, trash, share. Used for function, never decoration.",
+  "model_used": "claude-sonnet-5-5 (direct)",
+  "timestamp": "2026-12-06 11:00:33"
+}

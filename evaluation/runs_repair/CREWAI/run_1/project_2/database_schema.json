@@ -1,0 +1,191 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores application users (role: User) who own tasks. Supports the requirement that users can only access their own tasks.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": null
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Login identifier; stored lowercase"
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Hashed password; never store plaintext"
+        },
+        {
+          "name": "display_name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "email"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "tasks",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "A user owns many tasks; the foreign key user_id is in tasks"
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "purpose": "Stores tasks (F1 Create Tasks, F2 Complete Tasks, F3 Delete Tasks, F4 View and Filter Tasks). Each task belongs to exactly one user and has a title, optional description and due date, and an open or completed status.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": null
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "FK to users.id; ON DELETE CASCADE. All queries must filter by this column so users only access their own tasks"
+        },
+        {
+          "name": "title",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Required; empty or blank titles are rejected by validation (CHECK length(trim(title)) > 0)"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional task details"
+        },
+        {
+          "name": "due_date",
+          "type": "date",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional due date; calendar date only (no time of day and no timezone), matching the date-only Due Date Picker in the Design"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "'open'",
+          "notes": "Allowed values: open, completed (CHECK constraint). Used by the status filter"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Set when status becomes completed; set to null when the task is reopened"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "now()",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "user_id, status",
+        "user_id, created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each task belongs to one user"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "The requirements describe a single role (User), so no roles or permissions tables are included.",
+    "Authentication is required because users can only access their own tasks, so a users table with email and password_hash is included.",
+    "No many-to-many relationships exist in the requirements (no tags, categories, sharing or assignment), so no junction tables are needed.",
+    "Task status is modeled as a varchar column with values open and completed (enforced by a CHECK constraint), rather than a separate lookup table, since only two states exist.",
+    "Deleting a task is a permanent hard delete (F3), so no soft-delete column is included.",
+    "Deleting a user cascades to delete that user's tasks.",
+    "Primary keys are uuid values generated by the database (gen_random_uuid() in PostgreSQL).",
+    "Composite indexes on (user_id, status) and (user_id, created_at) support fast filtered task list queries to meet the performance requirements.",
+    "HTTPS, uptime and response-time requirements are handled at the infrastructure and application level and do not require additional schema elements.",
+    "The database is PostgreSQL, as specified in the technical requirements.",
+    "An authentication/account feature (F5 Sign In and Create Account, including a Profile) is assumed to support the security requirement that users can only access their own tasks; Create Account requires an email and a password of at least 8 characters with an optional display name, which are stored in the users table as email, password_hash and display_name.",
+    "The tasks.due_date column uses the date type because the Design's Due Date Picker selects a calendar date only (e.g. Fri, Jun 14); no time of day or timezone is stored or converted for due dates."
+  ]
+}

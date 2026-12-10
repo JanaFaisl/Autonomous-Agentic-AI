@@ -43,8 +43,8 @@ class TestTheDesignAgentGeneratesOnce:
         faulty = {"screens": [{"name": "Only", "components": [], "feature_ids": []}]}
         monkeypatch.setattr(
             DesignGenerationAgent, "_generate_design_once",
-            lambda self, requirements, max_retries=2, feedback=None: (
-                calls.append(feedback) or dict(faulty)))
+            lambda self, requirements, max_retries=2, feedback=None,
+            current=None: (calls.append(feedback) or dict(faulty)))
 
         requirements = {"features": [{"id": "F1", "name": "Unimplemented",
                                       "description": "d"}]}

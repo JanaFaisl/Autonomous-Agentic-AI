@@ -1,0 +1,136 @@
+{
+  "condition": "NOCREW_CYCLES/run_1",
+  "project_id": 5,
+  "domain": "Retail / operations",
+  "complexity": "High",
+  "user_input": "A real-time inventory management tool for small retail stores with barcode scanning.",
+  "latency_s": {
+    "requirements": 10.08,
+    "database": 116.25,
+    "design": 234.92,
+    "planning": 11.45,
+    "quality": 67.37,
+    "support": 10.65
+  },
+  "fallbacks": {
+    "database": 3,
+    "design": 3,
+    "planning": 1,
+    "quality": 3,
+    "support": 1
+  },
+  "token_counters": {},
+  "tool_usage": {},
+  "usage_per_task": {},
+  "cycles": {
+    "budget": 2,
+    "passes": 2,
+    "gate": "FAIL",
+    "repaired": {
+      "database_schema": 2,
+      "design": 2
+    },
+    "rolled_back": [],
+    "history": [
+      "cycle 0: gate FAIL",
+      "repair database_schema+design (cycle 1)",
+      "after repair 1: gate FAIL",
+      "cycle 1: gate FAIL",
+      "repair database_schema+design (cycle 2)",
+      "after repair 2: gate FAIL"
+    ],
+    "refused_reports": [
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": {},
+        "issues": [
+          {
+            "severity": "Medium",
+            "item": "Product images (Design vs Database)",
+            "message": "The design shows product thumbnails in lists and a product photo on Product Detail, but the products table has no image_url or media column to store them."
+          },
+          {
+            "severity": "Medium",
+            "item": "Reorder quantity (Design vs Database)",
+            "message": "Purchase order lines use a suggested reorder amount from products.reorder_quantity, which defaults to 0 and has no input on the Add Product form, while purchase_order_items.quantity_ordered must be greater than 0."
+          }
+        ],
+        "required_fixes": [
+          "Add an image_url (or product_images) field to the products table, or remove the thumbnails and photo from the design.",
+          "Add a Reorder Quantity input to the Add Product screen, or give products.reorder_quantity a positive default so draft purchase order lines are valid."
+        ],
+        "recommendations": [
+          "Add a CHECK constraint (or application rule) to prevent negative quantity_on_hand, and require a non-empty reason on adjustment movements to enforce the audit rule.",
+          "Persist per-user preferences (low-stock notifications, scan beep) in a user_settings table or local device storage, and add a screen to receive stock against a purchase order to use received_at and quantity_received.",
+          "Align barcode optionality (nullable in the database, required in the form) and make the Discard dialog return to the screen the user came from instead of always Catalog."
+        ]
+      },
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": null,
+        "issues": [
+          {
+            "severity": "Medium",
+            "item": "Supplier handling for draft purchase orders",
+            "message": "products.supplier_id is nullable but purchase_orders.supplier_id is required, so low-stock items without a supplier cannot be grouped into per-supplier drafts and the design does not say how they are handled."
+          },
+          {
+            "severity": "Medium",
+            "item": "Authentication and role-based access in Design",
+            "message": "The Dashboard is described as the landing screen after sign-in, yet no sign-in screen or role-based visibility exists for Owner, Manager and Clerk, even though the roles table and the bcrypt requirement imply both."
+          },
+          {
+            "severity": "Medium",
+            "item": "Supplier and category management",
+            "message": "The Add/Edit Product form relies on Category and Supplier dropdowns and purchase orders need supplier data, but the design has no screen to create or edit suppliers or categories."
+          },
+          {
+            "severity": "Medium",
+            "item": "Reorder threshold default",
+            "message": "The design sets the low-stock threshold default to 5, while products.reorder_threshold defaults to 0 in the database, so new products would not trigger alerts as the form implies."
+          }
+        ],
+        "required_fixes": [
+          "Define how products without a supplier are handled in draft purchase orders (for example, require supplier_id on products that can be reordered, or let the UI block or flag them).",
+          "Add a sign-in screen and role-based access rules to the design (for example, who can edit thresholds, create orders, or view reports).",
+          "Add supplier and category management screens, or inline create options in the product form dropdowns.",
+          "Align the reorder_threshold default between the design (5) and the database (0)."
+        ],
+        "recommendations": [
+          "Add a CHECK quantity_on_hand >= 0, or an explicit policy for negative stock, and a partial unique index so a product has only one open low_stock_alert at a time.",
+          "Note the image storage and upload mechanism for products.image_url in the technical requirements, and reuse icons consistently (the torch uses 'settings', the Scan button uses 'search').",
+          "Clarify how the offline scan cache supports the 1-second lookup and how the dashboard's weekly stock-value trend is derived, since no stock-value snapshots are stored."
+        ]
+      }
+    ]
+  },
+  "crews": {},
+  "manager_degraded": false,
+  "errors": {},
+  "total_latency_s": 450.72,
+  "language": "en",
+  "completed": true,
+  "default_model": "claude-sonnet-5-5",
+  "temperature_sent": null,
+  "design_max_tokens": 32000,
+  "default_max_tokens": 16000,
+  "schema_enforced": {
+    "emit_cycle_plan": true,
+    "emit_database_schema": true,
+    "emit_design": false,
+    "emit_quality_report": true,
+    "emit_requirements": true,
+    "emit_support_package": true
+  },
+  "crewai_version": "1.15.47",
+  "git_commit": "da4204f807adba33868421a803548cd09460be84",
+  "git_dirty": false
+}

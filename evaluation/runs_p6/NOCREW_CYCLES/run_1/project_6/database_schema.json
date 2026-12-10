@@ -1,0 +1,991 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Accounts for authors, reviewers, chairs and admins. Invited users are created or activated through the invitations flow.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "nullable": false,
+          "notes": "bcrypt or stronger"
+        },
+        {
+          "name": "full_name",
+          "type": "varchar(200)",
+          "nullable": false
+        },
+        {
+          "name": "institution",
+          "type": "varchar(255)",
+          "nullable": true,
+          "notes": "Used for institution-based conflict detection"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'active'",
+          "notes": "CHECK status IN ('active','disabled')"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "email",
+        "institution"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "roles",
+      "purpose": "Lookup of role names for role-based access control.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "name",
+          "type": "varchar(30)",
+          "nullable": false,
+          "unique": true,
+          "notes": "CHECK name IN ('author','reviewer','chair','admin')"
+        }
+      ],
+      "indexes": [
+        "name"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "user_roles",
+      "purpose": "Junction table between users and roles (many-to-many).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "role_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "granted_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "role_id",
+        "UNIQUE (user_id, role_id)"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "roles",
+          "fk": "role_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "conferences",
+      "purpose": "Conference editions holding the submission and review deadlines and the required number of reviewers per paper.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "name",
+          "type": "varchar(255)",
+          "nullable": false
+        },
+        {
+          "name": "submission_deadline",
+          "type": "timestamptz",
+          "nullable": false
+        },
+        {
+          "name": "review_deadline",
+          "type": "timestamptz",
+          "nullable": false
+        },
+        {
+          "name": "required_reviews_per_paper",
+          "type": "smallint",
+          "nullable": false,
+          "default": "3"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "submission_deadline",
+        "review_deadline"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "papers",
+      "purpose": "Submitted papers with metadata and status.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "conference_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "submitter_id",
+          "type": "uuid",
+          "nullable": false,
+          "notes": "Author user who submitted the paper"
+        },
+        {
+          "name": "title",
+          "type": "varchar(500)",
+          "nullable": false
+        },
+        {
+          "name": "abstract",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "keywords",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'submitted'",
+          "notes": "CHECK status IN ('submitted','under_review','accepted','rejected','withdrawn')"
+        },
+        {
+          "name": "submitted_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "withdrawn_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "conference_id",
+        "submitter_id",
+        "status"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "conferences",
+          "fk": "conference_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "submitter_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "paper_files",
+          "fk": "paper_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "paper_authors",
+          "fk": "paper_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "paper_files",
+      "purpose": "PDF manuscript versions stored in S3-compatible storage.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "paper_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "storage_key",
+          "type": "varchar(500)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "file_name",
+          "type": "varchar(255)",
+          "nullable": false
+        },
+        {
+          "name": "content_type",
+          "type": "varchar(100)",
+          "nullable": false,
+          "default": "'application/pdf'"
+        },
+        {
+          "name": "size_bytes",
+          "type": "bigint",
+          "nullable": false
+        },
+        {
+          "name": "version",
+          "type": "integer",
+          "nullable": false,
+          "default": "1"
+        },
+        {
+          "name": "is_current",
+          "type": "boolean",
+          "nullable": false,
+          "default": "true"
+        },
+        {
+          "name": "uploaded_by",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "uploaded_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "paper_id",
+        "UNIQUE (paper_id, version)"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "papers",
+          "fk": "paper_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "uploaded_by",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "paper_authors",
+      "purpose": "Author and co-author list per paper, used for co-authorship conflict detection.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "paper_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": true,
+          "notes": "Set when the co-author has an account"
+        },
+        {
+          "name": "full_name",
+          "type": "varchar(200)",
+          "nullable": false
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "nullable": false
+        },
+        {
+          "name": "institution",
+          "type": "varchar(255)",
+          "nullable": true
+        },
+        {
+          "name": "author_order",
+          "type": "smallint",
+          "nullable": false
+        },
+        {
+          "name": "is_corresponding",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        }
+      ],
+      "indexes": [
+        "paper_id",
+        "user_id",
+        "email",
+        "institution",
+        "UNIQUE (paper_id, author_order)"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "papers",
+          "fk": "paper_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Optional link to account"
+        }
+      ]
+    },
+    {
+      "name": "reviewer_assignments",
+      "purpose": "Assignment of a reviewer to a paper by a chair. Reviewer identity is only reachable via this table, which is never exposed to authors.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "paper_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "reviewer_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "assigned_by",
+          "type": "uuid",
+          "nullable": false,
+          "notes": "Chair user"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'assigned'",
+          "notes": "CHECK status IN ('assigned','submitted','overdue','cancelled')"
+        },
+        {
+          "name": "assigned_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "paper_id",
+        "reviewer_id",
+        "assigned_by",
+        "status",
+        "UNIQUE (paper_id, reviewer_id)"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "papers",
+          "fk": "paper_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "reviewer_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "assigned_by",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-one",
+          "to_table": "reviews",
+          "fk": "assignment_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "conflicts_of_interest",
+      "purpose": "Detected or declared conflicts between a reviewer and a paper that block assignment and record the reason.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "paper_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "reviewer_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "conflict_type",
+          "type": "varchar(30)",
+          "nullable": false,
+          "notes": "CHECK conflict_type IN ('institution','co_authorship','declared')"
+        },
+        {
+          "name": "reason",
+          "type": "text",
+          "nullable": false,
+          "notes": "Shown to the chair when the assignment is blocked"
+        },
+        {
+          "name": "detected_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "paper_id",
+        "reviewer_id",
+        "UNIQUE (paper_id, reviewer_id, conflict_type)"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "papers",
+          "fk": "paper_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "reviewer_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "reviews",
+      "purpose": "Reviewer scores and comments for an assignment. Scoring scale is 1-5 for all criteria. overall_score is computed server-side as the average of the four criterion scores.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "assignment_id",
+          "type": "uuid",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "originality_score",
+          "type": "smallint",
+          "nullable": false,
+          "notes": "CHECK between 1 and 5; Review Form stepper 1-5"
+        },
+        {
+          "name": "quality_score",
+          "type": "smallint",
+          "nullable": false,
+          "notes": "CHECK between 1 and 5; Review Form stepper 1-5"
+        },
+        {
+          "name": "clarity_score",
+          "type": "smallint",
+          "nullable": false,
+          "notes": "CHECK between 1 and 5; Review Form stepper 1-5"
+        },
+        {
+          "name": "relevance_score",
+          "type": "smallint",
+          "nullable": false,
+          "notes": "CHECK between 1 and 5; Review Form Relevance stepper 1-5"
+        },
+        {
+          "name": "overall_score",
+          "type": "numeric(3,2)",
+          "nullable": false,
+          "notes": "Server-side average of originality, quality, clarity and relevance scores (1.00-5.00); not entered by the reviewer"
+        },
+        {
+          "name": "recommendation",
+          "type": "varchar(20)",
+          "nullable": false,
+          "notes": "CHECK recommendation IN ('accept','weak_accept','borderline','weak_reject','reject'); Review Form options use these identical values"
+        },
+        {
+          "name": "comments_to_authors",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "confidential_comments",
+          "type": "text",
+          "nullable": true,
+          "notes": "Visible to chairs only"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'draft'",
+          "notes": "CHECK status IN ('draft','submitted')"
+        },
+        {
+          "name": "submitted_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "assignment_id",
+        "status"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-one",
+          "to_table": "reviewer_assignments",
+          "fk": "assignment_id",
+          "ref": "id",
+          "notes": "No reviewer_id here to preserve anonymity in author-facing queries"
+        }
+      ]
+    },
+    {
+      "name": "decisions",
+      "purpose": "Chair accept or reject decision per paper, with publishing state controlling author visibility.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "paper_id",
+          "type": "uuid",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "decided_by",
+          "type": "uuid",
+          "nullable": false,
+          "notes": "Chair user"
+        },
+        {
+          "name": "decision",
+          "type": "varchar(10)",
+          "nullable": false,
+          "notes": "CHECK decision IN ('accept','reject')"
+        },
+        {
+          "name": "comments",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'draft'",
+          "notes": "CHECK status IN ('draft','published')"
+        },
+        {
+          "name": "decided_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "published_at",
+          "type": "timestamptz",
+          "nullable": true
+        }
+      ],
+      "indexes": [
+        "paper_id",
+        "decided_by",
+        "status"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-one",
+          "to_table": "papers",
+          "fk": "paper_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "decided_by",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "invitations",
+      "purpose": "Invitations for reviewers and chairs, sent by email with a one-time token so invitees can activate their accounts.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "nullable": false
+        },
+        {
+          "name": "full_name",
+          "type": "varchar(200)",
+          "nullable": true
+        },
+        {
+          "name": "role_id",
+          "type": "uuid",
+          "nullable": false,
+          "notes": "Role granted on acceptance (reviewer or chair)"
+        },
+        {
+          "name": "invited_by",
+          "type": "uuid",
+          "nullable": false,
+          "notes": "Admin or chair who sent the invitation"
+        },
+        {
+          "name": "token_hash",
+          "type": "varchar(255)",
+          "nullable": false,
+          "unique": true,
+          "notes": "Hash of the one-time token in the email link"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'pending'",
+          "notes": "CHECK status IN ('pending','accepted','expired','revoked')"
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamptz",
+          "nullable": false
+        },
+        {
+          "name": "accepted_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "accepted_user_id",
+          "type": "uuid",
+          "nullable": true,
+          "notes": "User created or activated on acceptance"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "email",
+        "token_hash",
+        "status",
+        "invited_by",
+        "role_id",
+        "expires_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "roles",
+          "fk": "role_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "invited_by",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "accepted_user_id",
+          "ref": "id",
+          "notes": "Optional"
+        }
+      ]
+    },
+    {
+      "name": "password_reset_tokens",
+      "purpose": "One-time tokens for password reset.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "token_hash",
+          "type": "varchar(255)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamptz",
+          "nullable": false
+        },
+        {
+          "name": "used_at",
+          "type": "timestamptz",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "token_hash",
+        "expires_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "email_notifications",
+      "purpose": "Log and queue of outgoing SMTP emails.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "recipient_user_id",
+          "type": "uuid",
+          "nullable": true,
+          "notes": "Null for invitees without an account"
+        },
+        {
+          "name": "recipient_email",
+          "type": "varchar(255)",
+          "nullable": false
+        },
+        {
+          "name": "email_type",
+          "type": "varchar(40)",
+          "nullable": false,
+          "notes": "CHECK email_type IN ('submission_confirmation','reviewer_assignment','review_deadline_blocked','decision_published','invitation','password_reset')"
+        },
+        {
+          "name": "paper_id",
+          "type": "uuid",
+          "nullable": true
+        },
+        {
+          "name": "invitation_id",
+          "type": "uuid",
+          "nullable": true,
+          "notes": "Set when email_type is invitation"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'pending'",
+          "notes": "CHECK status IN ('pending','sent','failed')"
+        },
+        {
+          "name": "error_message",
+          "type": "text",
+          "nullable": true
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "sent_at",
+          "type": "timestamptz",
+          "nullable": true
+        }
+      ],
+      "indexes": [
+        "recipient_user_id",
+        "paper_id",
+        "invitation_id",
+        "email_type",
+        "status"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "recipient_user_id",
+          "ref": "id",
+          "notes": "Optional"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "papers",
+          "fk": "paper_id",
+          "ref": "id",
+          "notes": "Optional"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "invitations",
+          "fk": "invitation_id",
+          "ref": "id",
+          "notes": "Optional"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "Review scale is 1-5 for originality, quality, clarity and relevance; overall_score is the server-calculated average and is never entered by reviewers.",
+    "The Review Form recommendation options must use exactly the values accept, weak_accept, borderline, weak_reject, reject, matching the reviews.recommendation CHECK constraint.",
+    "Junction and other tables use a surrogate uuid primary key plus a unique index on the natural key, so every table has exactly one primary key column.",
+    "Invited reviewers and chairs receive an invitation email (email_type invitation) with a one-time token; accepting it sets a password, creates or activates the user, assigns the invited role through user_roles and marks the invitation accepted.",
+    "Conflict detection compares reviewer institution and co-authorship with paper_authors and writes rows to conflicts_of_interest; assignment creation is blocked when a conflict exists.",
+    "Author-facing APIs read reviews and decisions only when decisions.status is published, and never join through reviewer_assignments to expose reviewer_id.",
+    "Deadlines are enforced in the application using conferences.submission_deadline and conferences.review_deadline.",
+    "Under-assigned papers are found by comparing non-cancelled reviewer_assignments counts to conferences.required_reviews_per_paper.",
+    "PostgreSQL is the database; enum-like values are enforced with CHECK constraints."
+  ]
+}

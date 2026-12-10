@@ -1,0 +1,35 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": null,
+  "issues": [
+    {
+      "severity": "High",
+      "item": "Status mapping (Design vs Database)",
+      "message": "The design maps customer statuses from values that do not exist in the schema (orders.status 'ready', deliveries.status 'unassigned' and 'in_transit'), whereas the DB defines 'ready_for_delivery', 'accepted' and 'out_for_delivery', so Out for Delivery tracking, the driver chips and the 'Confirm Drop-off on in-transit cards' flow cannot work as designed."
+    },
+    {
+      "severity": "Medium",
+      "item": "Cart price update banner",
+      "message": "The Cart screen shows 'Prices updated since you added this item', but cart_items stores no price snapshot (prices are read from bouquets at the current price), so the banner can never be triggered."
+    },
+    {
+      "severity": "Medium",
+      "item": "Account deletion vs order retention",
+      "message": "Requirements and design promise personal data is deleted within 30 days of an account deletion request, but orders.user_id is NOT NULL with no ON DELETE behavior and orders.delivery_address_encrypted holds personal data, so the hard-delete or anonymization path is undefined for users who have orders."
+    }
+  ],
+  "required_fixes": [
+    "Align the status vocabulary across design and DB (use ready_for_delivery, accepted and out_for_delivery in place of ready, unassigned and in_transit), and define which driver action sets out_for_delivery between Start Delivery and Confirm Drop-off.",
+    "Either add a price-at-add column to cart_items or remove the Price Update Banner from the Cart screen.",
+    "Define the deletion/anonymization behavior for orders, payments and order address snapshots when a user is deleted (for example, nullable user_id or anonymize the snapshot) so the 30-day rule can be met."
+  ],
+  "recommendations": [
+    "Make the Admin Bouquet Editor occasion field multi-select to match the many-to-many bouquet_occasions table.",
+    "Clarify the checkout step count (overview says three steps, the screens show two) and encrypt or document the storage-level protection of city, postal code and coordinates to satisfy the privacy NFR.",
+    "Make the Order Tracking back and View Order Details navigation distinct, as both currently lead to Order History."
+  ]
+}

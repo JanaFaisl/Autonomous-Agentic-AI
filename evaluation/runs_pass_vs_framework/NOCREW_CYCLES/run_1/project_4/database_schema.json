@@ -1,0 +1,1416 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Registered students, moderators and system administrators with login credentials and account deletion state.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "university_email",
+          "type": "varchar(255)",
+          "nullable": false,
+          "unique": true,
+          "notes": "Must belong to an allowed university domain; stored lowercase"
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "nullable": false,
+          "notes": "bcrypt hash"
+        },
+        {
+          "name": "display_name",
+          "type": "varchar(100)",
+          "nullable": false
+        },
+        {
+          "name": "role",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'student'",
+          "notes": "student | moderator | system_admin; group admin is a per-group role in group_members"
+        },
+        {
+          "name": "email_verified",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'active'",
+          "notes": "active | pending_deletion | deleted"
+        },
+        {
+          "name": "deletion_requested_at",
+          "type": "timestamptz",
+          "notes": "Set when the user requests account deletion"
+        },
+        {
+          "name": "deletion_due_at",
+          "type": "timestamptz",
+          "notes": "deletion_requested_at + 30 days; purge job runs by this date"
+        },
+        {
+          "name": "last_login_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "university_email",
+        "status",
+        "deletion_due_at"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-one",
+          "to_table": "profiles",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "FK lives on profiles"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "notes",
+          "fk": "uploader_id",
+          "ref": "id",
+          "notes": "Anonymized (uploader_id set to NULL) on account purge"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "notifications",
+          "fk": "user_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "email_verification_tokens",
+      "purpose": "Single-use tokens sent in verification emails after sign-up.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "token_hash",
+          "type": "varchar(255)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "expires_at",
+          "type": "timestamptz",
+          "nullable": false
+        },
+        {
+          "name": "used_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "token_hash"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    },
+    {
+      "name": "profiles",
+      "purpose": "Student profile details visible to peers according to profile_visibility.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "major",
+          "type": "varchar(100)"
+        },
+        {
+          "name": "year_of_study",
+          "type": "smallint"
+        },
+        {
+          "name": "bio",
+          "type": "text"
+        },
+        {
+          "name": "avatar_url",
+          "type": "varchar(500)"
+        },
+        {
+          "name": "profile_visibility",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'public'",
+          "notes": "public = any logged-in student; course_peers = only students sharing at least one course via user_courses; private = only the owner and moderators. UI options must use exactly these values."
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "profile_visibility",
+        "major"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    },
+    {
+      "name": "courses",
+      "purpose": "University courses used to organize notes, topics and study groups.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "code",
+          "type": "varchar(30)",
+          "nullable": false,
+          "unique": true
+        },
+        {
+          "name": "name",
+          "type": "varchar(200)",
+          "nullable": false
+        },
+        {
+          "name": "department",
+          "type": "varchar(100)"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "code",
+        "name"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "topics",
+          "fk": "course_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "notes",
+          "fk": "course_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "study_groups",
+          "fk": "course_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "user_courses",
+      "purpose": "Junction table: courses listed on a student's profile (many-to-many users and courses).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "course_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "unique(user_id, course_id)",
+        "course_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "courses",
+          "fk": "course_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    },
+    {
+      "name": "interests",
+      "purpose": "Catalog of interests that students can add to their profiles.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "name",
+          "type": "varchar(80)",
+          "nullable": false,
+          "unique": true
+        }
+      ],
+      "indexes": [
+        "name"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "user_interests",
+      "purpose": "Junction table between users and interests.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "interest_id",
+          "type": "uuid",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        "unique(user_id, interest_id)",
+        "interest_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "interests",
+          "fk": "interest_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    },
+    {
+      "name": "topics",
+      "purpose": "Topics within a course used to categorize notes.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "course_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "name",
+          "type": "varchar(150)",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        "unique(course_id, name)"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "courses",
+          "fk": "course_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "notes",
+          "fk": "topic_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "notes",
+      "purpose": "Uploaded study notes (PDF or image) stored in S3 with metadata and aggregated rating.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "uploader_id",
+          "type": "uuid",
+          "notes": "Nullable: set to NULL when uploader account is purged (note anonymized, shown as Deleted user)"
+        },
+        {
+          "name": "course_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "topic_id",
+          "type": "uuid"
+        },
+        {
+          "name": "title",
+          "type": "varchar(200)",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "file_key",
+          "type": "varchar(500)",
+          "nullable": false,
+          "notes": "AWS S3 object key"
+        },
+        {
+          "name": "file_name",
+          "type": "varchar(255)",
+          "nullable": false
+        },
+        {
+          "name": "mime_type",
+          "type": "varchar(100)",
+          "nullable": false,
+          "notes": "application/pdf, image/png, image/jpeg"
+        },
+        {
+          "name": "file_size_bytes",
+          "type": "integer",
+          "nullable": false,
+          "notes": "CHECK <= 20971520 (20 MB)"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'active'",
+          "notes": "active | removed (removed by moderator, hidden from all users)"
+        },
+        {
+          "name": "avg_rating",
+          "type": "numeric(3,2)",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "rating_count",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "download_count",
+          "type": "integer",
+          "nullable": false,
+          "default": "0"
+        },
+        {
+          "name": "search_vector",
+          "type": "tsvector",
+          "notes": "Generated from title, description and tags for relevance search"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "course_id",
+        "topic_id",
+        "uploader_id",
+        "status",
+        "GIN(search_vector)",
+        "avg_rating"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "uploader_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "courses",
+          "fk": "course_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "topics",
+          "fk": "topic_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "note_comments",
+          "fk": "note_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "note_ratings",
+          "fk": "note_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "tags",
+      "purpose": "Free-form tags applied to notes.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "name",
+          "type": "varchar(50)",
+          "nullable": false,
+          "unique": true,
+          "notes": "Stored lowercase"
+        }
+      ],
+      "indexes": [
+        "name"
+      ],
+      "relationships": []
+    },
+    {
+      "name": "note_tags",
+      "purpose": "Junction table between notes and tags.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "note_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "tag_id",
+          "type": "uuid",
+          "nullable": false
+        }
+      ],
+      "indexes": [
+        "unique(note_id, tag_id)",
+        "tag_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "notes",
+          "fk": "note_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "tags",
+          "fk": "tag_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    },
+    {
+      "name": "note_ratings",
+      "purpose": "1-5 star ratings of notes; anonymized (not deleted) when the rater's account is purged so averages remain stable.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "note_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "notes": "Nullable: set to NULL on account purge (rating anonymized, retained)"
+        },
+        {
+          "name": "stars",
+          "type": "smallint",
+          "nullable": false,
+          "notes": "CHECK between 1 and 5"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "unique(note_id, user_id)",
+        "user_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "notes",
+          "fk": "note_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        }
+      ]
+    },
+    {
+      "name": "note_bookmarks",
+      "purpose": "Notes bookmarked by students; deleted with the account.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "note_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "unique(user_id, note_id)",
+        "note_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "notes",
+          "fk": "note_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    },
+    {
+      "name": "note_comments",
+      "purpose": "Comments on a note page.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "note_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notes": "Nullable: set to NULL on account purge (anonymized)"
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'visible'",
+          "notes": "visible | removed"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "note_id, created_at",
+        "author_id",
+        "status"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "notes",
+          "fk": "note_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "author_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        }
+      ]
+    },
+    {
+      "name": "study_groups",
+      "purpose": "Course-based study groups, public (join instantly via Join button) or private (join request needing admin approval).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "course_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "creator_id",
+          "type": "uuid",
+          "notes": "Nullable: set to NULL if creator account is purged; remaining admins keep control"
+        },
+        {
+          "name": "name",
+          "type": "varchar(120)",
+          "nullable": false
+        },
+        {
+          "name": "description",
+          "type": "text"
+        },
+        {
+          "name": "visibility",
+          "type": "varchar(10)",
+          "nullable": false,
+          "default": "'public'",
+          "notes": "public = any student sees a Join button and joins immediately; private = Request to Join, admin approves or rejects"
+        },
+        {
+          "name": "pinned_notice",
+          "type": "varchar(1000)",
+          "notes": "Max 1000 characters; UI limit and validation must be 1000"
+        },
+        {
+          "name": "pinned_notice_updated_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'active'",
+          "notes": "active | archived"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "course_id",
+        "visibility",
+        "creator_id",
+        "status"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "courses",
+          "fk": "course_id",
+          "ref": "id"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "creator_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "group_members",
+          "fk": "group_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "group_messages",
+          "fk": "group_id",
+          "ref": "id"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "group_notes",
+          "fk": "group_id",
+          "ref": "id"
+        }
+      ]
+    },
+    {
+      "name": "group_members",
+      "purpose": "Group membership, group-level role and join request state (junction between users and study_groups).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "group_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "role",
+          "type": "varchar(10)",
+          "nullable": false,
+          "default": "'member'",
+          "notes": "admin | member; creator becomes admin"
+        },
+        {
+          "name": "status",
+          "type": "varchar(10)",
+          "nullable": false,
+          "default": "'active'",
+          "notes": "pending | active | rejected | removed; public group Join creates active, private creates pending"
+        },
+        {
+          "name": "requested_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "decided_by",
+          "type": "uuid",
+          "notes": "Admin who approved, rejected or removed"
+        },
+        {
+          "name": "decided_at",
+          "type": "timestamptz"
+        }
+      ],
+      "indexes": [
+        "unique(group_id, user_id)",
+        "user_id",
+        "group_id, status"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "study_groups",
+          "fk": "group_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "decided_by",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        }
+      ]
+    },
+    {
+      "name": "group_notes",
+      "purpose": "Junction table: notes shared into a study group.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "group_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "note_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "shared_by",
+          "type": "uuid",
+          "notes": "Set NULL on account purge"
+        },
+        {
+          "name": "shared_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "unique(group_id, note_id)",
+        "note_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "study_groups",
+          "fk": "group_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "notes",
+          "fk": "note_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "shared_by",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        }
+      ]
+    },
+    {
+      "name": "group_messages",
+      "purpose": "Messages posted in group discussion threads (delivered live via WebSocket); can be reported.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "group_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "author_id",
+          "type": "uuid",
+          "notes": "Nullable: set to NULL on account purge (anonymized)"
+        },
+        {
+          "name": "body",
+          "type": "text",
+          "nullable": false
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'visible'",
+          "notes": "visible | removed"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "edited_at",
+          "type": "timestamptz"
+        }
+      ],
+      "indexes": [
+        "group_id, created_at",
+        "author_id",
+        "status"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "study_groups",
+          "fk": "group_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "author_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        },
+        {
+          "type": "one-to-many",
+          "to_table": "reports",
+          "fk": "message_id",
+          "ref": "id",
+          "notes": "Report action available on each group message"
+        }
+      ]
+    },
+    {
+      "name": "reports",
+      "purpose": "Reports of inappropriate notes, note comments or group messages reviewed by moderators.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "reporter_id",
+          "type": "uuid",
+          "notes": "Nullable: set to NULL on reporter account purge"
+        },
+        {
+          "name": "target_type",
+          "type": "varchar(20)",
+          "nullable": false,
+          "notes": "note | note_comment | group_message"
+        },
+        {
+          "name": "note_id",
+          "type": "uuid",
+          "notes": "Set when target_type = note"
+        },
+        {
+          "name": "comment_id",
+          "type": "uuid",
+          "notes": "Set when target_type = note_comment"
+        },
+        {
+          "name": "message_id",
+          "type": "uuid",
+          "notes": "Set when target_type = group_message"
+        },
+        {
+          "name": "reason",
+          "type": "varchar(30)",
+          "nullable": false,
+          "notes": "spam | harassment | inappropriate | copyright | other"
+        },
+        {
+          "name": "details",
+          "type": "text"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "nullable": false,
+          "default": "'open'",
+          "notes": "open | in_review | resolved_removed | dismissed"
+        },
+        {
+          "name": "reviewed_by",
+          "type": "uuid"
+        },
+        {
+          "name": "reviewed_at",
+          "type": "timestamptz"
+        },
+        {
+          "name": "resolution_notes",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "status, created_at",
+        "reporter_id",
+        "note_id",
+        "comment_id",
+        "message_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "reporter_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "notes",
+          "fk": "note_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "note_comments",
+          "fk": "comment_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "group_messages",
+          "fk": "message_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "reviewed_by",
+          "ref": "id",
+          "notes": "Moderator; ON DELETE SET NULL"
+        }
+      ]
+    },
+    {
+      "name": "moderation_actions",
+      "purpose": "Audit log of moderator decisions on reports.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "report_id",
+          "type": "uuid",
+          "nullable": false
+        },
+        {
+          "name": "moderator_id",
+          "type": "uuid",
+          "notes": "Set NULL if moderator account is purged"
+        },
+        {
+          "name": "action",
+          "type": "varchar(20)",
+          "nullable": false,
+          "notes": "remove | dismiss | restore"
+        },
+        {
+          "name": "notes",
+          "type": "text"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        }
+      ],
+      "indexes": [
+        "report_id",
+        "moderator_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "reports",
+          "fk": "report_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "moderator_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        }
+      ]
+    },
+    {
+      "name": "notifications",
+      "purpose": "In-app notifications shown in a notifications screen, including report outcomes for reporters and join request decisions.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "default": "gen_random_uuid()"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "nullable": false,
+          "notes": "Recipient"
+        },
+        {
+          "name": "type",
+          "type": "varchar(30)",
+          "nullable": false,
+          "notes": "report_resolved | report_dismissed | join_request | join_approved | join_rejected | removed_from_group"
+        },
+        {
+          "name": "title",
+          "type": "varchar(150)",
+          "nullable": false
+        },
+        {
+          "name": "body",
+          "type": "text"
+        },
+        {
+          "name": "report_id",
+          "type": "uuid",
+          "notes": "Links reporter to the report outcome"
+        },
+        {
+          "name": "group_id",
+          "type": "uuid"
+        },
+        {
+          "name": "is_read",
+          "type": "boolean",
+          "nullable": false,
+          "default": "false"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamptz",
+          "nullable": false,
+          "default": "now()"
+        },
+        {
+          "name": "read_at",
+          "type": "timestamptz"
+        }
+      ],
+      "indexes": [
+        "user_id, is_read, created_at",
+        "report_id",
+        "group_id"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "reports",
+          "fk": "report_id",
+          "ref": "id",
+          "notes": "ON DELETE SET NULL"
+        },
+        {
+          "type": "many-to-one",
+          "to_table": "study_groups",
+          "fk": "group_id",
+          "ref": "id",
+          "notes": "ON DELETE CASCADE"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "profile_visibility values are exactly public, course_peers and private; course_peers is evaluated by joining user_courses for the viewer and the profile owner, and the design UI must use these same values and labels.",
+    "Account deletion policy: within 30 days of request (users.deletion_due_at) a purge job deletes the user's profile, tokens, bookmarks, course/interest links, memberships and notifications; contributed content (notes, note comments, group messages, ratings, reports) is anonymized by setting the author/user FK to NULL and is shown as Deleted user. Ratings are anonymized, not deleted, so note averages stay stable; the design text must say ratings are anonymized.",
+    "Pinned notice limit is 1000 characters everywhere (study_groups.pinned_notice varchar(1000), API validation and UI counter).",
+    "Public groups show a Join button that creates an active group_members row immediately; private groups show Request to Join, which creates a pending row that an admin approves or rejects.",
+    "Group Discussion shows a Report action on every group message, creating a reports row with target_type = group_message and message_id.",
+    "Reporters see the outcome of their report in a Notifications screen backed by the notifications table (type report_resolved or report_dismissed linked by report_id) when a moderator removes or dismisses the item.",
+    "Only one of note_id, comment_id, message_id is non-null in a report, matching target_type, enforced by a CHECK constraint.",
+    "Removed content is hidden by status = removed rather than physically deleted, so it is hidden from all users while kept for audit.",
+    "notes.avg_rating and rating_count are denormalized and recalculated whenever note_ratings change.",
+    "Group admin is a per-group role in group_members.role; system-wide roles (student, moderator, system_admin) live in users.role.",
+    "Passwords are stored as bcrypt hashes; JWT sessions are stateless and need no table.",
+    "Surrogate uuid primary keys are used on junction tables so every table has exactly one primary key column; composite uniqueness is enforced via unique indexes."
+  ]
+}

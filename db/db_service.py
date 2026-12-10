@@ -84,6 +84,13 @@ def init_db() -> None:
     _ENGINE = create_engine(url, pool_pre_ping=True, future=True)
     _SessionLocal = sessionmaker(bind=_ENGINE, autoflush=False, autocommit=False, future=True)
     Base.metadata.create_all(_ENGINE)
+    # `create_all` only creates tables that are missing, so it never adds a
+    # column to the existing `sessions` table. The ORM model declares `owner`,
+    # which means every Session query names it -- so on a database older than
+    # the column, every read and write through the ORM fails. This migration
+    # ran on the fallback path only; here it is the difference between a
+    # working store and one that silently returns 0 from save_artifact.
+    _ensure_owner_column()
 
 def db_session():
     """Get a database session."""
@@ -288,7 +295,24 @@ def _ensure_session(sid: str) -> None:
     with db_session() as s:
         obj = s.get(Session, sid)
         if obj is None:
-            s.add(Session(id=sid))
+            # The owner was missing here while the fallback branch above set
+            # it, so on the SQLAlchemy path -- the one that actually runs when
+            # SQLAlchemy is installed -- every session was stored ownerless and
+            # `list_sessions(owner=...)` matched nothing. The resume picker was
+            # empty for every visitor, with no error anywhere.
+            s.add(Session(id=sid, owner=_CURRENT_OWNER))
+        else:
+            # A session that existed before the owner was known is claimed on
+            # the next write, but never re-assigned: the first browser to work
+            # in it keeps it. Same rule as the fallback branch.
+            if _CURRENT_OWNER and not obj.owner:
+                obj.owner = _CURRENT_OWNER
+            # `updated_at` has `onupdate=_now`, which fires only when the row
+            # is actually updated -- and nothing updated it after creation. The
+            # resume picker orders by this column and shows it as "when", so a
+            # session resumed and extended for an hour still sorted and
+            # displayed as of its creation.
+            obj.updated_at = _now()
         s.commit()
 
 def save_input(session_id: str, screen: str, field: str, value: str) -> None:

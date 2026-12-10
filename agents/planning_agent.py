@@ -109,18 +109,23 @@ class PlanningManagerAgent:
 
     def generate_cycle_plan(self, requirements: Dict[str, Any],
                             design: Optional[Dict[str, Any]] = None,
-                            feedback: Optional[List[str]] = None) -> Dict[str, Any]:
+                            feedback: Optional[List[str]] = None,
+                            current: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Generate development cycle plan from requirements and optional design.
 
         ``feedback`` carries a quality review's required fixes when this is a
         repair pass. Empty or absent leaves the prompt exactly as it was
         before the parameter existed.
+
+        ``current`` is the plan being replaced, passed only on a repair pass,
+        so the pass edits it instead of producing a new one. MEASURES.md
+        section 8.
         """
         if not self.api_key:
             return create_error_response(ERROR_NO_API_KEY, SOLUTION_ADD_API_KEY)
 
         req_json = with_review_feedback(json.dumps(requirements, indent=2),
-                                        feedback)
+                                        feedback, current, "cycle_plan")
         design_json = json.dumps(design, indent=2) if design else "No design provided."
 
         prompt = build_planning_prompt(req_json, design_json)
