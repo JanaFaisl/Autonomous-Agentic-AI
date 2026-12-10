@@ -1921,6 +1921,84 @@ single-artifact judging, verbatim feedback, no filter, no targeting, no
 regression guard, and a schema-versus-criterion deadlock the framework cannot
 see -- rather than as a quality comparison it is not powered to make.
 
+#### The corrected criterion completes, at the same price and the same quality
+
+Re-run of the same project with `description` corrected to `title`, into a
+fresh directory so the lost run stays as evidence (`runs_crewai_native_fixed`,
+apparatus `a3fc311`). **COMPLETE, 6/6 artifacts, 458.0 s, 126 calls, $1.099.**
+
+| | CREWAI | NATIVE (lost) | NATIVE (fixed) |
+|---|---|---|---|
+| requirements | 3 / $0.036 | 10 / $0.060 | 4 / $0.041 |
+| database_schema | 15 / $0.111 | 23 / $0.152 | 27 / $0.190 |
+| design | 16 / $0.280 | 19 / $0.238 | 17 / $0.291 |
+| cycle_plan | 3 / $0.098 | -- | 14 / $0.123 |
+| quality_report | 19 / $0.268 | -- | 21 / $0.126 |
+| support_package | 3 / $0.113 | -- | 28 / $0.262 |
+| **run** | **98 / $1.070** | 143 / $1.048 | **126 / $1.099** |
+| completed | True | False | **True** |
+| latency | 364 s | 343 s | 458 s |
+
+So the lost run was the deadlock alone, and the arm is measurable. The price of
+handing the quality function to the framework, on this project:
+**+29% calls, +26% wall clock, +2.7% cost.**
+
+The per-task shape is where the guardrail shows: `support_package` went from 3
+calls to 28 and `cycle_plan` from 3 to 14, while `quality_report` cost less
+than half ($0.126 against $0.268) -- it is judged by a criterion now rather
+than being the judge.
+
+**And the quality is identical, to four decimals.**
+
+| | CREWAI | NATIVE (fixed) |
+|---|---|---|
+| composite | **0.9537** | **0.9537** |
+| mechanical defects | 0 | 0 |
+| every sub-score | `feature_fields` 1.0, `req_has_screen` 1.0, `req_has_table` 1.0, `req_has_task` 1.0, `not_orphaned` 1.0, `fk_checkable` 1.0, `fk_integrity` 0.8333, `criteria_structured` 1.0, `nfr_quantified` 0.75 | identical, field for field |
+
+n = 1 and project 2 is the Low-complexity one, so this is an observation and
+not a result. But it is the seventh measurement family to come back null, and
+the first in which the framework owned the whole quality function rather than
+hosting ours.
+
+#### The prediction, final score
+
+| part | outcome |
+|---|---|
+| 1. blind to `unbacked_affordances` | **untested** -- both runs produced 0 defects, so the measure had nothing to be blind to |
+| 2. retries on feedback nothing can act on | **CONFIRMED** by the lost run |
+| 3. no cross-artifact repair | **untested**, same reason as 1 |
+| 4. "Try again" is regeneration | **observed** -- 126 calls against 98 for the same six artifacts |
+| 5. the most expensive arm in the project | **REFUTED** -- +2.7% on cost, and the five-project floor was already below CREWAI |
+| 6. completion below 83% | **confirmed once, then recovered**: 0/1 on the deadlock, 1/1 with it fixed. The honest statement is that the hazard is real and its trigger was one word, not that the arm cannot complete |
+
+Two of six confirmed, one refuted, one observed, two untested. Written before
+the runs, scored after, and parts 5 and 6 both moved against what I expected.
+
+#### What the arm is for, after $2.15
+
+Not a quality comparison: identical to four decimals on one project, and n = 5
+would cap the sign test at 0.0625 anyway. What it establishes is a set of
+mechanism findings, each free or already paid for:
+
+1. CrewAI's own quality mechanism judges **one artifact at a time**, by
+   signature, so the cross-artifact criteria our gate applies cannot be
+   written for it at all.
+2. Its own repair instruction is **"Try again"** with the previous result in
+   context -- regeneration, not the edit our crew path was given.
+3. It has **no filter, no targeting and no regression guard**, and the first
+   pilot shows what the absence costs.
+4. `output_json` and `guardrail`, two of its own features, **can deadlock**,
+   and the framework detects nothing: no pre-flight, no warning, no
+   distinction between "could do better" and "cannot do this at all". It
+   spends the budget and raises.
+5. The documented **string form of the feature is unusable** under
+   `Process.hierarchical`, because it requires `task.agent`.
+6. Doing all of this costs **+29% calls and +26% time for the same artifacts
+   and the same quality**, on the one project measured.
+
+Total spent on the arm: **$2.15** ($1.048 lost + $1.099 complete).
+
 ### Status
 
 `agents/native_guardrails.py`, the `native_guardrails` flag on
