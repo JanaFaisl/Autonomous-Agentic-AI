@@ -1652,6 +1652,138 @@ wider instrument. The honest statement is that a one-sentence brief plus a
 prompt this prescriptive leaves little for orchestration to do, and we have
 not measured an input where it would.
 
+## Condition CREWAI_NATIVE, 2026-12-10: the quality function handed to the framework
+
+Built, tested offline, **not run**. Nothing spent. The prediction below is
+written before the data exists, which is the point of writing it here.
+
+### Why the arm exists
+
+The CREWAI arm's quality machinery is ours, all of it:
+
+| the role | whose it is in CREWAI |
+|---|---|
+| the agent that issues the verdict | our Quality Analyst, one of the six |
+| reading the verdict | our `gate_of` / `_gate_of` |
+| the repair budget | our `MAX_REPAIR_CYCLES` |
+| the run ceiling | our `RUN_WALL_CLOCK_S` |
+| dropping unapplicable fixes | our `applicable_fixes` |
+| aiming the repair pass | our `targets_of` |
+| refusing a regressive repair | our `_refuse_regressive_repair` |
+
+So "does the framework's gate and bounded cycle buy anything" was never a
+question about CrewAI's gate and cycle. CrewAI has neither in the sense the
+CREWAI arm uses the words: `@router` is a conditional, and the condition it
+routes on is ours. This arm hands the whole function over and keeps none of
+it, so that the comparison is the one the thesis states.
+
+### What the framework actually supplies, verified against 1.15.47
+
+Each row is pinned by a test in `tests/test_crewai_native.py`, so a version
+bump fails a free test instead of a paid run.
+
+| CrewAI's own | where |
+|---|---|
+| its own judging agent: `Agent(role="Guardrail Agent", goal="Validate the output of the task")`, with a prompt ending "Focus only on identifying issues -- do not propose corrections" | `tasks/llm_guardrail.py:69` |
+| its own verdict: `LLMGuardrailResult{valid, feedback}` | same file |
+| its own cycle: `for attempt in range(guardrail_max_retries + 1)`, re-validating after each retry | `task.py:1529` |
+| its own budget: `guardrail_max_retries`, default **3** | `task.py:303` |
+| its own repair instruction | `translations/en.json:55` |
+
+### Three of the seven roles have nowhere to go
+
+- **`applicable_fixes`.** `guardrail_result.error` goes verbatim into the
+  retry context; there is no filter anywhere. Across two paid sweeps every
+  refused repair began with the gate asking for a feature to be ADDED to the
+  requirements, which is not a repair target, and the pilot spent its pass
+  applying the dependent half: three screens orphaned and the one applicable
+  fix never attempted. This arm has no protection from that.
+- **`targets_of`.** A guardrail retries ITS OWN task. "The design is wrong,
+  so fix the schema" is unreachable.
+- **`_refuse_regressive_repair`.** `LLMGuardrail.__call__` receives only the
+  new `TaskOutput` and never the version being replaced, so "this repair made
+  things worse" is not expressible. Pinned by signature.
+
+And a fourth only shrinks: `max_execution_time` is per agent
+(`crewai/agent/core.py:316`); there is no run-level ceiling, so
+`RUN_WALL_CLOCK_S` has no equivalent.
+
+### The role that does move, moves into a weaker form
+
+`LLMGuardrail.__call__(task_output)` takes one artifact. Our Quality Analyst
+reads three together -- `build_quality_prompt(req, design, db)`. So the
+criteria in `agents/native_guardrails.py` are the single-artifact projection
+of that standard, and four criteria had to be dropped because they cannot be
+written for one artifact:
+
+    an affordance the schema cannot store      design x database_schema
+    a screen for every requirement id          design x requirements
+    a plan task for every screen               cycle_plan x design
+    a foreign key judged against the entities  database_schema x requirements
+
+The first is `unbacked_affordances`, which is the defect class section 2
+reports. **This arm's quality mechanism is structurally blind to the measure
+the comparison runs on**, and no description can fix it: the other artifacts
+are not in the function's arguments. A test forbids a criterion from naming an
+artifact its judge never sees, because such a description would read as
+coverage while producing verdicts on something unseen.
+
+### Two things found while building it, both free and both reportable
+
+**The documented string form is unusable in this configuration.**
+`Task.ensure_guardrail_is_callable` raises `ValueError("Agent is required to
+use LLMGuardrail")` when `task.agent is None` (`task.py:427`), and the full arm
+deliberately leaves `task.agent` unset so the hierarchical manager owns
+delegation -- pinning it gives the delegation tool a coworker list of exactly
+itself, which is what burned 136 calls on two artifacts. So the arm constructs
+CrewAI's `LLMGuardrail` itself and passes the object, with the llm the task's
+agent would have supplied anyway.
+
+**The framework's guardrail is a completion hazard, not only a quality one.**
+`LLMGuardrail.__call__` catches every exception and returns
+`(False, "Error while validating the task output: ...")` -- an adverse verdict.
+`Task._invoke_guardrail_function` then `raise`s after the budget: "Task failed
+guardrail validation after 3 retries." So a flaky validation call spends the
+whole budget and loses the run. Our `_failsafe` does the opposite on purpose,
+and its docstring records why: a broken checker must cost nothing.
+
+### Removing our gate collapses the orchestration layer
+
+The arm runs through `run_crew_pipeline`, not `run_org_pipeline`, and that is
+a finding rather than a shortcut. Our gate is what the Flow's `@router` routes
+on, so with the gate gone the router has nothing to decide and the three-crew
+Flow collapses to a single kickoff. **The Flow was hosting our decision; the
+decision was never the framework's.**
+
+### Pre-registered prediction, six parts
+
+`CREWAI_NATIVE` will be **worse than CREWAI**, by these named mechanisms:
+
+1. the single-artifact judge cannot see `unbacked_affordances`, the measure
+   section 2 reports;
+2. without `applicable_fixes`, retries are spent on "add a feature to the
+   requirements", which nothing in a run can do;
+3. without `targets_of`, a defect in one artifact cannot be repaired in
+   another;
+4. "Try again" is regeneration, so a retry may introduce defects the first
+   pass did not have;
+5. up to 3 retries x 6 tasks on top of 168.8 calls per run -- the most
+   expensive arm in the project;
+6. **lower completion than CREWAI's pre-change 83%**, because an exhausted
+   guardrail budget raises.
+
+Three predictions written before their runs are already recorded in this file,
+and the data refuted all three. This is the fourth, and it is recorded the
+same way.
+
+### Status
+
+`agents/native_guardrails.py`, the `native_guardrails` flag on
+`UnifiedCrewPipeline` and `run_crew_pipeline`, and 18 offline tests. The flag
+defaults to False everywhere and a test asserts that, so **no stored arm
+changes behaviour**: `CREWAI`, `CREW`, `CREW_FULL` and `B3` carry no guardrail,
+which two tests check directly. 852 passed, 18 deselected. $0.
+
 ## Summary
 
 | measure | verdict |

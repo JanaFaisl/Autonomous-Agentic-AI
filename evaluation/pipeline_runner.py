@@ -10,6 +10,10 @@ build rate, traceability coverage) runs identically over any of them:
     NOCREW         run_pipeline(...)          matched pipeline
     NOCREW_CYCLES  run_pipeline(repair_cycles=N)  matched + the shared repair
     CREWAI         run_org_pipeline(...)      the framework arm
+    CREWAI_NATIVE  run_crew_pipeline(native_guardrails=True)
+                                              the framework arm with the
+                                              framework's OWN quality
+                                              mechanism and none of ours
 
 "B2" read "full system, all six agents" until 2026-12-09. That was true when
 B0-B3 were the whole study and is now the opposite of true: B2 is the POOREST
@@ -681,7 +685,9 @@ def run_flow_cycles_pipeline(project: Dict[str, Any], api_key: str,
 def run_crew_pipeline(project: Dict[str, Any], api_key: str,
                       allow_delegation: bool = False,
                       full: bool = False,
-                      condition: Optional[str] = None) -> PipelineResult:
+                      condition: Optional[str] = None,
+                      memory: Optional[bool] = None,
+                      native_guardrails: bool = False) -> PipelineResult:
     """Condition B3: one crew, six agents, context-chained tasks, one kickoff.
 
     Same agents and same role framing as B2; the only difference is who owns
@@ -690,11 +696,20 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
 
     Unlike B2 there is no per-agent fallback, so a mid-chain failure loses the
     whole run. Token usage, which B2 cannot report, is captured here.
+
+    `native_guardrails` is condition CREWAI_NATIVE: every CrewAI mechanism for
+    quality and repair, and none of ours. It is run through here rather than
+    through `run_org_pipeline` on purpose, and the reason is a finding rather
+    than a convenience. Our gate is what the Flow's `@router` routes on, so
+    removing it leaves the router nothing to decide and the orchestration layer
+    collapses to a single kickoff. The Flow was hosting our decision; the
+    decision was never the framework's. See agents/native_guardrails.py.
     """
     from agents.crew_pipeline import UnifiedCrewPipeline
 
     res = PipelineResult(
-        condition=condition or ("CREW_FULL" if full else "B3"),
+        condition=condition or ("CREWAI_NATIVE" if native_guardrails
+                                else "CREW_FULL" if full else "B3"),
         project_id=project["id"],
         domain=project["domain"],
         complexity=project["complexity"],
@@ -706,7 +721,9 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
     # finished artifact cost.
     from evaluation.usage_probe import snapshot as usage_snapshot
     pipeline = UnifiedCrewPipeline(api_key, allow_delegation=allow_delegation,
-                                   full=full, usage_at=usage_snapshot)
+                                   full=full, usage_at=usage_snapshot,
+                                   memory=memory,
+                                   native_guardrails=native_guardrails)
     if not pipeline.crew:
         res.errors["crew"] = "crew failed to initialize"
         return res

@@ -533,9 +533,17 @@ class UnifiedCrewPipeline:
         seed: Optional[Dict[str, Any]] = None,
         extra_instruction: str = "",
         instruction_for: Optional[Any] = None,
+        native_guardrails: bool = False,
     ) -> None:
         self.api_key = api_key
         self.full = full
+        # Condition CREWAI_NATIVE. Attaches CrewAI's own `LLMGuardrail` to
+        # every task and lets the framework own the quality verdict, the
+        # feedback and the retry budget. Off everywhere else, so no stored arm
+        # changes behaviour; see agents/native_guardrails.py for what the
+        # framework supplies and for the three pieces of ours that have
+        # nowhere to go inside it.
+        self.native_guardrails = bool(native_guardrails)
         # Before any task is built. A Task with `output_json` repairs an
         # invalid output through `instructor`, which defaults to a forced
         # `tool_choice` -- a 400 on every model this project runs, so the
@@ -774,6 +782,20 @@ class UnifiedCrewPipeline:
                 if rails:
                     kwargs["guardrails"] = rails
                     kwargs["guardrail_max_retries"] = GUARDRAIL_MAX_RETRIES
+            if self.native_guardrails:
+                # CREWAI_NATIVE, and it replaces nothing above: `_guardrails_for`
+                # is empty for every task, so these are the only guardrails any
+                # arm carries. The llm is read off the agent CrewAI would have
+                # taken it from, because a bare string guardrail raises
+                # "Agent is required to use LLMGuardrail" and `task.agent` is
+                # deliberately unset under hierarchical.
+                from agents.native_guardrails import (
+                    CREWAI_GUARDRAIL_MAX_RETRIES, native_guardrail)
+                agent_for_llm = self.agents.get(key)
+                rail = native_guardrail(key, getattr(agent_for_llm, "llm", None))
+                if rail is not None:
+                    kwargs["guardrail"] = rail
+                    kwargs["guardrail_max_retries"] = CREWAI_GUARDRAIL_MAX_RETRIES
             try:
                 self.tasks[key] = Task(**kwargs)
                 self._task_order.append(key)
