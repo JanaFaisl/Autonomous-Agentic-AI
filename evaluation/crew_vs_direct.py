@@ -92,6 +92,15 @@ FLOW, FLOW_CYCLES = "FLOW", "FLOW_CYCLES"
 # The full system: a Flow orchestrating hierarchical crews, with memory, a
 # gate that decides and a bounded repair cycle. See agents/org_flow.py.
 CREWAI = "CREWAI"
+# The same framework arm with the framework's OWN quality mechanism: CrewAI's
+# `LLMGuardrail` on every task, its Guardrail Agent, its verdict, its retry
+# budget -- and none of our gate, filter, targeting, refusal guard or run
+# ceiling. The three of those that CrewAI has no equivalent for are simply
+# gone; see agents/native_guardrails.py and MEASURES.md, "Condition
+# CREWAI_NATIVE". Deliberately NOT in DEFAULT_CONDITIONS: it has never been
+# run, it is costed at $11 (floor) to $44 (ceiling) over five projects, and a
+# default that spends that by accident is not a default.
+CREWAI_NATIVE = "CREWAI_NATIVE"
 NOCREW_CYCLES = "NOCREW_CYCLES"
 
 # B0 (one prompt for all six artifacts) joins the pair so the baseline is
@@ -125,8 +134,8 @@ NOCREW_CYCLES = "NOCREW_CYCLES"
 #              constant and the framework is the only difference left, so
 #              "CrewAI produces better designs" and "a second pass produces
 #              better designs" stop being the same observation.
-ALL_CONDITIONS = (CREWAI, CREW_FULL, CREW, FLOW_CYCLES, FLOW, NOCREW_CYCLES,
-                  NOCREW, ANTHROPIC, B0)
+ALL_CONDITIONS = (CREWAI, CREWAI_NATIVE, CREW_FULL, CREW, FLOW_CYCLES, FLOW,
+                  NOCREW_CYCLES, NOCREW, ANTHROPIC, B0)
 
 # The study, now, is two arms: the framework applied fully, and the same
 # organization without it.
@@ -207,7 +216,7 @@ def set_arm(condition: str) -> bool:
     # CREW_FULL builds its own crew inside UnifiedCrewPipeline, which checks
     # core.llm directly, so the per-module flags only have to be right for the
     # two single-agent arms.
-    wanted = condition in (CREW, CREW_FULL, CREWAI)
+    wanted = condition in (CREW, CREW_FULL, CREWAI, CREWAI_NATIVE)
     if wanted:
         # Backport of upstream PR #7450: CrewAI 1.6.1 asks for the forced final
         # answer as an assistant prefill, which current Claude models reject
@@ -250,7 +259,7 @@ def _took_expected_path(out: Path, condition: str) -> str:
         used = json.loads((out / "requirements.json").read_text()).get("model_used", "")
     except (OSError, ValueError):
         return "unknown"
-    if condition in (CREW_FULL, CREWAI):
+    if condition in (CREW_FULL, CREWAI, CREWAI_NATIVE):
         # The unified crew stamps nothing per artifact; its own kickoff either
         # produced the chain or failed, which `completed` already records. The
         # CREWAI arm has a stronger check of its own: metrics.json carries the
@@ -441,6 +450,17 @@ def main() -> int:
                                                   condition=condition)
                     elif condition == CREW_FULL:
                         result = run_crew_pipeline(project, api_key, full=True,
+                                                   condition=condition)
+                    elif condition == CREWAI_NATIVE:
+                        # `memory=True` matches the CREWAI arm's configuration
+                        # (OrgFlowPipeline's own default), so the intended
+                        # difference between the two arms is only who owns the
+                        # quality verdict -- plus the consequence of that,
+                        # which is that the Flow has nothing left to route on
+                        # and collapses to a single kickoff.
+                        result = run_crew_pipeline(project, api_key, full=True,
+                                                   memory=True,
+                                                   native_guardrails=True,
                                                    condition=condition)
                     elif condition == NOCREW_CYCLES:
                         # The same budget the CREWAI arm runs on, imported

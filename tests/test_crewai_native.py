@@ -277,6 +277,100 @@ def test_the_default_is_off_so_no_stored_arm_changes(built):
     assert 'condition or ("CREWAI_NATIVE" if native_guardrails' in source
 
 
+# ---------------------------------------------------------------------------
+# 4. the driver can launch it, and cannot launch it by accident
+# ---------------------------------------------------------------------------
+
+@pytest.fixture
+def arm_flags():
+    """Snapshot every flag `set_arm` touches, and put them all back.
+
+    These are module globals on six agent modules plus `core.llm`. A leaked
+    one changes which path every later test takes, which is the kind of leak
+    `tests/test_offline_arms.py`'s fixture exists to prevent.
+    """
+    import core.llm as llm
+    from evaluation.crew_vs_direct import _agent_modules
+
+    modules = list(_agent_modules())
+    saved = [(m, getattr(m, "CREWAI_AVAILABLE", None)) for m in modules]
+    saved_llm = getattr(llm, "CREWAI_AVAILABLE", None)
+    try:
+        yield
+    finally:
+        for module, value in saved:
+            if value is not None:
+                module.CREWAI_AVAILABLE = value
+        if saved_llm is not None:
+            llm.CREWAI_AVAILABLE = saved_llm
+
+
+def test_the_driver_knows_the_arm():
+    from evaluation.crew_vs_direct import ALL_CONDITIONS, CREWAI_NATIVE
+
+    assert CREWAI_NATIVE == "CREWAI_NATIVE"
+    assert CREWAI_NATIVE in ALL_CONDITIONS
+
+
+def test_it_cannot_be_launched_by_accident():
+    """The accident guard, and it is about money.
+
+    The arm has never been run and is costed at $11 (every guardrail passes
+    first time) to $44 (every task passes only on its fourth attempt) over
+    five projects, with a fourth case where an exhausted budget raises and the
+    run is lost. A default that can spend that without being asked for is not
+    a default.
+    """
+    from evaluation.crew_vs_direct import (CONDITIONS, CREWAI_NATIVE,
+                                           DEFAULT_CONDITIONS)
+
+    assert CREWAI_NATIVE not in DEFAULT_CONDITIONS
+    assert CREWAI_NATIVE not in CONDITIONS
+
+
+def test_the_arm_turns_the_framework_on(arm_flags):
+    """Behavioural, not a grep: the six module flags must actually flip."""
+    import core.llm as llm
+    from evaluation.crew_vs_direct import (CREWAI_NATIVE, _agent_modules,
+                                           set_arm)
+
+    assert set_arm(CREWAI_NATIVE) is True, "set_arm refused the arm"
+    assert llm.CREWAI_AVAILABLE is True
+    for module in _agent_modules():
+        assert getattr(module, "CREWAI_AVAILABLE") is True, module.__name__
+
+
+def test_the_dispatch_asks_for_the_native_guardrails():
+    from evaluation import crew_vs_direct as cvd
+
+    source = inspect.getsource(cvd.main) if hasattr(cvd, "main") else \
+        (ROOT / "evaluation" / "crew_vs_direct.py").read_text(encoding="utf-8")
+    assert "elif condition == CREWAI_NATIVE:" in source
+    # Comments are stripped before the call is read. The first version of this
+    # test was vacuous for exactly that reason: the branch carries a comment
+    # explaining `memory=True`, so deleting the argument left the assertion
+    # passing on the prose about it. Found by mutation, not by reading.
+    branch = source.split("elif condition == CREWAI_NATIVE:", 1)[1][:900]
+    code = "\n".join(line for line in branch.splitlines()
+                     if not line.lstrip().startswith("#"))
+    call = code.split("condition=condition", 1)[0]
+    assert "native_guardrails=True" in call
+    assert "full=True" in call
+    # And with the framework's memory, so the intended difference from CREWAI
+    # is only who owns the quality verdict.
+    assert "memory=True" in call
+
+
+def test_the_path_check_treats_it_as_a_unified_crew(tmp_path):
+    """It stamps no `model_used`, like the other single-kickoff crew arms."""
+    import json
+
+    from evaluation.crew_vs_direct import CREWAI_NATIVE, _took_expected_path
+
+    (tmp_path / "requirements.json").write_text(json.dumps({"features": []}))
+    assert _took_expected_path(tmp_path, CREWAI_NATIVE) == "n/a (unified crew)"
+
+
 def test_the_arm_does_not_go_through_our_flow(built):
     """Removing our gate leaves the router nothing to decide.
 

@@ -1776,13 +1776,69 @@ Three predictions written before their runs are already recorded in this file,
 and the data refuted all three. This is the fourth, and it is recorded the
 same way.
 
+### Costed, 2026-12-10: $11 floor, $18 expected, $44 ceiling over five projects
+
+Built from the five measured CREWAI runs in `runs_pass_vs_framework` -- same
+model (`claude-sonnet-5-5`), same six agents, same prompts, same hierarchical
+manager -- using `metrics.json`'s `usage_per_task` deltas rather than run
+totals, priced with `core/usage_meter.PRICES` as read on 2026-12-01.
+
+**The validations are nearly free.** One `LLMGuardrail` call per artifact, its
+input the artifact plus the criterion and its output a small verdict:
+
+| artifact | ~tokens | validation |
+|---|---|---|
+| design | 15,330 | $0.0335 |
+| database_schema | 9,849 | $0.0225 |
+| cycle_plan | 1,492 | $0.0058 |
+| requirements | 1,339 | $0.0055 |
+| support_package | 961 | $0.0047 |
+| quality_report | 367 | $0.0035 |
+| **all six** | | **$0.0755** |
+
+**The cost is retries, because a retry re-executes the task.** Measured task
+costs: design $0.916, quality_report $0.466, database_schema $0.449,
+support_package $0.155, cycle_plan $0.104, requirements $0.040. So three
+retries on the design alone is $2.85 -- more than a whole CREWAI run.
+
+| project | complexity | floor (all pass first) | one retry on the two dearest | all pass on the 4th attempt |
+|---|---|---|---|---|
+| 1 | Medium | $3.07 | $5.24 | $12.27 |
+| 2 | Low | **$0.95** | $1.52 | $3.80 |
+| 3 | High | $1.50 | $2.31 | $6.00 |
+| 4 | Medium | $3.04 | $5.24 | $12.17 |
+| 5 | High | $2.47 | $4.05 | $9.88 |
+| **five** | | **$11.03** | **$18.36** | **$44.12** |
+
+Two things to note against the prediction above. The floor, **$11.03, is
+cheaper than CREWAI's own measured $12.20 on the same five projects**, because
+dropping the Flow and our gate loop saves more than six validations cost. If
+the guardrails pass first time, prediction part 5 ("the most expensive arm in
+the project") is wrong, and it was recorded before the run so it will be
+scored either way.
+
+And there is a fourth case outside the table: an exhausted budget raises, so
+the run is lost. The dearest form is the design exhausting -- requirements and
+schema pass, the design burns three retries, then the run dies with three
+artifacts, at about **$4.32 for nothing**.
+
+**The whole variance is the failure rate of a judge we have never run.** One
+run on project 2 pins it for $0.95 to $3.80, which is the order `RUNBOOK.md`
+already prescribes: cheapest first.
+
 ### Status
 
 `agents/native_guardrails.py`, the `native_guardrails` flag on
-`UnifiedCrewPipeline` and `run_crew_pipeline`, and 18 offline tests. The flag
-defaults to False everywhere and a test asserts that, so **no stored arm
-changes behaviour**: `CREWAI`, `CREW`, `CREW_FULL` and `B3` carry no guardrail,
-which two tests check directly. 852 passed, 18 deselected. $0.
+`UnifiedCrewPipeline` and `run_crew_pipeline`, the `CREWAI_NATIVE` condition in
+`evaluation/crew_vs_direct.py`, and 23 offline tests. 857 passed, 18
+deselected. $0, and the arm has never been run.
+
+Two guards, both mutation-checked. The flag defaults to False everywhere, so
+**no stored arm changes behaviour** -- `CREWAI`, `CREW`, `CREW_FULL` and `B3`
+carry no guardrail, checked directly. And `CREWAI_NATIVE` is in
+`ALL_CONDITIONS` but deliberately **not** in `DEFAULT_CONDITIONS`: a default
+that can spend $11 to $44 without being asked for is not a default, so the arm
+runs only on an explicit `--arms CREWAI_NATIVE`.
 
 ## Summary
 
