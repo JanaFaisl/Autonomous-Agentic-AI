@@ -2321,3 +2321,186 @@ it before the field can be read):
    tracing enabled would ship this project's prompts and artifacts to a third
    party while the code said otherwise. Turning either on is the user's
    decision, not a default.
+
+## Condition CREWAI_MAX, 2026-12-13: the estimate, and two predictions refuted before the run
+
+The entry above says "no estimate is given because the one measured input it
+would need does not exist". That was wrong in a way worth recording: the
+missing input was not measurable by running the arm, it was measurable by
+reading what the installed framework does with each feature and by building
+both crews offline and diffing them. Doing that cost $0 and refuted two of
+the five pre-registered mechanisms before a single call was made.
+
+**Everything below is computed from stored run data and from objects built
+offline. No API call was made for it.**
+
+### The base, recomputed
+
+`runs_crewai_native_fixed`, project 2, `claude-sonnet-5-5`, crewai 1.15.47,
+apparatus `a3fc311`, clean tree, 6/6 artifacts:
+
+| | |
+|---|---|
+| calls | **126** |
+| cost | **$1.0986** |
+| wall clock | **458 s** |
+| per call | $0.00872 |
+| per task | $0.1721 average over the six |
+| throughput | 0.275 calls/s |
+
+`CREWAI_MAX` runs the same single kickoff of the same six tasks through
+`run_crew_pipeline`, so this is the arm it extends and the right base.
+
+### Refutation 1: the second judge costs nothing, because it never runs
+
+Prediction 1 was "two `LLMGuardrail`s per artifact, each with a budget of 3".
+Both are attached -- that part is true and still tested. Only the task's one
+is ever consulted.
+
+`agent.guardrail` is read in exactly one place: `Agent._guard_kickoff_output`
+(`agent/core.py:2212`), called from `_finalize_kickoff` and its async twin
+(2185, 2204), both reachable only from `Agent.kickoff()`. A Crew never calls
+`Agent.kickoff()`. `Task` calls `agent.execute_task` (`task.py:919`, `:1583`),
+which ends in `_finalize_task_execution` (`agent/core.py:945`) -- RPM cleanup,
+tool results, one event, memory. The word "guardrail" appears in neither
+`execute_task` nor `aexecute_task` nor that finalizer.
+
+So the inventory gained a fifth verdict, **`INERT`**: a feature this arm sets,
+that the framework accepts without complaint, and that the framework then
+never reads on the path this arm runs. It is not `ON`, because nothing
+happens; it is not `WITHHELD`, because we did not withhold it.
+
+**The verdict table is now 53 ON, 13 EXCLUSIVE, 4 DEPRECATED, 7 WITHHELD, 1
+INERT.** The honest summary of the arm changes with it: every feature that can
+be applied is applied, and that is not the same sentence as every feature
+having an effect. `test_the_agent_guardrail_is_unreachable_from_the_crew_path`
+pins the reachability against the installed source, so a CrewAI release that
+starts honouring the field fails a test instead of silently making this
+entry's estimate too low.
+
+### Refutation 2: per-step observation is not this arm's cost, it is already everyone's
+
+Prediction 2 was that `reasoning_effort="high", observe_steps=True` "adds an
+LLM observation after **every step**, plus replanning". The observation is
+real. It is not added by this arm.
+
+`AgentExecutor._should_observe_steps()` (`agents/agent_executor.py:780`)
+returns True unless `observe_steps` is explicitly False or the effort is
+`"low"`. The default effort is `"medium"`. The full arms pass the deprecated
+`reasoning=True`, which crewai converts into a default `PlanningConfig()`
+itself -- so **CREWAI, CREW_FULL and CREWAI_NATIVE have been running an LLM
+observation after every step all along**, and CREWAI_NATIVE's measured 126
+calls already contain them.
+
+What `"high"` adds over `"medium"` is the `decide_next_action` router
+(`agents/agent_executor.py:1076`), which **makes no LLM call** -- it reads the
+observation object -- and `apply_refinements`, which the source says needs
+none either. The only added calls come from a replan triggered when the plan
+is judged invalid though the step succeeded, and that is bounded.
+
+Then the part that inverts the prediction. Measured on the built objects:
+
+| | CREWAI_NATIVE | CREWAI_MAX |
+|---|---|---|
+| `reasoning_effort` | medium | **high** |
+| `max_steps` | 20 (the default) | **12** |
+| `max_replans` | 3 (the default) | **1** |
+| `max_attempts` | **None** -- "continue until the agent indicates readiness" | **2** |
+| `max_step_iterations` | 15 | 15 |
+
+Multiplied out, the configured worst case for one task is 20 x (1+3) x 15 =
+**1200 calls** for the stored arm and 12 x (1+1) x 15 = **360** for the
+maximal one. **The arm that turns everything on has under a third of the
+configured ceiling of the arm already in the file**, because turning the
+feature on means naming its bounds, and the stored arms inherit CrewAI's.
+`test_the_maximal_planner_is_bounded_tighter_than_the_default` pins it.
+
+### Confirmation: crew planning is blind, measured
+
+Prediction 3 holds. Built offline, all six tasks have `task.agent is None` in
+both arms, which is what `Process.hierarchical` requires, and
+`planning_handler._create_tasks_summary` emits `task.agent.role if task.agent
+else "None"` for the agent, its goal and its tools. The planner plans six
+tasks without knowing one role. It costs a planner kickoff and buys that.
+
+### What the arm does add, measured offline
+
+Both pipelines were built with the stub key and diffed. `task.prompt()` is
+**character-for-character identical** in the two arms on all six tasks (1937,
+1178, 7004, 875, 1782, 965) -- so `response_model`, `prompt_context`,
+`artifact`, `output_file` and `create_directory` add nothing to the rendered
+task prompt. Agent identity text is unchanged. What is new:
+
+| addition | measured | priced over 126 calls |
+|---|---|---|
+| 6 SKILL.md documents per agent | +1,483 chars (~371 tok) | +$0.09 fresh / +$0.12 cache-written |
+| agent + crew knowledge context | +2,162 chars (~541 tok) | included below |
+| both together | +3,645 chars (~911 tok) | **+$0.23 fresh / +$0.29 cache-written** |
+| crew planner kickoff | 1-3 calls | +$0.01 to +$0.03 |
+| the plan text appended to each task description | not measurable offline; ~1,500 chars assumed | +$0.09 |
+| one replanned task | the per-task average | +$0.17 each, at most 6 |
+| `max_rpm = 60` | never binds: 126 calls / 458 s = 16.5 rpm | $0 |
+| embedding for knowledge and memory | `MEMORY_EMBEDDER = {"provider": "onnx"}`, local | $0, and nothing leaves the machine |
+| async on two tasks, conditional task, hooks, callbacks, checkpoint, log file | local | $0 |
+
+Chars are converted at 4 per token, which is an approximation and is the only
+approximation in the table.
+
+### The estimate
+
+| | project 2 | five projects |
+|---|---|---|
+| **floor** -- skills only, planner cheap, no replan | **$1.20** | $6.00 |
+| **central** -- both stores retrieved, plan text, a replan on 2 of 6 | **$1.78** | **$8.92** |
+| **upper plausible** -- cache-written, 3 planner calls, a replan on all 6 | **$2.56** | $12.81 |
+| **hard cap** -- the 3600 s wall clock at the measured throughput | **$8.63** | $43 |
+
+The cap deserves its own sentence. `CREW_RUN_WALL_CLOCK_S = 3600` is what
+actually binds: the configured ceiling is 360 calls/task x 6 tasks x 3
+guardrail retries = 6,480 calls, and 3600 s at 0.275 calls/s is 990. So the
+worst case is **not** the configured one -- it is a run cut by the clock at
+about $8.63 with artifacts missing, which is money for nothing. If
+`async_execution` doubles the call rate the clock is reached twice as fast for
+the same money, $17.26, and the arm would have to be run with a lower cap to
+be safe.
+
+**So the previous entry's "floor $1.10, ceiling unknown" becomes floor $1.20,
+central $1.78, cap $8.63.** The arm is not the most expensive in the project.
+`CREWAI` on this same project, same model, same crewai version, has stored
+runs at 98 calls / $1.07 and at 188 / $1.95 -- the difference being whether
+the quality gate triggered repair cycles -- so **this estimate's whole range
+sits inside the spread one existing arm already shows on one project.** That
+spread is also the honest error bar: n = 1 against n = 1.
+
+### An apparatus hazard found while costing this
+
+This machine has two importable CrewAI installations: the project venv at
+**1.15.47**, which is what every stored run records and what the suite uses,
+and a miniconda site-packages at **1.13.0**. A bare `python3` reaches the
+second one. Read there, 1.13.0 says `observe_steps` is not a `PlanningConfig`
+field at all, that `executor_class` defaults to `CrewAgentExecutor`, and that
+the plan-and-execute pipeline lives under `crewai/experimental/` -- three
+answers that are each wrong for this project and each plausible enough to
+write down. In 1.15.47 `observe_steps` is a field, `CrewAgentExecutor` "has
+been removed", and the planner is the default executor.
+
+Every framework claim in this file should therefore be read as a claim about
+the venv's 1.15.47. The two findings above were re-derived there after being
+derived in the wrong place first, and the tests that pin them import crewai,
+so they run against whichever installation the suite runs under and fail if it
+is not the one these claims were read from.
+
+### Status
+
+`tests/test_crewai_maximal.py` is now **33 offline tests**; suite **894
+passed, 18 deselected**. Five further mutations, five caught: the `INERT`
+verdict reverted to `ON`, `max_steps` raised to the default 20, `max_replans`
+raised to 3, `max_attempts` set back to None, and the effort lowered to
+medium. Total for this arm: **thirteen mutations, thirteen caught.** Still
+$0, and the arm has still never been run.
+
+The recommendation is unchanged and now has a number behind it: a single
+`CREWAI_MAX` run on project 2 costs about **$1.78** and would test prediction
+4 (quality indistinguishable) and 5 (completion lower) at n = 1, which is not
+a claim either way. The five-project form costs about **$8.92** and caps its
+own sign test at p = 0.0625.

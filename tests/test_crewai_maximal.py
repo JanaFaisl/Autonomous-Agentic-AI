@@ -468,8 +468,11 @@ def test_the_arm_attaches_both_guardrails_to_every_task(maximal):
     """Two judges per artifact: one on the task, one on the agent.
 
     They are separate fields with separate budgets, and both are CrewAI's own
-    `LLMGuardrail`. This is the most expensive thing the arm turns on, and it
-    is turned on because it is a feature `CREWAI_NATIVE` left unused.
+    `LLMGuardrail`. The agent's one is attached because it is a feature
+    `CREWAI_NATIVE` left unused -- and it is never consulted on the path a
+    Crew takes, which
+    `test_the_agent_guardrail_is_unreachable_from_the_crew_path` pins. This
+    test checks that both are attached; it does not claim both run.
     """
     from crewai.tasks.llm_guardrail import LLMGuardrail
 
@@ -484,6 +487,46 @@ def test_the_arm_attaches_both_guardrails_to_every_task(maximal):
     # Same criterion on both, deliberately: two different wordings would make
     # the judges disagree by construction.
     assert set(GUARDRAIL_DESCRIPTIONS) == set(maximal.tasks)
+
+
+def test_the_agent_guardrail_is_unreachable_from_the_crew_path():
+    """`agent.guardrail` is set, accepted, and never read by a Crew.
+
+    This is why the arm's cost estimate sits near `CREWAI_NATIVE`'s measured
+    $1.10 instead of a multiple of it: the second judge costs nothing because
+    it never runs. Asserted against the installed CrewAI's own source, so a
+    version that starts honouring the field fails this test rather than
+    quietly making the inventory's INERT verdict wrong.
+    """
+    import inspect
+
+    from crewai.agent.core import Agent
+    from crewai.task import Task
+
+    # The one reader of the field, and the one method that calls it.
+    guard_src = inspect.getsource(Agent._guard_kickoff_output)
+    assert "self.guardrail" in guard_src
+    callers = [
+        name for name, fn in inspect.getmembers(Agent, inspect.isfunction)
+        if "_guard_kickoff_output" in inspect.getsource(fn)
+        and name != "_guard_kickoff_output"
+    ]
+    # Both are kickoff finalizers -- the sync one and its async twin.
+    assert sorted(callers) == ["_afinalize_kickoff", "_finalize_kickoff"], callers
+
+    # The path a Crew takes instead, which reads no guardrail, sync or async.
+    for name in ("execute_task", "aexecute_task", "_finalize_task_execution"):
+        method = getattr(Agent, name, None)
+        if method is None:
+            continue
+        assert "guardrail" not in inspect.getsource(method), name
+
+    # And that this is the path: a Task invokes execute_task, not kickoff.
+    task_src = inspect.getsource(Task)
+    assert "agent.execute_task(" in task_src
+    assert "agent.kickoff(" not in task_src
+
+    assert nm.FEATURE_INVENTORY["agent.guardrail"][0] == "INERT"
 
 
 def test_the_arm_turns_on_what_the_inventory_says_it_does(maximal):
@@ -531,6 +574,38 @@ def test_the_agents_carry_the_successor_and_not_the_deprecated_field(maximal):
         assert agent.max_retry_limit == nm.AGENT_MAX_RETRY_LIMIT, key
         assert len(agent.knowledge_sources or []) == 6, key
         assert len(agent.skills or []) == 6, key
+
+
+def test_the_maximal_planner_is_bounded_tighter_than_the_default(maximal):
+    """Raising the effort and lowering the ceilings, in the same object.
+
+    This is the one place where "apply everything" makes the arm cheaper,
+    and the costing turns on it. `PlanningConfig`'s own defaults -- which is
+    what the full arms get, because crewai builds the object for them out of
+    `reasoning=True` -- are `max_steps=20`, `max_replans=3` and
+    `max_attempts=None`, the last of which the field's own description calls
+    "continue until the agent indicates readiness".
+
+    Multiplied against `max_step_iterations`, the default configuration
+    admits 20 x (1+3) x 15 = 1200 LLM calls for a single task. This arm's
+    12 x (1+1) x 15 = 360. So the maximal arm's configured worst case is
+    under a third of the arm already stored, and the only loop it widens is
+    the per-step one it pays a fixed price for.
+    """
+    from crewai.agent.planning_config import PlanningConfig
+
+    default = PlanningConfig()
+    assert default.max_steps == 20 and default.max_replans == 3
+    assert default.max_attempts is None
+    assert default.reasoning_effort == "medium"
+
+    for key, agent in maximal.agents.items():
+        config = agent.planning_config
+        assert config.max_steps < default.max_steps, key
+        assert config.max_replans < default.max_replans, key
+        assert config.max_attempts == nm.PLANNING_MAX_ATTEMPTS, key
+        assert config.max_attempts is not None, key
+        assert config.max_replans == nm.PLANNING_MAX_REPLANS, key
 
 
 def test_the_tasks_carry_the_task_level_features(maximal):

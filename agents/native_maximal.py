@@ -56,10 +56,16 @@ Three consequences that have to be said out loud
    pretending otherwise (`ASYNC_TASKS` names them, and the runner records
    `per_task_attribution: "degraded"`).
 
-2. **Two judges, not one.** `agent.guardrail` and `task.guardrail` are
-   separate fields and both are applied, so every artifact is validated twice
-   per attempt by two `LLMGuardrail` instances. That is the framework's full
-   surface, and it is also the most expensive thing in here.
+2. **Two judges are set and only one of them ever runs.** `agent.guardrail`
+   and `task.guardrail` are separate fields and both are applied, so the
+   framework's full surface is covered. Only the task's one is consulted on
+   the path a Crew takes. Read `AGENT_GUARDRAIL_IS_INERT` below: the agent
+   field is read exclusively inside `Agent._finalize_kickoff`, which only
+   `Agent.kickoff()` reaches, and a Crew runs `Task` -> `agent.execute_task`
+   -> `_finalize_task_execution`, which names no guardrail at all. This was
+   written here first as "the most expensive thing in here" and it is not:
+   it costs nothing, because it never fires. The correction came out of
+   costing the arm, and the estimate is in `evaluation/MEASURES.md`.
 
 3. **The checkpoint this arm writes cannot rebuild this arm.** A callable
    guardrail is dropped on serialization with a `UserWarning`
@@ -177,7 +183,10 @@ FEATURE_INVENTORY: Dict[str, Tuple[str, str, str]] = {
     "agent.max_rpm": ("ON", "agent/core.py", "per agent, under the crew's"),
     "max_tokens": ("ON", "agent/core.py", "the framework's field, matching the LLM's"),
     "agent.tool_failure_policy": ("ON", "tools/tool_failure.py", "the same policy, per agent"),
-    "agent.guardrail": ("ON", "agent/core.py", "a SECOND LLMGuardrail, per agent: see consequence 2"),
+    "agent.guardrail": ("INERT", "agent/core.py:2212 (_guard_kickoff_output)",
+                        "a SECOND LLMGuardrail is built and attached to every agent, and CrewAI never consults it "
+                        "on the path a Crew takes: the field is read only inside `Agent._finalize_kickoff`, which "
+                        "only the standalone `Agent.kickoff()` reaches. See AGENT_GUARDRAIL_IS_INERT"),
     "agent.step_callback": ("ON", "agent/core.py", "per agent, beside the crew's"),
 
     # ---------------- Task ----------------
@@ -271,7 +280,38 @@ FEATURE_INVENTORY: Dict[str, Tuple[str, str, str]] = {
 }
 
 #: The statuses `FEATURE_INVENTORY` uses, as a set, for the tests.
-VERDICTS = ("ON", "EXCLUSIVE", "DEPRECATED", "WITHHELD")
+#:
+#: `INERT` is the fifth and it was added after the fact: a feature this arm
+#: sets, that the framework accepts without complaint, and that the framework
+#: then never reads on the path this arm runs. It is not `ON`, because nothing
+#: happens; it is not `WITHHELD`, because we did not withhold it. Keeping it
+#: separate is the difference between "every feature is applied" and "every
+#: feature has an effect", and only the first of those is true.
+VERDICTS = ("ON", "EXCLUSIVE", "DEPRECATED", "WITHHELD", "INERT")
+
+#: Why `agent.guardrail` is INERT rather than ON.
+#:
+#: The field exists on `Agent`, takes a callable or a string, and has its own
+#: retry budget in `guardrail_max_retries`. Attaching it is correct and the
+#: object is a real `LLMGuardrail`. It is read in exactly one place:
+#: `Agent._guard_kickoff_output` (`agent/core.py:2212`), called from the two
+#: branches of `Agent._finalize_kickoff` (2185, 2204), which is reached only
+#: from `Agent.kickoff()`.
+#:
+#: A Crew does not call `Agent.kickoff()`. `Task` calls `agent.execute_task`
+#: (`task.py:919` and `task.py:1583`), which ends in
+#: `Agent._finalize_task_execution` (`agent/core.py:945`) -- RPM cleanup, tool
+#: results, one event, memory. The word "guardrail" does not appear in it.
+#:
+#: So the arm carries two judges and pays for one. The task guardrail is the
+#: one `CREWAI_NATIVE` already measured, which is why the cost estimate for
+#: this arm is near that arm's $1.10 instead of a multiple of it.
+AGENT_GUARDRAIL_IS_INERT = (
+    "agent.guardrail is read only by Agent._finalize_kickoff via "
+    "_guard_kickoff_output (agent/core.py:2212), reachable only from "
+    "Agent.kickoff(); a Crew runs Task -> agent.execute_task -> "
+    "_finalize_task_execution (agent/core.py:945), which never reads it."
+)
 
 #: Crew-level `planning` is on, and this is what it can see under
 #: `Process.hierarchical`.
