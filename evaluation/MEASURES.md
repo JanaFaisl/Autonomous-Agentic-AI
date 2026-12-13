@@ -2115,3 +2115,209 @@ measures saturate (completion, unlinked screens, end-to-end alignment, render,
 schema execution). Only graded measures and strict ones separate the
 conditions. That is a methodological finding, and it explains the original
 study's null results better than sample size alone does.
+
+## Condition CREWAI_MAX, 2026-12-13: nothing left unused
+
+Built, tested offline, **not run**. Nothing spent. The prediction below is
+written before the data exists, which is why it is here.
+
+### Why the arm exists
+
+`CREWAI_NATIVE` hands CrewAI the quality function and keeps the rest. Asked
+which CrewAI features it leaves unused, the answer was a list of twelve.
+Asked to leave nothing unused, this arm is the answer: every capability the
+installed framework exposes that can coexist with the others is on.
+
+`agents/native_maximal.FEATURE_INVENTORY` is the result, 78 rows, each with a
+file and line in crewai 1.15.47:
+
+| verdict | rows | meaning |
+|---|---|---|
+| **ON** | 54 | applied by this arm |
+| **EXCLUSIVE** | 13 | the framework itself forbids it alongside something else that is on |
+| **DEPRECATED** | 4 | present, but a no-op or superseded |
+| **WITHHELD** | 7 | would send this project's data to a third party, or needs a human at a terminal |
+
+**So "apply everything" is not a configuration the framework admits**, and
+that is the arm's first finding. 54 of 78 is the maximum, and the 24 that are
+out are out for reasons in CrewAI's own source, not in ours.
+
+### What is on
+
+Crew: `process=hierarchical`, `manager_agent`, `memory`, `embedder`, `cache`,
+`planning` + `planning_llm`, `knowledge_sources`, `skills`, `artifacts`,
+`function_calling_llm`, `max_rpm`, `output_log_file`, `tool_failure_policy`,
+`checkpoint`, `stream`, `before_kickoff_callbacks`, `after_kickoff_callbacks`,
+`step_callback`, `task_callback`.
+
+Agent: `planning_config` at `reasoning_effort="high"` with `observe_steps`,
+`max_reasoning_attempts`, `respect_context_window`, `tools`,
+`knowledge_sources`, `skills`, `memory`, `embedder`, `multimodal`,
+`artifacts`, `inject_date`, `use_system_prompt`, `cache`, `max_retry_limit`,
+`max_rpm`, `max_tokens`, `tool_failure_policy`, `step_callback`, and
+`guardrail` + `guardrail_max_retries` -- **a second `LLMGuardrail`, separate
+from the task's**, so every artifact is judged twice per attempt.
+
+Task: `output_json`, `response_model`, `guardrail` + `guardrail_max_retries`,
+`context`, `callback`, `output_file` + `create_directory`, `tools`,
+`prompt_context`, `artifact`, `async_execution` on the two tasks whose
+dependencies allow it, and one `ConditionalTask`.
+
+Process-wide: CrewAI's four `crewai.hooks` interception points, registered for
+one run and unregistered in a `finally` -- the registries are process-global,
+and a sweep runs several arms in one process.
+
+### Six findings, all free, all from building it
+
+**1. The framework's own features contradict each other, twice.**
+`output_json` and `output_pydantic` raise if both are set (`task.py:639`), so
+one has to be chosen. And `markdown=True` appends "Your final answer MUST be
+formatted in Markdown syntax" and "```language for code blocks" to the prompt
+(`task.py:1110`) -- against `output_json`'s enforced object and the arm's own
+"no markdown fences" rule. Two CrewAI features pulling the output in opposite
+directions, with nothing in the framework noticing. This is the second
+instance of the class the native pilot paid $1.05 to find.
+
+**2. `output_file` cannot write where you ask.** An absolute path has its
+leading `/` stripped silently -- `return value[1:]`, `task.py:578`, documented
+as "For regular paths, leading slashes are stripped" -- and `..` is rejected
+outright. A sweep launched from the repository root asked for
+`/var/folders/.../design.json` and got `var/folders/.../design.json` **inside
+the repository**, with no warning. So the feature cannot leave the working
+directory, and the arm writes into a named, git-ignored directory instead.
+
+**3. One of `Crew`'s four LLM fields is typed on the wrong class.**
+`manager_llm`, `planning_llm` and `chat_llm` are `str | BaseLLM | None`;
+`function_calling_llm` is `str | LLM | None` -- the concrete class. So the
+`AnthropicCompletion` that CrewAI's own factory builds, and that the other
+three accept, is refused:
+
+```
+function_calling_llm.function-after[...LLM]
+  Input should be a valid dictionary or instance of LLM
+  [input_type=AnthropicCompletion]
+```
+
+The string form is accepted by all four, so the arm passes the string at crew
+level and the object at agent level. The field is also deprecated.
+
+**4. `crew.train()` would train a different arm.** `_setup_for_training`
+(`crew.py:949`) sets `task.human_input = True` on every task **and**
+`agent.allow_delegation = False` on every agent. So training needs a human at
+a terminal for every task of every iteration, and it switches off the one
+mechanism the hierarchical arm has.
+
+**5. The checkpoint this arm writes cannot rebuild this arm.** A callable
+guardrail is dropped on serialization with a `UserWarning`
+(`utilities/guardrail.py:23`), so the checkpoint is written without the
+guardrails that define the arm. The live run keeps them; a restore is a
+different configuration, and only that warning says so.
+
+**6. And a finding about the runs already in this file.** `reasoning=True` is
+deprecated, and crewai converts it into `PlanningConfig()` itself
+(`agent/core.py:523`). So **CREWAI and CREW_FULL have been running the
+framework's planner at `reasoning_effort="medium"` all along**, under a
+deprecated name, and nothing in their records said so. No stored number
+changes -- the behaviour was always that -- but the description of those arms
+was incomplete.
+
+### Two things the arm costs the measurement, both reported in the run record
+
+**Per-task attribution stops being exact.** `usage_per_task` and `latency_s`
+are differences between consecutive `task_callback` firings, which is exact
+only while tasks run one at a time. `async_execution` puts `cycle_plan` and
+`quality_report` in flight together, so those two share one window. The run
+totals are unaffected. `metrics.json` carries
+`maximal.per_task_attribution: "degraded"` and the pair of names, so no figure
+can be built from this arm's per-task numbers without seeing it.
+
+**The conditional gate is still ours.** `ConditionalTask.condition` is a
+callable the caller supplies; CrewAI ships none, and `should_execute` raises
+without one (`tasks/conditional_task.py:51`). So turning the feature on moves
+where the decision is *hosted*, not who makes it -- exactly what `@router` did
+in the Flow arm, reached now from the other side. The predicate is
+deliberately the weakest honest one (run unless the previous task produced
+nothing), because the arm is here to use the feature, not to invent a gate.
+
+### The contamination boundary, and the test that holds it
+
+A knowledge source is retrieval: whatever is in it is information this arm has
+and the arms it is compared with do not. So `KNOWLEDGE_CONTRACT` and the
+inline SKILL.md documents are restricted to the output contract already in
+every arm's prompt -- artifact keys and their field names -- and two tests
+enforce it. Every field a contract names must exist in the Pydantic model that
+task enforces (the check that exists because a criterion naming a field the
+schema forbids cost a run), and no gold answer keyword that is not a schema
+field name may appear. `evaluation/gold/gold_reference.json` is the answer key
+the recall measure scores against; putting it in a retrieval store would end
+the comparison. The first draft of the contract failed that test on the word
+"list", and the contract was reworded rather than the test exempted.
+
+### Pre-registered prediction, five parts
+
+`CREWAI_MAX` will be **the most expensive arm in the project and no better
+than CREWAI**, by these mechanisms:
+
+1. two `LLMGuardrail`s per artifact, each with a budget of 3, on top of
+   CREWAI_NATIVE's measured 126 calls;
+2. `planning_config(reasoning_effort="high", observe_steps=True)` adds an LLM
+   observation after **every step**, plus replanning;
+3. crew-level `planning` is blind under hierarchical -- `planning_handler.py`
+   reads `task.agent` for the agent, its goal and its tools, and the
+   hierarchical contract leaves `task.agent` unset, so all three are None
+   (which is why CREWAI and CREW_FULL set it False) -- so it will cost a
+   planning call per task and plan without knowing a single role;
+4. quality will be **indistinguishable from CREWAI and CREWAI_NATIVE**, which
+   scored 0.9537 against 0.9537 on project 2 with every sub-score equal;
+5. completion will be **lower**, because the completion hazards multiply: two
+   guardrail budgets that each raise when exhausted, a planner that can
+   replan, and a `ConditionalTask` that can skip.
+
+Five predictions have now been written before their runs in this file. The
+first three were refuted; the fourth scored 2 confirmed, 1 refuted, 1
+observed, 2 untested. This is the fifth.
+
+### Not costed, and not recommended
+
+No estimate is given because the one measured input it would need does not
+exist: the native pilot shows the *task* guardrail's failure rate (adverse at
+least once on 3 of 3 judged artifacts), and nothing shows what a second judge
+and a per-step observer do on top of it. The honest statement is that the
+floor is CREWAI_NATIVE's $1.10 on project 2 and the ceiling is unknown.
+
+And the arm's value does not depend on running it. The six findings above are
+free, each pinned by a test against the installed library, and the one claim a
+run could add -- "the fullest configuration of the framework is no better" --
+is a claim n = 1 cannot make and n = 5 caps at p = 0.0625.
+
+### Status
+
+`agents/native_maximal.py`, the `maximal` flag on `UnifiedCrewPipeline` and
+`run_crew_pipeline`, `PipelineResult.maximal`, the `CREWAI_MAX` condition in
+`evaluation/crew_vs_direct.py`, and **31 offline tests** in
+`tests/test_crewai_maximal.py`. Suite: **892 passed, 18 deselected**. $0, and
+the arm has never been run.
+
+Three guards, all mutation-checked -- eight mutations, eight caught, and one
+of them exposed a vacuous assertion that was then fixed (the Task-level
+`output_file` check could not see an absolute path, because crewai normalizes
+it before the field can be read):
+
+1. **The flag defaults to False in all three layers**, so no stored arm
+   changes. Checked on the built objects rather than on the flag: `CREWAI`,
+   `CREWAI_NATIVE`, `CREW_FULL` and `B3` must have no crew planning, no
+   stream, no knowledge, no skills, no checkpoint, no RPM controller, no
+   agent-level guardrail, no `output_file`, no `async_execution` and no
+   `response_model`.
+2. **`CREWAI_MAX` is in `ALL_CONDITIONS` and deliberately not in
+   `DEFAULT_CONDITIONS`.** Two judges per artifact, crew planning and
+   per-step observation make this the dearest arm the project can build, and
+   a default that can spend that unasked is not a default. It runs only on an
+   explicit `--arms CREWAI_MAX`.
+3. **`share_crew` and `tracing` stay off**, in the configuration and in the
+   environment: `guard_telemetry()` pins `CREWAI_DISABLE_TELEMETRY`,
+   `OTEL_SDK_DISABLED` and `CREWAI_TRACING_ENABLED` at run time, because
+   CrewAI reads the environment as well as the fields and a machine with
+   tracing enabled would ship this project's prompts and artifacts to a third
+   party while the code said otherwise. Turning either on is the user's
+   decision, not a default.

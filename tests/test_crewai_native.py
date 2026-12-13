@@ -319,9 +319,36 @@ def test_the_default_is_off_so_no_stored_arm_changes(built):
     from evaluation import pipeline_runner as pr
     runner = inspect.signature(pr.run_crew_pipeline)
     assert runner.parameters["native_guardrails"].default is False
-    # And the condition name only appears when it is asked for.
-    source = inspect.getsource(pr.run_crew_pipeline)
-    assert 'condition or ("CREWAI_NATIVE" if native_guardrails' in source
+    # And the condition name only appears when it is asked for. Asserted on
+    # behaviour rather than on the literal text of the expression: the
+    # default chain gained a CREWAI_MAX branch above this one, and a test
+    # that pinned the source string broke on an unrelated addition while
+    # proving nothing extra.
+    assert pr.run_crew_pipeline.__defaults__ is not None
+    stub = {"id": 1, "domain": "d", "complexity": "Low", "input": "x"}
+    import evaluation.pipeline_runner as runner_mod
+
+    class _NoCrew:
+        crew = None
+        build_error = "stubbed: not built"
+
+    original = runner_mod.UnifiedCrewPipeline if hasattr(
+        runner_mod, "UnifiedCrewPipeline") else None
+    assert original is None, (
+        "run_crew_pipeline now imports the pipeline at module scope; this "
+        "test patches the local import instead")
+    import agents.crew_pipeline as cp
+    saved = cp.UnifiedCrewPipeline
+    try:
+        cp.UnifiedCrewPipeline = lambda *a, **k: _NoCrew()
+        assert pr.run_crew_pipeline(stub, "k").condition == "B3"
+        assert pr.run_crew_pipeline(
+            stub, "k", full=True).condition == "CREW_FULL"
+        assert pr.run_crew_pipeline(
+            stub, "k", full=True,
+            native_guardrails=True).condition == "CREWAI_NATIVE"
+    finally:
+        cp.UnifiedCrewPipeline = saved
 
 
 # ---------------------------------------------------------------------------

@@ -101,6 +101,22 @@ CREWAI = "CREWAI"
 # run, it is costed at $11 (floor) to $44 (ceiling) over five projects, and a
 # default that spends that by accident is not a default.
 CREWAI_NATIVE = "CREWAI_NATIVE"
+# CREWAI_NATIVE plus every other CrewAI capability that can be on at the same
+# time: crew planning, knowledge sources, skills, the framework's own artifact
+# store, its RPM controller, its tool-failure policy, checkpointing,
+# streaming, all four callback surfaces, per-agent `planning_config`, a SECOND
+# LLMGuardrail on the agent beside the task's, concurrent execution of the two
+# tasks whose dependencies allow it, and one ConditionalTask. The arm exists
+# to answer "which features did you leave unused" with a configuration rather
+# than a list; `agents/native_maximal.FEATURE_INVENTORY` is that configuration,
+# and it also records the features that CANNOT be on, with the source line
+# that forbids each.
+#
+# Also NOT in DEFAULT_CONDITIONS, and for a stronger reason than CREWAI_NATIVE:
+# two guardrails per artifact, crew planning, per-step observation and a
+# planner that replans make this the most expensive arm the project can build.
+# It has never been run.
+CREWAI_MAX = "CREWAI_MAX"
 NOCREW_CYCLES = "NOCREW_CYCLES"
 
 # B0 (one prompt for all six artifacts) joins the pair so the baseline is
@@ -134,7 +150,7 @@ NOCREW_CYCLES = "NOCREW_CYCLES"
 #              constant and the framework is the only difference left, so
 #              "CrewAI produces better designs" and "a second pass produces
 #              better designs" stop being the same observation.
-ALL_CONDITIONS = (CREWAI, CREWAI_NATIVE, CREW_FULL, CREW, FLOW_CYCLES, FLOW,
+ALL_CONDITIONS = (CREWAI, CREWAI_NATIVE, CREWAI_MAX, CREW_FULL, CREW, FLOW_CYCLES, FLOW,
                   NOCREW_CYCLES, NOCREW, ANTHROPIC, B0)
 
 # The study, now, is two arms: the framework applied fully, and the same
@@ -216,7 +232,7 @@ def set_arm(condition: str) -> bool:
     # CREW_FULL builds its own crew inside UnifiedCrewPipeline, which checks
     # core.llm directly, so the per-module flags only have to be right for the
     # two single-agent arms.
-    wanted = condition in (CREW, CREW_FULL, CREWAI, CREWAI_NATIVE)
+    wanted = condition in (CREW, CREW_FULL, CREWAI, CREWAI_NATIVE, CREWAI_MAX)
     if wanted:
         # Backport of upstream PR #7450: CrewAI 1.6.1 asks for the forced final
         # answer as an assistant prefill, which current Claude models reject
@@ -259,7 +275,7 @@ def _took_expected_path(out: Path, condition: str) -> str:
         used = json.loads((out / "requirements.json").read_text()).get("model_used", "")
     except (OSError, ValueError):
         return "unknown"
-    if condition in (CREW_FULL, CREWAI, CREWAI_NATIVE):
+    if condition in (CREW_FULL, CREWAI, CREWAI_NATIVE, CREWAI_MAX):
         # The unified crew stamps nothing per artifact; its own kickoff either
         # produced the chain or failed, which `completed` already records. The
         # CREWAI arm has a stronger check of its own: metrics.json carries the
@@ -461,6 +477,18 @@ def main() -> int:
                         result = run_crew_pipeline(project, api_key, full=True,
                                                    memory=True,
                                                    native_guardrails=True,
+                                                   condition=condition)
+                    elif condition == CREWAI_MAX:
+                        # The same configuration as CREWAI_NATIVE, plus every
+                        # other CrewAI capability that can be on with it.
+                        # `maximal` implies `native_guardrails`, so the task
+                        # guardrail is part of this arm by definition; it is
+                        # passed explicitly anyway, because a reader of this
+                        # branch should not have to go and find the implication.
+                        result = run_crew_pipeline(project, api_key, full=True,
+                                                   memory=True,
+                                                   native_guardrails=True,
+                                                   maximal=True,
                                                    condition=condition)
                     elif condition == NOCREW_CYCLES:
                         # The same budget the CREWAI arm runs on, imported

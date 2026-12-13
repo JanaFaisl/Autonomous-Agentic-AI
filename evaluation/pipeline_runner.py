@@ -14,6 +14,10 @@ build rate, traceability coverage) runs identically over any of them:
                                               the framework arm with the
                                               framework's OWN quality
                                               mechanism and none of ours
+    CREWAI_MAX     run_crew_pipeline(maximal=True)
+                                              the same, plus every other
+                                              CrewAI capability that can be
+                                              on at once
 
 "B2" read "full system, all six agents" until 2026-12-09. That was true when
 B0-B3 were the whole study and is now the opposite of true: B2 is the POOREST
@@ -165,6 +169,13 @@ class PipelineResult:
     # several crews rather than wrapping one.
     crews: Dict[str, Any] = field(default_factory=dict)
     manager_degraded: bool = False
+    # Condition CREWAI_MAX only: which CrewAI features actually took effect on
+    # the installed version, what its hooks and callbacks counted, and whether
+    # per-task attribution is exact. That last one is not decoration -- the
+    # maximal arm runs two tasks concurrently, so `usage_per_task` and
+    # `latency_s` describe one shared window for those two, and a figure built
+    # from them has to say so. Empty for every other arm.
+    maximal: Dict[str, Any] = field(default_factory=dict)
     errors: Dict[str, str] = field(default_factory=dict)
     total_latency_s: float = 0.0
     language: str = "en"
@@ -687,7 +698,8 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
                       full: bool = False,
                       condition: Optional[str] = None,
                       memory: Optional[bool] = None,
-                      native_guardrails: bool = False) -> PipelineResult:
+                      native_guardrails: bool = False,
+                      maximal: bool = False) -> PipelineResult:
     """Condition B3: one crew, six agents, context-chained tasks, one kickoff.
 
     Same agents and same role framing as B2; the only difference is who owns
@@ -704,11 +716,22 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
     removing it leaves the router nothing to decide and the orchestration layer
     collapses to a single kickoff. The Flow was hosting our decision; the
     decision was never the framework's. See agents/native_guardrails.py.
+
+    `maximal` is condition CREWAI_MAX: the native arm plus every other CrewAI
+    capability that can be on at the same time -- crew planning, knowledge,
+    skills, the framework's own artifact store and RPM controller, its
+    tool-failure policy, checkpointing, streaming, all four callback
+    surfaces, per-agent `planning_config`, a second guardrail on the agent
+    beside the task's, concurrent execution where the dependency graph allows
+    it, and one `ConditionalTask`. It implies `native_guardrails`.
+    `agents/native_maximal.py` holds the inventory, and the features that
+    CANNOT be on with a source line each.
     """
     from agents.crew_pipeline import UnifiedCrewPipeline
 
     res = PipelineResult(
-        condition=condition or ("CREWAI_NATIVE" if native_guardrails
+        condition=condition or ("CREWAI_MAX" if maximal
+                                else "CREWAI_NATIVE" if native_guardrails
                                 else "CREW_FULL" if full else "B3"),
         project_id=project["id"],
         domain=project["domain"],
@@ -723,7 +746,8 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
     pipeline = UnifiedCrewPipeline(api_key, allow_delegation=allow_delegation,
                                    full=full, usage_at=usage_snapshot,
                                    memory=memory,
-                                   native_guardrails=native_guardrails)
+                                   native_guardrails=native_guardrails,
+                                   maximal=maximal)
     if not pipeline.crew:
         # With the reason, so a lost arm can be diagnosed from metrics.json
         # rather than by paying for the run again.
@@ -749,6 +773,16 @@ def run_crew_pipeline(project: Dict[str, Any], api_key: str,
         res.usage_per_task = outcome["usage_per_task"]
     if outcome.get("manager_degraded"):
         res.manager_degraded = True
+    # Before the error check, for the same reason the two above are: a
+    # maximal run that died is the one whose feature list and hook counts
+    # most need reading.
+    if outcome.get("maximal_applied") is not None:
+        res.maximal = {
+            "applied": outcome.get("maximal_applied") or [],
+            "hook_counts": outcome.get("crewai_hook_counts") or {},
+            "per_task_attribution": outcome.get("per_task_attribution"),
+            "concurrent_tasks": outcome.get("concurrent_tasks") or [],
+        }
 
     if outcome.get("error"):
         res.errors["crew"] = outcome["error"]
