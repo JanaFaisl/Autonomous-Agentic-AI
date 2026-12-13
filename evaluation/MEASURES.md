@@ -2133,14 +2133,22 @@ file and line in crewai 1.15.47:
 
 | verdict | rows | meaning |
 |---|---|---|
-| **ON** | 54 | applied by this arm |
+| **ON** | 53 | applied by this arm, and read on the path it runs |
 | **EXCLUSIVE** | 13 | the framework itself forbids it alongside something else that is on |
 | **DEPRECATED** | 4 | present, but a no-op or superseded |
 | **WITHHELD** | 7 | would send this project's data to a third party, or needs a human at a terminal |
+| **INERT** | 1 | set by this arm, accepted by the framework, and never read on the path this arm runs |
 
 **So "apply everything" is not a configuration the framework admits**, and
-that is the arm's first finding. 54 of 78 is the maximum, and the 24 that are
-out are out for reasons in CrewAI's own source, not in ours.
+that is the arm's first finding. 53 of 78 are on, and the 24 that are out are
+out for reasons in CrewAI's own source, not in ours.
+
+The `INERT` row is `agent.guardrail`, and this table read "54 ON" until the
+cost estimate traced that field's reachability through the installed source
+and found a Crew never gets to it. The sentence the arm supports is therefore
+**every feature that can be applied is applied**, which is not the sentence
+**every feature has an effect**; only the first is true. See "Refutation 1:
+the second judge costs nothing, because it never runs".
 
 ### What is on
 

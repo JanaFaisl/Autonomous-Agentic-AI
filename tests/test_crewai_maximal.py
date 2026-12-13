@@ -870,3 +870,42 @@ def test_the_runner_reports_the_configuration_to_metrics():
     blank = PipelineResult(condition="B3", project_id=1, domain="d",
                            complexity="Low", user_input="x")
     assert blank.maximal == {}
+
+
+def test_measures_md_states_the_same_verdict_counts_as_the_inventory():
+    """The inventory is the deliverable; the document is how it is read.
+
+    `MEASURES.md`'s verdict table said "54 ON" for three days after
+    `agent.guardrail` moved to `INERT`, and nothing failed. The table is
+    quoted in the write-up, so a stale row there is a wrong number in the
+    paper -- which is exactly the class of defect this project pins with a
+    free test rather than discovering later.
+
+    Both the table and the prose sentence are checked, because the sentence
+    carries the claim ("N of 78 are on") and the table carries the breakdown.
+    """
+    import re
+    from collections import Counter
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    text = (root / "evaluation" / "MEASURES.md").read_text(encoding="utf-8")
+
+    start = text.index("## Condition CREWAI_MAX, 2026-12-13: nothing left unused")
+    end = text.index("\n## ", start + 10)
+    section = text[start:end]
+
+    counted = Counter(row[0] for row in nm.FEATURE_INVENTORY.values())
+    stated = {m.group(1): int(m.group(2)) for m in
+              re.finditer(r"^\|\s*\*\*(\w+)\*\*\s*\|\s*(\d+)\s*\|", section,
+                          re.M)}
+
+    assert stated, "the verdict table is gone from MEASURES.md"
+    assert stated == dict(counted), (
+        f"MEASURES.md says {stated}, the inventory says {dict(counted)}")
+    assert sum(stated.values()) == len(nm.FEATURE_INVENTORY)
+
+    prose = re.search(r"(\d+) of (\d+) are on", section)
+    assert prose, "the 'N of 78 are on' sentence is gone"
+    assert int(prose.group(1)) == counted["ON"]
+    assert int(prose.group(2)) == len(nm.FEATURE_INVENTORY)
