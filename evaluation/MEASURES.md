@@ -2504,3 +2504,35 @@ The recommendation is unchanged and now has a number behind it: a single
 4 (quality indistinguishable) and 5 (completion lower) at n = 1, which is not
 a claim either way. The five-project form costs about **$8.92** and caps its
 own sign test at p = 0.0625.
+
+### Apparatus note, 2026-12-13: the two findings above are not version-specific
+
+CI's three steps were reproduced locally, including the one a long-lived
+environment cannot test: a venv built from nothing but `requirements.txt`.
+`requirements.txt` carries `crewai[chromadb]>=1.15.47,<2.0.0`, which is a
+floor and not a ceiling, so that clean install resolved to **crewai 1.15.52 /
+chromadb 1.5.9** rather than the 1.15.47 / 1.1.1 this machine carries.
+
+| | this machine | clean venv from requirements.txt |
+|---|---|---|
+| python | 3.13 | 3.13.7 |
+| crewai / chromadb | 1.15.47 / 1.1.1 | **1.15.52 / 1.5.9** |
+| `pytest -q` | 894 passed, 18 deselected, 40 s | **894 passed, 18 deselected, 0 skipped, 66 s** |
+
+The suite passing there is a result and not housekeeping. Both findings in the
+entry above are asserted against the **installed** library rather than against
+a quoted line -- `test_the_agent_guardrail_is_unreachable_from_the_crew_path`
+inspects the source of `Agent._guard_kickoff_output` and its callers, and
+`test_the_maximal_planner_is_bounded_tighter_than_the_default` constructs a
+real `PlanningConfig()` and reads its defaults. So **neither finding is a fact
+about 1.15.47 alone**: `agent.guardrail` is still unreachable from the crew
+path at 1.15.52, and the planner's defaults are still 20 steps, 3 replans and
+unbounded attempts. That is a stronger claim than the commit that introduced
+them makes, and it cost nothing.
+
+Two reproducibility facts follow, and both are already true rather than new.
+Every paid run in this file was produced at 1.15.47 / chromadb 1.1.1, so a
+reader reproducing today runs a different resolution of the same requirement;
+and whether to move this machine to it stays a treatment question, not
+housekeeping, because the embedder is inside the CREWAI arm. The floor, not the
+exact version, is what the tests and `.github/workflows/tests.yml` pin.
