@@ -115,6 +115,14 @@ run. The 83% is 24 of 29 *pre-fix* CREWAI runs over every stored directory --
 its five failures are a design cut off at the 16000-token budget and one is the
 brace crash; MEASURES.md carries the per-run table.
 
+**Measured since, on current apparatus: 6 of 6** (`runs_postfix_32k`, projects
+1-6 at 32000, $13.80). Six completions do not reject 83% -- their probability
+under it is 0.321 -- but 986 calls stopped on `max_tokens` zero times while
+four of the six designs peaked above 16,000 output tokens, which is the old cap
+and the cause of four of the five failures. The ceiling moved and the artifact
+no longer reaches it. The row above stays `pre-fix` regardless, because it
+describes the apparatus the pair was run on and this sweep is a different one.
+
 The composite's sign turns on one project: +0.003 on five, -0.003 on six, the
 sixth contributing -0.035 alone. **A measure whose sign turns on one project
 is measuring noise, and saying so is stronger than reporting either sign.**

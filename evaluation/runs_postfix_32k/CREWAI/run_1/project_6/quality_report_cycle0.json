@@ -1,0 +1,34 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Design: Sign In 'Continue as' role dropdown vs RBAC (roles / user_roles tables)",
+      "message": "The Sign In screen lets any user pick Author, Reviewer, Chair or Administrator as their role view, which conflicts with the requirement that RBAC is enforced on all endpoints and with roles being granted through user_roles."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design: Assign Reviewers 'Reviews Needed Stepper' and Papers 'Reviewers 1/3' vs Database papers/conferences",
+      "message": "The design lets the chair set the number of reviews needed per paper and shows coverage such as 'Reviewers 1/3', but no column in the database stores a required reviewer count."
+    }
+  ],
+  "required_fixes": [
+    "Replace the free 'Continue as' role dropdown on Sign In with a role view derived from the user's server-assigned roles in user_roles (the dropdown may only switch between roles the user actually holds), and make Register create Author accounts only.",
+    "Add a required-reviewers count (for example papers.reviews_required or conferences.reviews_per_paper, default 3) to the database so the Assign Reviewers stepper and the 'Reviewers n/m' coverage and 'Ready to decide' filters have a data source."
+  ],
+  "recommendations": [
+    "Clarify how Administrator is used (user and role management, conference setup), and add a user story or screen for it, because the Administrator role has no feature in the requirements.",
+    "Define how the single 'Full name' field on Register maps to users.first_name and users.last_name, and how Submit Paper identifies the target conference (conference_id), for example by defaulting to the active conference.",
+    "Keep papers.status limited to non-decision values for author-facing queries, or derive accepted/rejected only from decisions where is_published is true, to avoid leaking unpublished outcomes."
+  ]
+}

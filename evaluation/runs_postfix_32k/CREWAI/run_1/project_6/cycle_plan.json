@@ -1,0 +1,163 @@
+{
+  "plan_name": "MVP Plan",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Design and create PostgreSQL schema (roles, users, user_roles, conferences with submission and review deadlines, papers, paper_files, paper_authors, reviewer_assignments, conflicts_of_interest, reviews, decisions, notifications)",
+      "assigned_agent": "DBA",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": []
+    },
+    {
+      "id": "T2",
+      "title": "Implement JWT authentication, bcrypt password hashing, role-based access control middleware, and Sign In / Register screens",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Design UI kit and core screens (Sign In, Home, Submit Paper, Submission Confirmation, Paper Detail) with indigo theme, status chips and deadline banners",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 3,
+      "depends_on": []
+    },
+    {
+      "id": "T4",
+      "title": "Build Paper Submission: submit paper REST API with metadata, co-authors, PDF upload validation (max 20 MB), submission deadline enforcement, confirmation email, and Submit Paper / Confirmation / Paper Detail status tracking UI",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T1",
+        "T2",
+        "T3"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Design Papers queue, Assign Reviewers, and conflict-flag screens (filter chips, reviewer coverage chips, blocked-conflict states)",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T3"
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Build Reviewer Assignment with Conflict Detection: chair assignment API, affiliation and co-authorship conflict check that blocks assignment, reviewer notification, and Papers / Assign Reviewers UI",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T2",
+        "T4",
+        "T5"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Design My Reviews and Review Form screens (score, comments, draft state, deadline banner and locked state)",
+      "assigned_agent": "Designer",
+      "priority": "low",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 2,
+      "depends_on": [
+        "T3"
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Build Review Scoring and Deadline Enforcement: review submit/edit-draft API, deny submit or edit after review deadline, My Reviews and Review Form UI",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6",
+        "T7"
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Design Decision Review and Decision Result screens (aggregated scores, publish action, anonymous review cards, not-published empty state)",
+      "assigned_agent": "Designer",
+      "priority": "low",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 2,
+      "depends_on": [
+        "T3"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Build Decision Publication: aggregated score API for chairs, publish accept/reject decision, author notification email, hide decision and reviews until published, hide reviewer identities from authors, and Decision Review / Decision Result UI",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T8",
+        "T9"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Add DB indexes and query optimization for papers, assignments and reviews; load test at 200 concurrent users with pages under 2 seconds",
+      "assigned_agent": "DBA",
+      "priority": "low",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T10"
+      ]
+    }
+  ],
+  "risks": [
+    "Conflict-of-interest detection based on affiliation and co-authorship string matching may miss or falsely flag conflicts, causing biased or blocked valid assignments.",
+    "Deadline enforcement errors (time zones, server vs client time) could wrongly accept or reject submissions and reviews.",
+    "Privacy leaks exposing reviewer identities or unpublished decisions to authors if role-based access control is not applied to every endpoint.",
+    "Email notification delivery failures or delays may break assignment and decision notification flows.",
+    "Meeting 200 concurrent users under 2 seconds and 99.5% uptime during deadline peaks may need extra performance and hosting work beyond the MVP timeline."
+  ]
+}

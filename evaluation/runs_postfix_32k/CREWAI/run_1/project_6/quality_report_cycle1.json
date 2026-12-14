@@ -1,0 +1,46 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Design - Write Review / Comments to Authors Input",
+      "message": "The field is described as 'shown after decision', but reviewers must enter comments before the review deadline (F3) and long before any decision exists, so its visibility rule contradicts the review workflow and the reviews.comments_to_authors column."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design - Notifications / Database - notifications",
+      "message": "The Notifications screen shows an unread count and unread dots, but the notifications table has no is_read or read_at column to support them."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design - Profile Email Notifications Toggle / Database - users",
+      "message": "The Profile screen has an 'Email notifications' on/off toggle, but the users table has no column or preferences table to store this setting."
+    },
+    {
+      "severity": "Medium",
+      "item": "Design - Assign Reviewers Stepper / Database - conferences.reviews_per_paper",
+      "message": "The 'Reviews needed' stepper lets a chair change the required review count for a paper, but the schema stores it only per conference (reviews_per_paper), so the per-paper change has nowhere to be saved and the 'Reviewers n/m' coverage and 'Ready to decide' filter semantics are unclear."
+    }
+  ],
+  "required_fixes": [
+    "Clarify Write Review so reviewers can enter 'Comments to authors' at any time before the deadline and authors see them only after decision publication.",
+    "Add an is_read boolean or read_at timestamp to the notifications table to support unread dots and the unread count.",
+    "Add an email_notifications_enabled boolean (default true) to users, or a user preferences table, to back the Profile toggle.",
+    "Either make the 'Reviews needed' stepper read-only (showing conferences.reviews_per_paper) or add a per-paper required_reviews column that overrides the conference default."
+  ],
+  "recommendations": [
+    "Add an Administrator screen for granting Reviewer and Chair roles through user_roles, since Register creates Author accounts only.",
+    "Add a CHECK constraint or lookup table for the status and outcome enumerations (papers.status, reviews.status, decisions.outcome) to keep the data consistent.",
+    "Define how the 2-second load target at 200 concurrent users and the 99.5% uptime target will be verified, for example with load tests and deadline-period monitoring."
+  ]
+}

@@ -192,10 +192,27 @@ class TestTheFiveFailuresAreTheFiveNamed:
         # Recounted 2026-12-14, when `runs_postfix_16k` ran three more at
         # 16000 and reproduced the truncation: 3/6 became 4/9.
         assert by_budget[16000] == (4, 9), by_budget
-        assert by_budget[32000] == (19, 20), by_budget
         at16 = by_budget[16000][0] / by_budget[16000][1]
         at32 = by_budget[32000][0] / by_budget[32000][1]
         assert at32 - at16 > 0.4, (at16, at32)
+
+    def test_the_only_failure_at_32000_is_the_brace_crash(self):
+        """The durable form of the claim, which a new sweep does not move.
+
+        Counting completions at 32000 goes stale every time runs land -- it
+        has been (19, 20) and is now larger. What does not go stale is that
+        every failure at that budget is the one the fix removed, so a new
+        failure mode appearing there fails this test rather than passing
+        unnoticed into a count nobody reread.
+        """
+        failures = []
+        for _directory, path, metrics in _crewai_runs():
+            if _is_credit_balance(metrics) or metrics.get("completed") is True:
+                continue
+            if metrics.get("design_max_tokens") == 32000:
+                failures.append((path, json.dumps(metrics.get("errors"))))
+        assert len(failures) == 1, [f[0] for f in failures]
+        assert "Template variable" in failures[0][1], failures[0]
 
 
 class TestTheDocumentsAgreeWithTheRuns:

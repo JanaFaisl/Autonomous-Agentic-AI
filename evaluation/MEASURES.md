@@ -750,6 +750,47 @@ JSON happens to parse, which no measure here currently reports.
 **The post-fix rate at 32000 remains unmeasured.** It needs a fresh directory
 and `EVAL_DESIGN_MAX_TOKENS=32000`, and the credit balance is exhausted.
 
+### 2026-12-14: the post-fix completion rate at 32000, measured
+
+`runs_postfix_32k`, six CREWAI runs, projects 1-6, apparatus `41b1b62`,
+`claude-sonnet-5-5`, crewai 1.15.47, `EVAL_DESIGN_MAX_TOKENS=32000` exported
+and the driver's header read before spending (`max_tokens 16000 and 32000 for
+design, on BOTH paths`). **6 of 6 complete.** $13.80, 56.1 minutes, 986 calls.
+
+**The rate does not reject the pre-change 83%, and the mechanism does.** Six
+completions have probability 0.321 under a true rate of 0.828, so the exact
+one-sided 95% lower bound is 0.607 and nothing here rules out 83%. What rules
+it out is the diagnostic the pre-change failures left behind:
+
+| project | calls | `max_tokens` stops | peak output | design chars | screens |
+|---|---|---|---|---|---|
+| 1 | 149 | **0** | 17,721 | 68,139 | 17 |
+| 2 | 100 | **0** | 8,618 | 29,234 | 6 |
+| 3 | 205 | **0** | 18,264 | 64,481 | 16 |
+| 4 | 117 | **0** | 13,014 | 62,788 | 15 |
+| 5 | 202 | **0** | 17,290 | 58,410 | 12 |
+| 6 | 213 | **0** | 18,919 | 59,858 | 13 |
+
+**Zero `max_tokens` stops in 986 calls, and four of the six peaked above
+16,000** -- 17,721, 18,264, 17,290 and 18,919. Those four runs would have been
+cut by the old cap and were not cut by this one. So the four pre-change
+truncations are explained rather than merely superseded: the artifact outgrew
+the ceiling, the ceiling moved, and the largest output observed here uses 59%
+of it, 1.69x of headroom.
+
+**What this is and is not.** It is the completion rate of the apparatus as it
+stands, on one sweep. It is deliberately not pooled with `runs_p3_postfix` and
+`runs_p6`, which are post-fix at 32000 but on earlier apparatus; pooling would
+give 8 of 8, a 0.688 lower bound, and still would not reject 83%. The
+`completion, pre-fix` row in ARMS.md stays as it is, because it describes the
+apparatus the n=6 pair was run on, and this sweep was not.
+
+**A correction to the arithmetic of 2026-12-14.** The exact one-sided 95%
+lower bound for x of x is `0.05**(1/n)`, not `1 - 0.05**(1/n)`. The two
+post-fix runs were reported here as licensing a 77.6% floor; they license
+22.4%. The error made 2 of 2 look nine times more informative than it was, and
+is the reason this sweep was worth running rather than resting on those two.
+
 ### Apparatus change: the brace crash is fixed, so every stored run is pre-change for completion
 
 `agents/crew_pipeline.brace_identity_inputs`, added 2026-12-06. Every brace
