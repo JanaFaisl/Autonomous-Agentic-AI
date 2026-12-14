@@ -89,8 +89,9 @@ study has no positive result about quality at all.
 ### CREWAI against NOCREW_CYCLES -- n = 6
 
 `runs_pass_vs_framework` (projects 1-5, apparatus `da4204f`) and `runs_p6`
-(project 6, apparatus `33cc37f`). Twelve runs, all complete, paired within
-project, the starting arm alternated between pairs. Unit of analysis is the
+(project 6, apparatus `33cc37f`), both on **`claude-sonnet-5-5`**. Twelve runs,
+all complete, paired within project, the starting arm alternated between
+pairs. Unit of analysis is the
 project, so the sign test cannot go below p = 0.031 however many runs are
 added.
 
@@ -116,9 +117,9 @@ MEASURES.md, "Synthesis, 2026-12-10".
 ### B0 against the pipeline -- n = 5, two repeats
 
 `runs_three_way` (B0, CREW, NOCREW; 2 repeats x 5 projects; all 30 runs
-complete). **The pipeline arm on this apparatus is NOCREW, not
-NOCREW_CYCLES** -- the two differ by the repair loop, so the anchor is stated
-against NOCREW and not transferred.
+complete), on **`claude-sonnet-4-5`**. **The pipeline arm on this apparatus is
+NOCREW, not NOCREW_CYCLES** -- the two differ by the repair loop, so the anchor
+is stated against NOCREW and not transferred.
 
 | measure | B0 | NOCREW |
 |---|---|---|
@@ -144,6 +145,23 @@ artifacts in one sitting without re-reading what it wrote; the sixth agent in
 the pipeline has the previous five artifacts in front of it.
 
 ---
+
+### The three arms have never been run together, and not even on one model
+
+There is no stored directory holding B0 and CREWAI. The anchor is
+`claude-sonnet-4-5` on `runs_three_way`; the framework pair is
+`claude-sonnet-5-5` on `runs_pass_vs_framework` and `runs_p6`. So a
+three-column table is **two comparisons chained through the pipeline arm**, not
+one experiment, and the chain link is itself approximate: the pipeline arm is
+NOCREW at 0.989 on one apparatus and NOCREW_CYCLES at 0.969 on the other.
+
+What this permits and forbids. Each comparison is paired and internally valid,
+so "decomposition is a large effect" and "the framework adds nothing measurable"
+both stand. What may not be written is a single ranking of the three with one
+p-value, or any statement that B0's gap and the framework's null were observed
+under the same conditions. Reporting them as two panels rather than one table
+is the honest presentation, and MEASURES.md limit 5 -- "single model
+(`claude-sonnet-5-5`)" -- is accurate for the framework pair only.
 
 ## The one sentence the three arms support together
 
