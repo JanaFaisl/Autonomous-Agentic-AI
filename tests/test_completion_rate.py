@@ -99,18 +99,29 @@ class TestTheRateIsWhatTheRunsSay:
         assert len(complete) == 24
         assert round(len(complete) / len(rows), 3) == 0.828
 
-    def test_the_excluded_three_are_excluded_for_the_two_stated_reasons(self):
-        """Two post-fix runs and one outage, and nothing else, make 32 into 29."""
-        post_fix, outage = [], []
-        for directory, path, metrics in _crewai_runs():
+    def test_every_excluded_run_is_excluded_for_one_of_the_two_stated_reasons(self):
+        """The 29 is a partition, and it has to stay one as runs land.
+
+        This asserted the excluded set by name until 2026-12-14, when
+        `runs_postfix_16k` added six runs -- three post-fix completions and
+        three credit-balance outages -- and the names went stale the same day.
+        The invariant worth holding is not which directories are excluded but
+        that no run is excluded for a third, unstated reason, which is how a
+        failure would get quietly dropped out of the denominator.
+        """
+        kept = {path for _d, path, _m in _pre_fix_admissible()}
+        third_reason = []
+        for _directory, path, metrics in _crewai_runs():
+            if path in kept:
+                continue
             apparatus = _apparatus(metrics)
             if apparatus and _has_the_fix(apparatus):
-                post_fix.append(directory)
-            elif _is_credit_balance(metrics):
-                outage.append(directory)
-        assert len(_crewai_runs()) == 32
-        assert sorted(post_fix) == ["runs_p3_postfix", "runs_p6"], post_fix
-        assert outage == ["runs_pilot_crewai"], outage
+                continue
+            if _is_credit_balance(metrics):
+                continue
+            third_reason.append(path)
+        assert not third_reason, f"excluded for no stated reason: {third_reason}"
+        assert len(kept) == 29, sorted(kept)
 
     def test_the_paired_sweeps_control_directory_is_the_pre_fix_half(self):
         """ARMS.md says the n=6 pair straddles the fix, so that is checked."""
@@ -178,8 +189,13 @@ class TestTheFiveFailuresAreTheFiveNamed:
             ok, total = by_budget.get(budget, (0, 0))
             by_budget[budget] = (ok + (metrics.get("completed") is True),
                                  total + 1)
-        assert by_budget[16000] == (3, 6), by_budget
-        assert by_budget[32000][1] - by_budget[32000][0] == 1, by_budget
+        # Recounted 2026-12-14, when `runs_postfix_16k` ran three more at
+        # 16000 and reproduced the truncation: 3/6 became 4/9.
+        assert by_budget[16000] == (4, 9), by_budget
+        assert by_budget[32000] == (19, 20), by_budget
+        at16 = by_budget[16000][0] / by_budget[16000][1]
+        at32 = by_budget[32000][0] / by_budget[32000][1]
+        assert at32 - at16 > 0.4, (at16, at32)
 
 
 class TestTheDocumentsAgreeWithTheRuns:

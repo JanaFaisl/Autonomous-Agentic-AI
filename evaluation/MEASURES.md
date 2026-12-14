@@ -709,6 +709,47 @@ delivers fewer defects must be reported together with its completion rate**,
 and the one CREWAI design here that never reached the gate carried a defect
 where the completed one carried none.
 
+### 2026-12-14: an attempt to measure the post-fix completion rate, run at the wrong budget
+
+`runs_postfix_16k`, six CREWAI runs intended at 32000 and **run at 16000**, so
+it does not measure what it was launched to measure. $4.50 spent. Recorded
+because the data is paid and because two things in it are worth keeping.
+
+**The operator error, stated so it is not repeated.** `core/constants.py` sets
+`DESIGN_MAX_TOKENS = 32000` and says in the comment directly above it that this
+is *not* the value the harnesses run at -- `evaluation/interleaved_runner`
+rebinds it from `EVAL_DESIGN_MAX_TOKENS`, default 16000 -- and that the
+effective value is to be read from a run's `metrics.json` or from the header
+the driver prints before it spends. The pre-flight read the constant. The
+driver then printed `max_tokens 16000 and 16000 for design, on BOTH paths` and
+the sweep was launched anyway. The stored 32000 sweeps
+(`runs_pass_vs_framework`, `runs_p6`) were taken with that variable exported;
+this one was not.
+
+**What it does measure: the 16000 truncation reproduces on current code.**
+Three runs reached the API before the credit balance ran out; projects 4-6
+never started and are outages.
+
+| project | result | `stop_reasons.max_tokens` | `max_output_tokens` |
+|---|---|---|---|
+| 1 | design cut at character 36,440 | **10 calls** | 16000 |
+| 2 | complete | **0** | 7,654 |
+| 3 | design cut at character 35,860 | **9 calls** | 16000 |
+
+So 1 of 3 at this budget, pooling with the stored 3 of 6 to 4 of 9. The
+repair-parity change in `core/prompts.py` did not alter the exposure, and
+project 1 truncated one character from where `runs_repair_post` p1 truncated
+(36,440 against 36,441) on a different apparatus eleven days apart.
+
+**`stop_reasons` is a better diagnostic than the character offset** and was not
+being read: the run that completed hit the cap on no call and peaked at 7,654
+output tokens, while the two that failed hit it on ten and nine calls. A run
+whose `max_output_tokens` equals the cap is a run at risk whether or not its
+JSON happens to parse, which no measure here currently reports.
+
+**The post-fix rate at 32000 remains unmeasured.** It needs a fresh directory
+and `EVAL_DESIGN_MAX_TOKENS=32000`, and the credit balance is exhausted.
+
 ### Apparatus change: the brace crash is fixed, so every stored run is pre-change for completion
 
 `agents/crew_pipeline.brace_identity_inputs`, added 2026-12-06. Every brace
