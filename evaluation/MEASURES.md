@@ -1,5 +1,23 @@
 # Candidate measures, and what the data actually supports
 
+> **Read `ARMS.md` first.** As of 2026-12-14 the study is three arms -- CREWAI,
+> NOCREW_CYCLES and B0 -- and `ARMS.md` is the whole of that design.
+> `RETIRED_ARMS.md` holds every other condition the repository can still run,
+> with what each is still load-bearing for.
+>
+> **This file is the measurement log and is not trimmed to three arms.** It is
+> the record of what was measured, when, on which apparatus, and what was
+> withdrawn and why, so it names arms that the paper no longer reports -- B1,
+> B2, B3, CREW, CREW_FULL, FLOW, ANTHROPIC, NOCREW. Those entries are the
+> evidence behind the limits and the withdrawals; removing them would turn
+> recorded conclusions into assertions. Nothing here is deleted when an arm is
+> retired.
+>
+> One consequence to read carefully: the paragraph below, and the earliest
+> entries, predate the current arms. "CREW is the shipped CrewAI pipeline" was
+> true then and is not now -- see `RETIRED_ARMS.md`, and "Naming the arms,
+> 2026-12-09".
+
 One entry per proposed measure: what it would mean, how it is (or could be)
 computed in this repository, what the 30-run three-arm sweep found, and whether
 it can be used as a claim.

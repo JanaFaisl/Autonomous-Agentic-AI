@@ -153,24 +153,35 @@ NOCREW_CYCLES = "NOCREW_CYCLES"
 ALL_CONDITIONS = (CREWAI, CREWAI_NATIVE, CREWAI_MAX, CREW_FULL, CREW, FLOW_CYCLES, FLOW,
                   NOCREW_CYCLES, NOCREW, ANTHROPIC, B0)
 
-# The study, now, is two arms: the framework applied fully, and the same
-# organization without it.
+# The study is three arms, and `evaluation/ARMS.md` is the whole of it:
 #
-#   CREWAI   Flow -> hierarchical crews, manager, tools, memory, guardrails,
-#            a gate that decides, a bounded repair cycle, persisted state
-#   NOCREW   the same six artifacts, the same prompts, the same role framing
-#            and the same forced schema, sequenced by ordinary Python
+#   CREWAI          Flow -> hierarchical crews, manager, tools, memory,
+#                   a gate that decides, a bounded repair cycle, @persist
+#   NOCREW_CYCLES   the same six artifacts, the same prompts, the same role
+#                   framing, the same forced schema AND the same gate, router,
+#                   budget, refusal guard and fix filter -- sequenced by
+#                   ordinary Python
+#   B0              one prompt, one call, every artifact
 #
-# That pairing is what the thesis claims to measure, and it is a clean
-# contrast: everything except the framework is held fixed.
+# The first two are the contrast the thesis claims to measure, and the control
+# is `NOCREW_CYCLES` rather than `NOCREW` because CREWAI has a gate and a
+# repair cycle: against plain NOCREW the pair differs by two variables, and
+# "CrewAI produces better designs" and "a second pass produces better designs"
+# stop being separable. `runs_pass_vs_framework` and `runs_p6`, the twelve runs
+# every reported framework number comes from, were run as this pair; this
+# default said `NOCREW` until 2026-12-14 and was stale against its own data.
 #
-# The five arms above remain runnable with --arms, and their stored runs stay
-# valid for what they measured, but they are no longer part of the default
-# sweep. Each exercises only part of CrewAI -- CREW and CREW_FULL the agent
-# layer, FLOW and FLOW_CYCLES the orchestration layer with no agents at all --
-# so none of them is the full system, and reporting several partial arms
-# answered a question the thesis does not ask.
-DEFAULT_CONDITIONS = (CREWAI, NOCREW)
+# B0 is not a counterpart to either and is never reported as one. It is in the
+# default sweep because it carries the project's only large effect -- 0.691
+# against 0.989, `fk_checkable` 0.000 against 1.000, five projects of five --
+# and without it the study has no positive result about quality at all.
+#
+# Every other condition in ALL_CONDITIONS stays runnable on an explicit
+# `--arms`, its stored runs stay valid for what they measured, and
+# `evaluation/RETIRED_ARMS.md` says what each one is still load-bearing for.
+# Retired is not deleted: several recorded limits and withdrawals rest on those
+# arms' data.
+DEFAULT_CONDITIONS = (CREWAI, NOCREW_CYCLES, B0)
 CONDITIONS = DEFAULT_CONDITIONS
 
 
