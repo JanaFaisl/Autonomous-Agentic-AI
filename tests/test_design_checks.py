@@ -251,3 +251,49 @@ def test_an_unparseable_direct_design_returns_an_error_not_a_nameerror():
 
     assert got["error"] == "Could not parse UI design JSON"
     assert got["raw_response"].startswith("I'd be happy")
+
+
+class TestKnownWeaknesses:
+    """These document what the heuristics get WRONG today. They are not
+    desired behaviour: when a check is tightened, update the expectation."""
+
+    @staticmethod
+    def _affordance(component, table, columns):
+        design = {"screens": [{"name": "S", "key_components": [component]}]}
+        schema = {"tables": [{"name": table,
+                              "columns": [{"name": c} for c in columns]}]}
+        return dc.unbacked_affordances(design, schema)
+
+    def test_substring_match_lets_a_reviews_table_satisfy_the_views_need(self):
+        # "Popular" needs a popularity column; `need in word` accepts
+        # "views" inside "reviews".
+        assert self._affordance({"name": "Popular sort"}, "reviews", ["id"]) == []
+
+    def test_the_same_popular_sort_is_flagged_when_nothing_resembles_it(self):
+        found = self._affordance({"name": "Popular sort"}, "items", ["id"])
+        assert [d["affordance"] for d in found] == ["sort or rank by popularity"]
+
+    def test_substring_match_lets_postal_code_satisfy_the_post_need(self):
+        # "comment" accepts "post"; "postal_code" contains it.
+        assert self._affordance({"name": "Leave a comment"},
+                                "addresses", ["postal_code"]) == []
+
+    def test_a_screen_named_profile_counts_as_reachable_via_edit_profile(self):
+        design = {"screens": [
+            {"name": "Home", "key_components": [
+                {"name": "Edit button", "interaction": "Opens Edit Profile"}]},
+            {"name": "Edit Profile", "key_components": []},
+            {"name": "Profile", "key_components": []},
+        ]}
+        # Nothing opens "Profile"; "Edit Profile" hides that.
+        assert dc.unreachable_screens(design) == []
+
+    def test_without_the_longer_name_the_same_screen_is_reported(self):
+        design = {"screens": [{"name": "Home", "key_components": []},
+                              {"name": "Profile", "key_components": []}]}
+        assert dc.unreachable_screens(design) == ["Profile"]
+
+    def test_navigation_given_as_a_dict_of_items_is_read(self):
+        design = {"screens": [{"name": "Home"}, {"name": "Profile"}],
+                  "navigation": {"items": ["Home", "Profile"]}}
+        assert dc.unreachable_screens(design) == []

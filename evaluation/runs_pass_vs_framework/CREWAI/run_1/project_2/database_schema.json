@@ -1,0 +1,178 @@
+{
+  "tables": [
+    {
+      "name": "users",
+      "purpose": "Stores application users (role: User) who own tasks. Supports the requirement that users can only access their own tasks.",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "email",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": true,
+          "default": null,
+          "notes": "Login identifier"
+        },
+        {
+          "name": "password_hash",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Hashed password; never store plain text"
+        },
+        {
+          "name": "display_name",
+          "type": "varchar(100)",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "CURRENT_TIMESTAMP",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "CURRENT_TIMESTAMP",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "email"
+      ],
+      "relationships": [
+        {
+          "type": "one-to-many",
+          "to_table": "tasks",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "A user owns many tasks; the foreign key user_id is in tasks"
+        }
+      ]
+    },
+    {
+      "name": "tasks",
+      "purpose": "Stores tasks created by users (F1), including completion status (F2). Rows are permanently deleted on delete (F3) and listed/filtered by status (F4).",
+      "columns": [
+        {
+          "name": "id",
+          "type": "uuid",
+          "pk": true,
+          "nullable": false,
+          "unique": false,
+          "default": "gen_random_uuid()",
+          "notes": "Primary key"
+        },
+        {
+          "name": "user_id",
+          "type": "uuid",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Foreign key to users.id; owner of the task. ON DELETE CASCADE"
+        },
+        {
+          "name": "title",
+          "type": "varchar(255)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": null,
+          "notes": "Required; empty titles are rejected by validation (F1)"
+        },
+        {
+          "name": "description",
+          "type": "text",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Optional task details (F1)"
+        },
+        {
+          "name": "status",
+          "type": "varchar(20)",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "'open'",
+          "notes": "Allowed values: 'open' or 'completed' (CHECK constraint); used for filtering (F2, F4)"
+        },
+        {
+          "name": "completed_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": true,
+          "unique": false,
+          "default": null,
+          "notes": "Set when marked complete; set to NULL when reopened"
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "CURRENT_TIMESTAMP",
+          "notes": null
+        },
+        {
+          "name": "updated_at",
+          "type": "timestamp",
+          "pk": false,
+          "nullable": false,
+          "unique": false,
+          "default": "CURRENT_TIMESTAMP",
+          "notes": null
+        }
+      ],
+      "indexes": [
+        "user_id",
+        "user_id, status",
+        "user_id, created_at"
+      ],
+      "relationships": [
+        {
+          "type": "many-to-one",
+          "to_table": "users",
+          "fk": "user_id",
+          "ref": "id",
+          "notes": "Each task belongs to exactly one user; all queries must be scoped by user_id"
+        }
+      ]
+    }
+  ],
+  "assumptions": [
+    "Only one user role (User) exists, so no roles or permissions tables are needed.",
+    "Authentication is required because users can only access their own tasks, so a users table is included with email and password_hash.",
+    "Task status is stored as a varchar with a CHECK constraint limited to 'open' and 'completed' because only two states are required.",
+    "Deletion is permanent (hard delete), so no soft-delete column is included.",
+    "No many-to-many relationships exist in the requirements, so no junction tables are needed.",
+    "The database is PostgreSQL, so uuid primary keys use gen_random_uuid().",
+    "The composite index on (user_id, status) supports the filtered task list requirement and the performance target of under 2 seconds at 100 concurrent users.",
+    "The database_schema field in the requirements was null, so this schema is derived from the features F1-F4 and the non-functional requirements."
+  ]
+}

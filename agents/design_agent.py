@@ -439,8 +439,15 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
             }
 
     def generate_design(self, requirements: Dict[str, Any], max_retries: int = MAX_RETRIES,
-                        feedback: Optional[List[str]] = None) -> Dict[str, Any]:
+                        feedback: Optional[List[str]] = None,
+                        current: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Generate the design. One pass, and no judgement of its content.
+
+        ``current`` is the design this call is replacing, passed only on a
+        repair pass. With it the agent is asked to edit that design; without
+        it, to produce one again. The crew arm has asked for the edit since
+        `cc4bd32` and this arm did not, which made the two arms' repair
+        passes different operations -- see MEASURES.md section 8.
 
         This agent used to check its own output -- a feature no screen
         implements, a component whose `ref` is not in the catalog, a screen
@@ -468,7 +475,8 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
         `crew_pipeline` applies it to crew output too, so it is a
         normalisation both arms share rather than a repair either one gets.
         """
-        design = self._generate_design_once(requirements, max_retries, feedback)
+        design = self._generate_design_once(requirements, max_retries,
+                                            feedback, current)
         if not isinstance(design, dict) or "error" in design:
             return design
         expand_catalog(design)
@@ -496,7 +504,8 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
         return notes
 
     def _generate_design_once(self, requirements: Dict[str, Any], max_retries: int = MAX_RETRIES,
-                              feedback: Optional[List[str]] = None) -> Dict[str, Any]:
+                              feedback: Optional[List[str]] = None,
+                              current: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Generate UI/UX design specification from requirements with retry logic.
         
         Args:
@@ -509,10 +518,10 @@ FINAL RULES: Output ONLY JSON. Start with {{ and end with }}. No markdown, no ex
         if not self.api_key:
             return create_error_response(ERROR_NO_API_KEY, SOLUTION_ADD_API_KEY)
 
-        # The same sentence as before, now shared so the schema and plan
-        # agents repair against identical wording. See core/prompts.py.
+        # One text for every repairable agent AND for the crew arm, which
+        # builds it from the same two functions. See core/prompts.py.
         requirements_summary = with_review_feedback(
-            json.dumps(requirements, indent=2), feedback)
+            json.dumps(requirements, indent=2), feedback, current, "design")
 
         # 1) Try CrewAI first — full orchestration with role, goal, and backstory context
         # If CrewAI unavailable, fall straight through to the direct API fallback below

@@ -19,6 +19,8 @@ than through string interpolation. Section "Threats to Validity" should say so.
 from __future__ import annotations
 
 import functools
+import json
+from typing import Any, Optional
 
 from core.language import with_language
 
@@ -204,31 +206,106 @@ Output JSON with:
 # One feedback channel, worded the same for every agent that can be repaired
 # ---------------------------------------------------------------------------
 # A repair pass has to tell the agent what was wrong with the version it is
-# replacing; context alone does not say it. The design agent has carried this
-# sentence since it gained its own retry, and the text here is that sentence
-# verbatim -- moved, not rewritten -- so adding the channel to the schema and
-# plan agents cannot change what the design agent sends.
+# replacing; context alone does not say it.
 #
-# It matters that all three say the same thing. The arms are compared on what
-# the orchestration does, so a repair that reaches one agent with a different
-# instruction than another would put wording inside the measurement.
-# `agents/crew_pipeline.py` appends the same fixes to a crew task as
-# "### Required fixes"; the prose differs there because a crew task
-# description is not a prompt, but the content is the same list.
+# It matters that all three agents say the same thing, AND that the crew path
+# says it too. The arms are compared on what the orchestration does, so a
+# repair that reaches one agent -- or one arm -- with a different instruction
+# than another puts wording inside the measurement. That is exactly what
+# happened: `cc4bd32` gave the crew path a change-only instruction with the
+# current artifact embedded, and left the direct path regenerating from
+# scratch. Four of the five mechanical defects the direct arm then delivered
+# were design/schema mismatches, which is the divergence that commit's own
+# message says regeneration causes. The claim built on that gap is withdrawn
+# in `evaluation/MEASURES.md` section 8.
+#
+# So the repair addendum lives here now, in one text, and both paths build it
+# from these two functions. `agents/crew_pipeline.py` imports them rather than
+# holding its own copy, and `tests/test_repair_prompt_parity.py` asserts the
+# two arms' repair text is byte-identical.
 
-def with_review_feedback(payload: str, feedback) -> str:
-    """``payload`` with the review's required fixes appended, if there are any.
+#: A repair pass has to see the whole artifact. Truncating it is worse than not
+#: embedding it at all: the agent is told to return "that same artifact with
+#: ONLY the required fixes applied", and JSON cut mid-structure leaves it to
+#: drop the tail or invent one -- which would measure truncation, not repair.
+#: The stored artifacts reach 47.4k characters for a design and 32.7k for a
+#: schema, so the cap sits far above any observed size and is only a guard
+#: against something pathological. Past it the block is omitted entirely and
+#: the pass degrades to regeneration, rather than handing the agent a lie --
+#: in BOTH arms, which is the point of the constant living here.
+REPAIR_ARTIFACT_MAX_CHARS = 200_000
+
+
+def repair_preamble(key: Optional[str], current: Any,
+                    max_chars: int = REPAIR_ARTIFACT_MAX_CHARS) -> str:
+    """The change-only instruction, with the version being replaced embedded.
+
+    Empty when there is no artifact to hand back or it is pathologically
+    large: a caller with nothing to show cannot ask for an edit, and both
+    arms then fall back to regeneration at the same size.
+
+    ``max_chars`` exists so a caller can pass the cap it has rebound locally;
+    both production call sites resolve to the module constant above, and a
+    test that lowers one arm's cap must lower the other's to keep the arms
+    comparable.
+    """
+    if not key or not current:
+        return ""
+    dump = json.dumps(current, ensure_ascii=False)
+    if len(dump) > max_chars:
+        return ""
+    return (
+        f"\n\n### Repair, not regeneration\n"
+        f"This is a repair pass over an existing {key}, whose current version "
+        f"is below. Return that same artifact with ONLY the required fixes "
+        f"applied. Keep every other field, id, name, ordering and value "
+        f"exactly as it is. Do not redesign, rename, reorder, add or remove "
+        f"anything the fixes do not name: everything downstream was built "
+        f"against this version, and a change it does not ask for creates a "
+        f"new inconsistency somewhere else.\n\n"
+        f"### Current {key}\n```json\n{dump}\n```")
+
+
+def required_fixes_block(text: str) -> str:
+    """The fixes themselves, under the one header both arms use."""
+    return f"\n\n### Required fixes\n{text}" if text else ""
+
+
+def with_review_feedback(payload: str, feedback, current: Any = None,
+                         key: Optional[str] = None) -> str:
+    """``payload`` with the repair addendum appended, if there are any fixes.
 
     Returns ``payload`` unchanged when ``feedback`` is empty or not a list, so
     a call site that passes nothing behaves exactly as it did before the
-    parameter existed.
+    parameter existed -- which is what keeps the arms with no repair cycle
+    untouched by any of this.
+
+    ``current`` is the version being replaced and ``key`` names it. Passing
+    them is what makes this a repair rather than a regeneration, and the text
+    produced is the same text `agents/crew_pipeline.py` appends to a crew
+    task. Omitting them is still legal -- the app's own repair button has no
+    cycle index to draw a snapshot from -- and then the lead-in below says
+    plainly that the artifact is being produced again.
     """
-    items = [str(f) for f in (feedback or []) if str(f).strip()]
+    # A bare string is not a list of fixes. `for f in (feedback or [])` over
+    # one yields its characters, so "add a table" used to arrive as eleven
+    # bullet points of single letters. Both arms call this, so it was never an
+    # asymmetry -- just a way for a caller's mistake to become a prompt.
+    if isinstance(feedback, (str, bytes)) or not hasattr(feedback, "__iter__"):
+        return payload
+    items = [str(f) for f in feedback if str(f).strip()]
     if not items:
         return payload
-    return payload + (
-        "\n\nQUALITY REVIEW FEEDBACK: the previous design was rejected for the issues below. "
-        "Produce a corrected design that resolves every one of them (add the missing screens/components, "
-        "use the exact field names and statuses from the database schema):\n"
-        + "\n".join(f"- {m}" for m in items)
-    )
+    fixes = "\n".join(f"- {m}" for m in items)
+    preamble = repair_preamble(key, current)
+    if not preamble:
+        # No artifact to edit, so do not pretend otherwise. Artifact-neutral:
+        # this channel reaches the schema and plan agents as well as the
+        # design agent, and the sentence it replaced told all three that "the
+        # previous design was rejected".
+        preamble = (
+            "\n\nQUALITY REVIEW FEEDBACK: the previous version was rejected "
+            "for the issues below. Produce a corrected one that resolves "
+            "every one of them, using the exact field names and statuses the "
+            "other artifacts already use.")
+    return payload + preamble + required_fixes_block(fixes)

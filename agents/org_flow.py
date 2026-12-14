@@ -83,11 +83,12 @@ than nothing.
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 import tempfile
 import time
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from agents.crew_pipeline import STEP_KEYS, UnifiedCrewPipeline
 from agents.crew_tools import counters as tool_counters
@@ -185,6 +186,12 @@ if PYDANTIC_AVAILABLE:
         # fk_integrity, orphans -- can be computed before and after a pass,
         # which is the only way to say whether repair helps.
         replaced: List[Dict[str, Any]] = []
+
+        # Repair passes whose output was refused and rolled back, as
+        # {"cycle": n, "key": ..., "unknown_before": n, "unknown_after": n,
+        #  "ids": [...]}. A pass recorded here left the artifact exactly as it
+        # was, which is why it is kept apart from `repaired`.
+        rolled_back: List[Dict[str, Any]] = []
 else:  # pragma: no cover -- pydantic is a hard dependency of crewai
     OrgFlowState = None  # type: ignore[assignment]
 
@@ -288,6 +295,176 @@ def _snapshot(state: Any, targets: List[str]) -> None:
             })
 
 
+# The acceptance rule lives in core.traceability so the direct arm's repair
+# loop applies the identical one -- see newly_unknown_feature_ids there.
+from core.traceability import (  # noqa: E402
+    all_targets_refused,
+    any_target_refused,
+    declared_feature_ids,
+    newly_unknown_feature_ids,
+    unknown_feature_ids,
+)
+
+
+def _last_snapshot(state: Any, key: str) -> Optional[Dict[str, Any]]:
+    """The version of `key` kept by the most recent `_snapshot` call."""
+    for item in reversed(getattr(state, "replaced", []) or []):
+        if item.get("key") == key and isinstance(item.get("artifact"), dict):
+            return item["artifact"]
+    return None
+
+
+def restore_aimed_verdict(state: Any, targets: List[str],
+                          refused: List[str]) -> bool:
+    """After a pass whose every target was refused, restore its own verdict.
+
+    This arm regenerates the artifacts AND the re-review in ONE crew, so when
+    a repair is refused the reviewer has already read the version that was
+    discarded. Leaving its verdict in place was measurably wrong: with the
+    reviewer approving the refused artifact, the arm recorded PASS, left the
+    loop after one pass instead of two, and paid for one repair instead of two
+    -- every one of those in its own favour against the direct arm, whose
+    `_accept` runs before the re-review. The fix keeps ONE kickoff and restores
+    the verdict the pass was aimed at, which is the state the artifacts are
+    actually in.
+
+    One refusal is enough, not all of them. The reviewer in that kickoff read
+    every new version, so a single rolled-back artifact already makes its
+    verdict describe a state the store is not in -- and the direction of that
+    error is the one that favours this arm: a reviewer approving an artifact
+    nobody kept ends the loop early and pays for fewer passes. On a partial
+    refusal the aimed verdict is stale for the targets that WERE accepted, so
+    neither verdict describes the store exactly; keeping the aimed one can
+    only cost this arm an extra pass, never save it one, which is the
+    conservative direction. The direct arm keeps its re-review on a partial
+    refusal because its `_accept` runs first, so its verdict is exact.
+
+    Known residue, not fixed here: in a partially refused kickoff a target
+    downstream of a refused one -- a `cycle_plan` built against a design that
+    was then rolled back -- was still produced against the refused version.
+    Correcting that needs another kickoff, which would make the arms differ in
+    what they spend, so it is recorded in MEASURES.md section 9 instead.
+
+    Returns whether anything was restored.
+    """
+    if not any_target_refused(targets, refused):
+        return False
+    aimed = (getattr(state, "refused_reports", None) or [None])[-1]
+    if not isinstance(aimed, dict) or not aimed:
+        return False
+    state.artifacts["quality_report"] = json.loads(json.dumps(aimed))
+    every = all_targets_refused(targets, refused)
+    state.history.append(
+        f"{'every' if every else 'a'} target refused "
+        f"(cycle {getattr(state, 'cycle', 0)}): kept the verdict the pass was "
+        f"aimed at, not the review of the refused version")
+    return True
+
+
+def _refuse_regressive_repair(state: Any, targets: List[str]) -> List[str]:
+    """Undo a repair that cites a feature id the requirements do not define.
+
+    The first paid run of this loop showed why. The gate asked for a two-part
+    fix: add an authentication feature to the REQUIREMENTS -- its own example
+    named it F5 -- and then point the Sign In, Create Account and Profile
+    screens at it instead of F4. `requirements` is deliberately not repairable
+    (see REPAIRABLE), so the loop applied the half it could reach: three
+    screens now cited F5, the specification defines F1 to F4, and traceability
+    was measurably worse than before the repair. Half of a cross-artifact fix
+    is worse than none of it.
+
+    So a repaired artifact is accepted only if it does not cite MORE unknown
+    feature ids than the version it replaced. The check is deterministic and
+    costs nothing; a refused pass restores the previous version and says so in
+    the history, and `rolled_back` records it. The gate's verdict for that pass
+    described the version that was refused -- `refused_reports` still holds it,
+    and the history line marks it -- which is the honest record of what
+    happened rather than a silent overwrite.
+
+    It does not make the loop succeed where it structurally cannot: a fix that
+    needs the specification changed stays unapplied. It stops the loop from
+    making the artifacts worse while reporting a repair.
+    """
+    requirements = (getattr(state, "artifacts", {}) or {}).get("requirements")
+    refused: List[str] = []
+    for key in targets:
+        after = (getattr(state, "artifacts", {}) or {}).get(key)
+        before = _last_snapshot(state, key)
+        if not isinstance(after, dict) or not isinstance(before, dict):
+            continue
+        added = newly_unknown_feature_ids(key, before, after, requirements)
+        if not added:
+            continue
+        state.artifacts[key] = json.loads(json.dumps(before))
+        state.rolled_back.append({
+            "cycle": getattr(state, "cycle", 0),
+            "key": key,
+            "unknown_before": len(unknown_feature_ids(key, before, requirements)),
+            "unknown_after": len(unknown_feature_ids(key, after, requirements)),
+            "ids": added,
+        })
+        state.history.append(
+            f"refused repair of {key} (cycle {getattr(state, 'cycle', 0)}): "
+            f"cites undefined feature id(s) {', '.join(added)} -> restored")
+        refused.append(key)
+    return refused
+
+
+#: A required fix that asks for something to be ADDED to the specification.
+#: `requirements` is not a repair target (see REPAIRABLE), so such a fix cannot
+#: be carried out -- and the measured cost of trying was high. In every refused
+#: repair across two sweeps the gate had asked, in these words, for a feature to
+#: be added to the requirements:
+#:
+#:   "Add an authentication feature to REQUIREMENTS (register, sign in, ...)"
+#:   "Add an authentication feature F5 ... to REQUIREMENTS"
+#:   "Add an authentication/account feature (for example F5 ...) to Requirements"
+#:   "Add an F5 Sign In and Create Account feature ... to the Requirements"
+#:
+#: The pilot's report carried two more fixes beside the first of those: one that
+#: depended on it ("Update the Design feature_ids ... to reference the new
+#: authentication feature") and one that was perfectly applicable ("Align
+#: due_date between Design and Database"). Because the unapplicable pair named
+#: screens, the pass aimed at the design, applied the dependent half, and
+#: orphaned three screens -- while the applicable fix was never attempted.
+_ADDS_TO_REQUIREMENTS = re.compile(
+    r"\b(?:add|define|create|introduce|specify|document)\b[^.;]*?"
+    r"\b(?:in|to|into)\s+(?:the\s+)?requirements?\b", re.I)
+
+
+def _fix_texts(report: Any) -> List[str]:
+    """The fixes a report asks for, as text, however it states them."""
+    if not isinstance(report, dict):
+        return []
+    fixes = [str(f) for f in (report.get("required_fixes") or [])
+             if isinstance(f, (str, int, float))]
+    if not fixes:
+        # No explicit fixes: the issue text is the only other place the report
+        # says what is wrong.
+        fixes = [json.dumps(i, ensure_ascii=False)
+                 for i in (report.get("issues") or [])]
+    return [f for f in fixes if f.strip()]
+
+
+def applicable_fixes(report: Any) -> Tuple[List[str], List[str]]:
+    """(the fixes this run can carry out, the ones it cannot).
+
+    A fix that asks for an addition to the requirements is dropped before a
+    pass is spent on it, rather than after. Nothing downstream can apply it,
+    and a pass aimed at it either does nothing or -- measured twice -- applies a
+    dependent half of it and makes traceability worse.
+
+    Deliberately narrow: only the "add something to the requirements" shape is
+    dropped. A fix that merely mentions the requirements while asking for a
+    change elsewhere ("align the design with the requirements") is applicable
+    and is kept.
+    """
+    kept, dropped = [], []
+    for fix in _fix_texts(report):
+        (dropped if _ADDS_TO_REQUIREMENTS.search(fix) else kept).append(fix)
+    return kept, dropped
+
+
 def targets_of(report: Any, artifacts: Dict[str, Any]) -> List[str]:
     """Which artifacts a repair should regenerate, strongest first.
 
@@ -296,12 +473,10 @@ def targets_of(report: Any, artifacts: Dict[str, Any]) -> List[str]:
     """
     if not isinstance(report, dict):
         return []
-    fixes = [str(f) for f in (report.get("required_fixes") or [])
-             if isinstance(f, (str, int, float))]
-    if not fixes:
-        # No explicit fixes: fall back to the issue text, which is the only
-        # other place the report says what is wrong.
-        fixes = [json.dumps(i, ensure_ascii=False) for i in (report.get("issues") or [])]
+    # Only the fixes this run can carry out. Aiming at an unapplicable fix is
+    # what sent a pass to the design in order to satisfy a requirements change
+    # -- see applicable_fixes.
+    fixes, _unapplicable = applicable_fixes(report)
     if not fixes:
         return []
 
@@ -361,6 +536,32 @@ def targets_of(report: Any, artifacts: Dict[str, Any]) -> List[str]:
 # rate, not an artifact of the rule, and what the four refused runs
 # actually show is the repair budget -- see MAX_REPAIR_CYCLES above.
 gate_of = FlowCyclesPipeline._gate_of
+
+#: Verdicts that end the repair loop. An allowlist, not "anything but FAIL":
+#: `gate_of` returns whatever string a model volunteers in `gate_decision`,
+#: `gate`, `decision` or `status`, uppercased, so the two forms disagree on
+#: every verdict outside this list -- "NEEDS_REVISION" is adverse to an
+#: allowlist and acceptable to `!= "FAIL"`.
+GATE_ACCEPTED = ("PASS", "APPROVED", "OK", "UNKNOWN")
+
+
+def gate_accepted(verdict: Any) -> bool:
+    """Whether this verdict ends the repair loop, for BOTH arms.
+
+    The two loops used to ask this differently: the router here and the direct
+    loop in `evaluation/pipeline_runner.py` tested the allowlist, while this
+    arm's repair loop tested `!= "FAIL"`. Of the 266 stored quality reports
+    none carries a verdict outside PASS/FAIL, so nothing reported was moved by
+    it -- but a model that volunteers "NEEDS_REVISION" would have had the crew
+    arm stop repairing and the direct arm carry on, which is a difference in
+    how many passes each arm may spend. The allowlist wins because it is what
+    the router already used, so the crew arm was not even consistent with
+    itself. See evaluation/MEASURES.md section 9.
+
+    UNKNOWN is accepted on purpose: a report the gate cannot read is not a
+    refusal, and repairing on it spends a pass on nothing.
+    """
+    return str(verdict or "").strip().upper() in GATE_ACCEPTED
 
 
 class OrgFlowPipeline:
@@ -547,12 +748,23 @@ class OrgFlowPipeline:
                 if self.state.cycle >= MAX_REPAIR_CYCLES:
                     self.state.history.append("cycle budget spent -> handover")
                     return "accepted"
-                if self.state.gate in ("PASS", "APPROVED", "OK", "UNKNOWN"):
+                if gate_accepted(self.state.gate):
                     return "accepted"
                 targets = targets_of(
                     self.state.artifacts.get("quality_report"),
                     self.state.artifacts)
                 if not targets:
+                    # Say WHY there is no target. "no target" alone cannot be
+                    # told apart from a report that named nothing at all, and
+                    # the measured case is the opposite: the gate named exactly
+                    # one thing and it was a change to the requirements.
+                    _kept, unapplicable = applicable_fixes(
+                        self.state.artifacts.get("quality_report"))
+                    if unapplicable:
+                        self.state.history.append(
+                            f"{len(unapplicable)} unapplicable fix(es) (ask the "
+                            f"requirements to change), nothing else to aim at: "
+                            f"{unapplicable[0][:80]}")
                     self.state.history.append("gate adverse, no target -> handover")
                     return "accepted"
                 # Before the repair overwrites it: this is the verdict the
@@ -581,16 +793,35 @@ class OrgFlowPipeline:
                 the decision to enter this step at all.
                 """
                 while True:
+                    # No `or ["design"]`. The router only enters this step
+                    # with non-empty targets and the report does not change in
+                    # between, so the default was already unreachable -- but it
+                    # was a divergence in what each loop MAY edit: the direct
+                    # arm hands over instead of repairing something at random,
+                    # and a fall-back that aims a paid pass at the design on
+                    # the strength of nothing is not a rule either arm should
+                    # have. See evaluation/MEASURES.md section 9.
                     targets = targets_of(
                         self.state.artifacts.get("quality_report"),
-                        self.state.artifacts) or ["design"]
+                        self.state.artifacts)
+                    if not targets:
+                        self.state.history.append(
+                            "no target on re-entry -> handover")
+                        break
                     # The required fixes travel as an explicit instruction, not
                     # only as context: a crew re-running an artifact needs to
                     # be told what was wrong with the version it is replacing.
                     report = self.state.artifacts.get("quality_report") or {}
-                    fixes = report.get("required_fixes")
-                    instruction = ("\n".join(f"- {f}" for f in fixes)
-                                   if isinstance(fixes, list) and fixes
+                    # Only what this run can carry out: telling a repair crew to
+                    # add a feature to the requirements cannot work, and asking
+                    # anyway is how a dependent half gets applied instead.
+                    fixes, unapplicable = applicable_fixes(report)
+                    if unapplicable:
+                        self.state.history.append(
+                            f"dropped {len(unapplicable)} unapplicable fix(es) "
+                            f"(ask the requirements to change): "
+                            f"{unapplicable[0][:80]}")
+                    instruction = ("\n".join(f"- {f}" for f in fixes) if fixes
                                    else json.dumps(report, ensure_ascii=False)[:2000])
                     # ONE kickoff, not two. The rewritten artifacts and the
                     # re-review go in the same crew, so a repair pass pays for
@@ -608,11 +839,21 @@ class OrgFlowPipeline:
                     pipeline._kickoff(self.state, targets + ["quality_report"],
                                       instruction,
                                       instruction_for=targets)
+                    # Before the verdict is read: a repair that cites a feature
+                    # id the specification does not define is refused and the
+                    # previous version restored. See _refuse_regressive_repair.
+                    refused = _refuse_regressive_repair(self.state, targets)
+                    # The reviewer in that same crew read the refused version,
+                    # so its verdict must not stand for the restored one.
+                    restore_aimed_verdict(self.state, targets, refused)
                     self.state.gate = gate_of(
                         self.state.artifacts.get("quality_report"))
                     self.state.history.append(
                         f"after repair {self.state.cycle}: gate {self.state.gate}")
-                    if self.state.gate != "FAIL":
+                    # The same predicate the router above and the direct arm's
+                    # loop use. This line read `!= "FAIL"` and was the one
+                    # place in either arm that did.
+                    if gate_accepted(self.state.gate):
                         break
                     if pipeline._out_of_time():
                         self.state.history.append("out of time -> handover")
@@ -707,7 +948,11 @@ class OrgFlowPipeline:
                       "passes": getattr(state, "cycle", 0),
                       "gate": getattr(state, "gate", ""),
                       "repaired": dict(getattr(state, "repaired", {}) or {}),
-                      "history": list(getattr(state, "history", []) or [])},
+                      "history": list(getattr(state, "history", []) or []),
+                      # Passes whose output was refused and rolled back. A run
+                      # with entries here repaired fewer artifacts than
+                      # `repaired` counts, and that difference is the finding.
+                      "rolled_back": list(getattr(state, "rolled_back", []) or [])},
             "tools": tool_counters(),
         }
         if self._per_task:

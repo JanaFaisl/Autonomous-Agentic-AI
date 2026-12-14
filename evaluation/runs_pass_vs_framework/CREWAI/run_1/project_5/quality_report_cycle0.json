@@ -1,0 +1,40 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {
+    "requirements_complete": true,
+    "design_consistent": true,
+    "db_matches_requirements": true,
+    "nfr_defined": true
+  },
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Product images (Design vs Database)",
+      "message": "The Product Detail photo and the Catalog list thumbnails need an image, but the products table has no image_url or image column to store one."
+    },
+    {
+      "severity": "Medium",
+      "item": "Email alerts toggle (Design vs Database)",
+      "message": "The Alerts screen has a per-user 'Also email me low-stock alerts' toggle, but the schema has no user notification preference column or table to save it, so the email channel in alert_notifications cannot be driven by a stored setting."
+    },
+    {
+      "severity": "Medium",
+      "item": "Single active alert per product (Database)",
+      "message": "The schema assumes at most one active alert per product but defines no partial unique index on alerts (product_id) where status is 'active', so duplicate active alerts are possible."
+    }
+  ],
+  "required_fixes": [
+    "Add an image_url column to products, or remove the product photo and thumbnail components from the Design.",
+    "Add a notification preference store, such as users.email_alerts_enabled or a user_preferences table, to back the Email Alerts toggle.",
+    "Add a partial unique index on alerts(product_id) WHERE status = 'active' to enforce one active alert per product."
+  ],
+  "recommendations": [
+    "Add check constraints for the enumerated varchar fields (movement_type, status, channel, result, report_type) and a non-negative check on quantity_on_hand.",
+    "State in the Design which actions each role can see, such as reports for Owner and Manager only and catalog edits for Manager and above, to match the role-based access requirement.",
+    "Consider a database trigger or a transactional service function for alert creation and clearing, so the 5-second alert target is met and the 2-second sync target holds at 50 concurrent users."
+  ]
+}

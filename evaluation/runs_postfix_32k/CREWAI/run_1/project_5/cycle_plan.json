@@ -1,0 +1,149 @@
+{
+  "plan_name": "RetailPulse MVP Plan",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Design PostgreSQL schema and migrations: products, barcodes, stock_movements, offline_scan_queue with unique client_event_id, suppliers, purchase orders, thresholds, users and roles; index barcode lookup for 50,000 products",
+      "assigned_agent": "DBA",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": []
+    },
+    {
+      "id": "T2",
+      "title": "Build Node.js REST API foundation with login, HTTPS, hashed passwords and role-based permissions for Store Owner, Store Manager and Store Clerk",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Design mobile-first PWA UI kit and core screens: Login, Scan, Inventory, Product Detail and New Product, with teal/navy theme, bottom navigation and large touch targets",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2"
+      ],
+      "estimate": 5,
+      "depends_on": []
+    },
+    {
+      "id": "T4",
+      "title": "Implement barcode scanning: camera and USB/Bluetooth scanner input, product lookup under 1 second, found sheet with Record Sale, unknown barcode sheet, New Product with barcode uniqueness check and barcode assignment",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T2",
+        "T3"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Implement real-time stock tracking: WebSocket propagation within 2 seconds, live Inventory list and Product Detail, concurrent update handling so both changes are recorded, offline scan queue with idempotent sync",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T2",
+        "T4"
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Implement stock receiving and adjustments: Receive Delivery by scanning, Adjust Stock with type and mandatory reason, confirm dialog, audit trail with user, timestamp, reason and quantity change, Movement History timeline",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T5"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Implement low-stock alerts and reordering: per-product threshold and reorder quantity, Alerts screen, email notification to manager, draft purchase order generated from selected low-stock items with suggested quantities",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T5",
+        "T6"
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Design and build Alerts, Receive Delivery, Adjust Stock, Purchase Order and Dashboard/Reports screens in the design system",
+      "assigned_agent": "Designer",
+      "priority": "low",
+      "feature_ids": [
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T3"
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Create reporting queries and views for stock value, top 10 sellers, slow movers and movement history by date range, tuned to load within 3 seconds",
+      "assigned_agent": "DBA",
+      "priority": "low",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T1",
+        "T6"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Implement Dashboard and Reports: stock value card, Top 10 Sellers and Slow Movers tabs, low-stock summary, sync status, and CSV export for a selected date range",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T8",
+        "T9"
+      ]
+    }
+  ],
+  "risks": [
+    "Camera barcode scanning accuracy and speed vary across mobile browsers and devices, which could miss the under-1-second lookup target.",
+    "Meeting the 2-second real-time propagation target at 50 concurrent users may need WebSocket and database tuning.",
+    "Offline scan queueing and sync can cause duplicate or conflicting stock movements if idempotency and conflict handling are flawed.",
+    "Email delivery for low-stock alerts depends on a third-party provider and may delay F3.",
+    "Tight MVP scope with a small team may push lower-priority work (F5 reports, F3 purchase orders) to the next cycle."
+  ]
+}

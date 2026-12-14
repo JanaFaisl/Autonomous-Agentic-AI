@@ -209,7 +209,15 @@ class TestNocrewCyclesRunsEndToEnd:
         run, server, direct = offline
         result, saved, probe = run("NOCREW_CYCLES")
 
-        assert set(result.artifacts) == ALL_ARTIFACTS
+        # Every required artifact, plus the `_cycleN` snapshots of the
+        # versions the repair replaced -- which this arm now keeps, as the
+        # crew arm has since cc4bd32. They are optional by design: a run the
+        # gate passes never repairs and has none, and `completed` must not
+        # depend on them. Nothing outside OPTIONAL_ARTIFACT_FILES may appear.
+        from evaluation.pipeline_runner import OPTIONAL_ARTIFACT_FILES
+
+        assert ALL_ARTIFACTS <= set(result.artifacts)
+        assert set(result.artifacts) - ALL_ARTIFACTS <= set(OPTIONAL_ARTIFACT_FILES)
         assert result.completed is True
         assert result.errors == {}
 
@@ -224,6 +232,31 @@ class TestNocrewCyclesRunsEndToEnd:
         from core.direct_mode import SCHEMA_ENFORCED
 
         assert [n for n, ok in SCHEMA_ENFORCED.items() if not ok] == ["emit_design"]
+
+    def test_the_repair_asks_for_an_edit_on_the_wire(self, offline):
+        """The change-only instruction must reach the model, not just the builder.
+
+        This arm regenerated its artifacts for four days while the suite was
+        green, because the tests that claimed to assert repair parity grepped
+        the source for a function name. The only place the claim can be
+        checked is the request body. See evaluation/MEASURES.md section 8.
+        """
+        run, server, direct = offline
+        result, saved, probe = run("NOCREW_CYCLES")
+
+        if not (result.cycles or {}).get("passes"):
+            pytest.skip("the stub's gate passed, so no repair went out")
+
+        repairs = [c for c in direct.calls
+                   if "### Required fixes" in (c.get("text") or "")]
+        assert repairs, "a repair pass ran but no request carried the fixes"
+        for call in repairs:
+            text = call["text"]
+            assert "Repair, not regeneration" in text, (
+                "the repair asked for a regeneration, not an edit")
+            assert "ONLY the required fixes applied" in text
+            # And it must not call a schema or a plan a rejected design.
+            assert "the previous design was rejected" not in text
 
     def test_the_only_difference_from_nocrew_is_the_passes(self, offline):
         """Same requests, and the extra ones are the repair's and bounded.

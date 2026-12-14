@@ -1,0 +1,147 @@
+{
+  "condition": "NOCREW_CYCLES/run_1",
+  "project_id": 4,
+  "domain": "Education / social",
+  "complexity": "Medium",
+  "user_input": "A social platform where university students can share study notes and form groups.",
+  "latency_s": {
+    "requirements": 9.52,
+    "database": 182.45,
+    "design": 305.57,
+    "planning": 11.24,
+    "quality": 52.71,
+    "support": 10.32
+  },
+  "fallbacks": {
+    "database": 3,
+    "design": 3,
+    "planning": 1,
+    "quality": 3,
+    "support": 1
+  },
+  "token_counters": {},
+  "tool_usage": {},
+  "usage_per_task": {},
+  "cycles": {
+    "budget": 2,
+    "passes": 2,
+    "gate": "FAIL",
+    "repaired": {
+      "database_schema": 2,
+      "design": 2
+    },
+    "rolled_back": [],
+    "history": [
+      "cycle 0: gate FAIL",
+      "repair database_schema+design (cycle 1)",
+      "after repair 1: gate FAIL",
+      "cycle 1: gate FAIL",
+      "repair database_schema+design (cycle 2)",
+      "after repair 2: gate FAIL"
+    ],
+    "refused_reports": [
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": {},
+        "issues": [
+          {
+            "severity": "Medium",
+            "item": "Design vs Database: profile and group fields",
+            "message": "The design shows a profile photo (Avatar, Change photo), a 'Visible to other students' toggle and a group Pinned Notice banner, but the users and study_groups tables have no avatar, profile-visibility or pinned-notice columns."
+          },
+          {
+            "severity": "Medium",
+            "item": "Privacy NFR vs Database: account deletion",
+            "message": "The 30-day personal data deletion requirement is only loosely supported, because notes.uploader_id says 'set null or notes deleted per policy' and messages, comments and reports use ON DELETE SET NULL, so it is unclear what happens to user-authored content and S3 files."
+          },
+          {
+            "severity": "Medium",
+            "item": "Design vs Requirements: reporting entry points",
+            "message": "Reporting is defined for notes (Rate sheet) and group messages (long-press), but the design has no way to report note comments even though the reports table supports comment_id."
+          }
+        ],
+        "required_fixes": [
+          "Add avatar_url and a profile visibility flag to users, and a pinned notice field to study_groups, or remove those elements from the design.",
+          "Define explicitly whether a deleted user's notes, comments, messages and S3 files are removed or anonymized, so the 30-day privacy requirement can be met.",
+          "Add a report action to comment items in the Note Detail design."
+        ],
+        "recommendations": [
+          "Add a notifications screen or list behind the bell icon so reporter moderation outcomes are visible to users.",
+          "Consider adding a preview image key on notes to support the Note Detail first-page preview.",
+          "Add a uniqueness constraint or document how one open report per user per item is enforced."
+        ]
+      },
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": {},
+        "issues": [
+          {
+            "severity": "Medium",
+            "item": "Profile visibility values",
+            "message": "Design uses everyone/course_peers/only_me for users.profile_visibility, but the database allows public/university/private, and 'course peers only' is not the same as 'any verified university student'."
+          },
+          {
+            "severity": "Medium",
+            "item": "Account deletion handling of ratings",
+            "message": "Design overview and the Deletion Policy Banner say ratings are anonymized, but the database and its assumptions hard-delete note_ratings and recalculate averages."
+          },
+          {
+            "severity": "Medium",
+            "item": "Pinned notice length",
+            "message": "Manage Members shows an '80/200' counter, while study_groups.pinned_notice allows up to 1000 characters."
+          },
+          {
+            "severity": "Medium",
+            "item": "Reporting group messages",
+            "message": "The database and Moderation Queue support reports on messages, but Group Discussion has no Report action or entry point to Report Content, which only handles notes and comments."
+          },
+          {
+            "severity": "Medium",
+            "item": "Reporter notification and public group joining",
+            "message": "The notifications table has no matching screen where a reporter can see the outcome (only a toast shown to the moderator), and Group Detail offers a join action only for private groups, leaving open-group joining undefined."
+          }
+        ],
+        "required_fixes": [
+          "Align profile_visibility values and semantics between the design and the database, for example by adding a course_peers option or relabeling the design options.",
+          "Make the deletion policy consistent: either anonymize ratings in the database or change the design text to say ratings are deleted.",
+          "Reconcile the pinned notice limit (200 vs 1000 characters) across the design and the database.",
+          "Add a Report action to group messages in Group Discussion, a way for reporters to view their notification, and a Join button for public groups."
+        ],
+        "recommendations": [
+          "Add a notifications screen or a bell entry point to surface report outcomes and join request decisions.",
+          "Add a database check constraint on reports so that exactly one of note_id, comment_id or message_id is set, matching the stated assumption.",
+          "Define in the database whether a note shared with a group is visible only to that group's members, so that the 'Share with' dropdown has clear semantics."
+        ]
+      }
+    ]
+  },
+  "crews": {},
+  "manager_degraded": false,
+  "errors": {},
+  "total_latency_s": 571.8,
+  "language": "en",
+  "completed": true,
+  "default_model": "claude-sonnet-5-5",
+  "temperature_sent": null,
+  "design_max_tokens": 32000,
+  "default_max_tokens": 16000,
+  "schema_enforced": {
+    "emit_cycle_plan": true,
+    "emit_database_schema": true,
+    "emit_design": false,
+    "emit_quality_report": true,
+    "emit_requirements": true,
+    "emit_support_package": true
+  },
+  "crewai_version": "1.15.47",
+  "git_commit": "da4204f807adba33868421a803548cd09460be84",
+  "git_dirty": false
+}

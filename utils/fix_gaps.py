@@ -60,6 +60,28 @@ def failing_checks(report: Optional[Dict[str, Any]]) -> List[str]:
     return [k for k, v in ((report or {}).get("checklist") or {}).items() if not v]
 
 
+def replacement_is_usable(step: str, result: Any) -> bool:
+    """Whether a repair step's replacement artifact may be accepted.
+
+    One definition for both repair paths. `utils/self_heal` used to accept any
+    dict without an "error" key, so a regenerate callback returning `{}` or
+    `{"tables": []}` replaced the schema, emptied it, and reported the run as
+    healed -- the next validation found nothing to check (no tables means no
+    backend to build), so `problems` came back empty and the UI showed
+    "Fixed after 1 round(s)" over a schema it had just destroyed.
+
+    A replacement must therefore carry the thing its step exists to produce.
+    The `screens` fallback mirrors the original branch structure here: anything
+    that is not `requirements` or `database` was treated as the design step.
+    """
+    if not isinstance(result, dict) or "error" in result:
+        return False
+    if step == "requirements":
+        return True
+    required = "tables" if step == "database" else "screens"
+    return bool(result.get(required))
+
+
 def fix_gaps(
     requirements: Dict[str, Any],
     design: Optional[Dict[str, Any]],
@@ -83,17 +105,17 @@ def fix_gaps(
             progress(step)
         if step == "requirements":
             result = fixer(req, msgs)
-            ok = isinstance(result, dict) and "error" not in result
+            ok = replacement_is_usable("requirements", result)
             if ok:
                 req = result
         elif step == "database":
             result = fixer(req, msgs)
-            ok = isinstance(result, dict) and "error" not in result and bool(result.get("tables"))
+            ok = replacement_is_usable("database", result)
             if ok:
                 req = {**req, "database_schema": result}
         else:
             result = fixer(req, des, msgs)
-            ok = isinstance(result, dict) and "error" not in result and bool(result.get("screens"))
+            ok = replacement_is_usable(step, result)
             if ok:
                 des = result
         steps.append({"step": step, "ok": ok, "issues": len(msgs), "error": "" if ok else str((result or {}).get("error", "no change"))[:160]})

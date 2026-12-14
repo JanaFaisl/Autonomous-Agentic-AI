@@ -16,7 +16,21 @@ huggingface_hub>=0.20.0,<1
 #     are real limits rather than labels.
 # The experiment's ceilings are only meaningful on a framework that honours
 # them, so this floor is part of the measurement, not housekeeping.
-crewai>=1.15.47,<2.0.0
+#
+# The `chromadb` extra is not optional for this project, and it took CI's
+# first run to notice. `core/constants.MEMORY_EMBEDDER` is
+# `{"provider": "onnx"}`, and on a fresh install crewai answers that with
+#
+#     ImportError: ONNXMiniLM_L6_V2 requires chromadb.
+#                  Install it with: pip install crewai[chromadb]
+#
+# which leaves `Crew(...)` unbuilt, so every arm that turns memory on --
+# CREWAI and CREWAI_NATIVE -- cannot initialize at all. It is an extra in
+# 1.15.47 and in 1.15.51 alike, so this was never a version regression: the
+# requirement was simply undeclared, and the development machine happened to
+# carry chromadb 1.1.1 from some earlier install. A reader following this file
+# got an arm that could not run, and nothing said why.
+crewai[chromadb]>=1.15.47,<2.0.0
 pandas>=2.0.0,<4
 anthropic>=0.25.0,<1
 pydantic>=2.0.0,<3

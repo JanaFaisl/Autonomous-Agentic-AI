@@ -92,6 +92,31 @@ FLOW, FLOW_CYCLES = "FLOW", "FLOW_CYCLES"
 # The full system: a Flow orchestrating hierarchical crews, with memory, a
 # gate that decides and a bounded repair cycle. See agents/org_flow.py.
 CREWAI = "CREWAI"
+# The same framework arm with the framework's OWN quality mechanism: CrewAI's
+# `LLMGuardrail` on every task, its Guardrail Agent, its verdict, its retry
+# budget -- and none of our gate, filter, targeting, refusal guard or run
+# ceiling. The three of those that CrewAI has no equivalent for are simply
+# gone; see agents/native_guardrails.py and MEASURES.md, "Condition
+# CREWAI_NATIVE". Deliberately NOT in DEFAULT_CONDITIONS: it has never been
+# run, it is costed at $11 (floor) to $44 (ceiling) over five projects, and a
+# default that spends that by accident is not a default.
+CREWAI_NATIVE = "CREWAI_NATIVE"
+# CREWAI_NATIVE plus every other CrewAI capability that can be on at the same
+# time: crew planning, knowledge sources, skills, the framework's own artifact
+# store, its RPM controller, its tool-failure policy, checkpointing,
+# streaming, all four callback surfaces, per-agent `planning_config`, a SECOND
+# LLMGuardrail on the agent beside the task's, concurrent execution of the two
+# tasks whose dependencies allow it, and one ConditionalTask. The arm exists
+# to answer "which features did you leave unused" with a configuration rather
+# than a list; `agents/native_maximal.FEATURE_INVENTORY` is that configuration,
+# and it also records the features that CANNOT be on, with the source line
+# that forbids each.
+#
+# Also NOT in DEFAULT_CONDITIONS, and for a stronger reason than CREWAI_NATIVE:
+# two guardrails per artifact, crew planning, per-step observation and a
+# planner that replans make this the most expensive arm the project can build.
+# It has never been run.
+CREWAI_MAX = "CREWAI_MAX"
 NOCREW_CYCLES = "NOCREW_CYCLES"
 
 # B0 (one prompt for all six artifacts) joins the pair so the baseline is
@@ -125,27 +150,38 @@ NOCREW_CYCLES = "NOCREW_CYCLES"
 #              constant and the framework is the only difference left, so
 #              "CrewAI produces better designs" and "a second pass produces
 #              better designs" stop being the same observation.
-ALL_CONDITIONS = (CREWAI, CREW_FULL, CREW, FLOW_CYCLES, FLOW, NOCREW_CYCLES,
-                  NOCREW, ANTHROPIC, B0)
+ALL_CONDITIONS = (CREWAI, CREWAI_NATIVE, CREWAI_MAX, CREW_FULL, CREW, FLOW_CYCLES, FLOW,
+                  NOCREW_CYCLES, NOCREW, ANTHROPIC, B0)
 
-# The study, now, is two arms: the framework applied fully, and the same
-# organization without it.
+# The study is three arms, and `evaluation/ARMS.md` is the whole of it:
 #
-#   CREWAI   Flow -> hierarchical crews, manager, tools, memory, guardrails,
-#            a gate that decides, a bounded repair cycle, persisted state
-#   NOCREW   the same six artifacts, the same prompts, the same role framing
-#            and the same forced schema, sequenced by ordinary Python
+#   CREWAI          Flow -> hierarchical crews, manager, tools, memory,
+#                   a gate that decides, a bounded repair cycle, @persist
+#   NOCREW_CYCLES   the same six artifacts, the same prompts, the same role
+#                   framing, the same forced schema AND the same gate, router,
+#                   budget, refusal guard and fix filter -- sequenced by
+#                   ordinary Python
+#   B0              one prompt, one call, every artifact
 #
-# That pairing is what the thesis claims to measure, and it is a clean
-# contrast: everything except the framework is held fixed.
+# The first two are the contrast the thesis claims to measure, and the control
+# is `NOCREW_CYCLES` rather than `NOCREW` because CREWAI has a gate and a
+# repair cycle: against plain NOCREW the pair differs by two variables, and
+# "CrewAI produces better designs" and "a second pass produces better designs"
+# stop being separable. `runs_pass_vs_framework` and `runs_p6`, the twelve runs
+# every reported framework number comes from, were run as this pair; this
+# default said `NOCREW` until 2026-12-14 and was stale against its own data.
 #
-# The five arms above remain runnable with --arms, and their stored runs stay
-# valid for what they measured, but they are no longer part of the default
-# sweep. Each exercises only part of CrewAI -- CREW and CREW_FULL the agent
-# layer, FLOW and FLOW_CYCLES the orchestration layer with no agents at all --
-# so none of them is the full system, and reporting several partial arms
-# answered a question the thesis does not ask.
-DEFAULT_CONDITIONS = (CREWAI, NOCREW)
+# B0 is not a counterpart to either and is never reported as one. It is in the
+# default sweep because it carries the project's only large effect -- 0.691
+# against 0.989, `fk_checkable` 0.000 against 1.000, five projects of five --
+# and without it the study has no positive result about quality at all.
+#
+# Every other condition in ALL_CONDITIONS stays runnable on an explicit
+# `--arms`, its stored runs stay valid for what they measured, and
+# `evaluation/RETIRED_ARMS.md` says what each one is still load-bearing for.
+# Retired is not deleted: several recorded limits and withdrawals rest on those
+# arms' data.
+DEFAULT_CONDITIONS = (CREWAI, NOCREW_CYCLES, B0)
 CONDITIONS = DEFAULT_CONDITIONS
 
 
@@ -207,7 +243,7 @@ def set_arm(condition: str) -> bool:
     # CREW_FULL builds its own crew inside UnifiedCrewPipeline, which checks
     # core.llm directly, so the per-module flags only have to be right for the
     # two single-agent arms.
-    wanted = condition in (CREW, CREW_FULL, CREWAI)
+    wanted = condition in (CREW, CREW_FULL, CREWAI, CREWAI_NATIVE, CREWAI_MAX)
     if wanted:
         # Backport of upstream PR #7450: CrewAI 1.6.1 asks for the forced final
         # answer as an assistant prefill, which current Claude models reject
@@ -250,7 +286,7 @@ def _took_expected_path(out: Path, condition: str) -> str:
         used = json.loads((out / "requirements.json").read_text()).get("model_used", "")
     except (OSError, ValueError):
         return "unknown"
-    if condition in (CREW_FULL, CREWAI):
+    if condition in (CREW_FULL, CREWAI, CREWAI_NATIVE, CREWAI_MAX):
         # The unified crew stamps nothing per artifact; its own kickoff either
         # produced the chain or failed, which `completed` already records. The
         # CREWAI arm has a stronger check of its own: metrics.json carries the
@@ -441,6 +477,29 @@ def main() -> int:
                                                   condition=condition)
                     elif condition == CREW_FULL:
                         result = run_crew_pipeline(project, api_key, full=True,
+                                                   condition=condition)
+                    elif condition == CREWAI_NATIVE:
+                        # `memory=True` matches the CREWAI arm's configuration
+                        # (OrgFlowPipeline's own default), so the intended
+                        # difference between the two arms is only who owns the
+                        # quality verdict -- plus the consequence of that,
+                        # which is that the Flow has nothing left to route on
+                        # and collapses to a single kickoff.
+                        result = run_crew_pipeline(project, api_key, full=True,
+                                                   memory=True,
+                                                   native_guardrails=True,
+                                                   condition=condition)
+                    elif condition == CREWAI_MAX:
+                        # The same configuration as CREWAI_NATIVE, plus every
+                        # other CrewAI capability that can be on with it.
+                        # `maximal` implies `native_guardrails`, so the task
+                        # guardrail is part of this arm by definition; it is
+                        # passed explicitly anyway, because a reader of this
+                        # branch should not have to go and find the implication.
+                        result = run_crew_pipeline(project, api_key, full=True,
+                                                   memory=True,
+                                                   native_guardrails=True,
+                                                   maximal=True,
                                                    condition=condition)
                     elif condition == NOCREW_CYCLES:
                         # The same budget the CREWAI arm runs on, imported

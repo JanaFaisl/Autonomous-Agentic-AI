@@ -1,0 +1,212 @@
+{
+  "plan_name": "Hospital Appointment Booking System MVP Plan",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Design PostgreSQL schema and migrations (users, roles, patients, doctors, specialties, working hours, time off, slots, appointments, notifications, audit logs) with partial unique index on appointments.slot_id for confirmed/completed statuses",
+      "assigned_agent": "DBA",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": []
+    },
+    {
+      "id": "T2",
+      "title": "Build registration, email verification, JWT login and role-based access control (Patient, Doctor, Admin, Receptionist) with bcrypt hashing and 403 on unauthorized access",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Design Sign In and Register screens with validation states, auth error banner and verification toast using the teal/navy design system",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 3,
+      "depends_on": []
+    },
+    {
+      "id": "T4",
+      "title": "Implement Sign In and Register screens in React connected to the auth API",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T2",
+        "T3"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Build admin account management for doctor and patient accounts, plus audit logging of patient record access",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T2"
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Build doctor schedule API: working hours, time off blocking, slot generation, and daily appointment list in chronological order",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T1",
+        "T2"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Design and implement Doctor Schedule and Manage Availability screens (weekly hours toggles, edit-hours bottom sheet, time-off date range)",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Build doctor search and availability API (filter by name, specialty, Today/Tomorrow/This week) and slot lookup with indexes for performance",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1",
+        "T6"
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Design Find Doctors, Doctor Profile, Confirm Booking and Booking Confirmed screens for a booking flow of 5 steps or fewer on mobile web and desktop",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 5,
+      "depends_on": []
+    },
+    {
+      "id": "T10",
+      "title": "Implement booking API with conflict handling (block booked slot and suggest alternative slots) and receptionist booking on behalf of patients",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T8"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Implement Find Doctors, Doctor Profile, Confirm Booking and Booking Confirmed screens in React",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T9",
+        "T10",
+        "T4"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Build appointment management API: list upcoming and past in date order, reschedule, cancel with slot release",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T10"
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "Design and implement My Appointments and Appointment Details screens (tabs, status chips, reschedule and cancel actions, empty state)",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T12",
+        "T4"
+      ]
+    },
+    {
+      "id": "T14",
+      "title": "Build notification service: email/SMS confirmation, cancellation notice, doctor notification within 1 minute, and 24-hour reminder scheduler via SMTP/SMS gateway",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T10",
+        "T12"
+      ]
+    },
+    {
+      "id": "T15",
+      "title": "Design and implement Notifications screen and reminder toggle, with notification preferences storage",
+      "assigned_agent": "Designer",
+      "priority": "low",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T14"
+      ]
+    }
+  ],
+  "risks": [
+    "Double booking from concurrent requests if slot locking and the unique index are not handled correctly in the API",
+    "Email/SMS gateway delivery delays or third-party setup could miss the 1-minute doctor notification and 24-hour reminder targets",
+    "Meeting the 2-second page load at 200 concurrent users may need query and index tuning on slot search",
+    "Patient data privacy and audit logging gaps could cause compliance issues if role restrictions are incomplete",
+    "Scope creep from receptionist and admin roles may delay the core patient booking flow"
+  ]
+}

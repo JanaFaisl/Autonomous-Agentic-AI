@@ -1,0 +1,161 @@
+{
+  "condition": "NOCREW_CYCLES/run_1",
+  "project_id": 3,
+  "domain": "Healthcare",
+  "complexity": "High",
+  "user_input": "A hospital appointment booking system where patients can schedule visits with doctors.",
+  "latency_s": {
+    "requirements": 9.72,
+    "database": 192.71,
+    "design": 257.62,
+    "planning": 10.6,
+    "quality": 61.11,
+    "support": 11.06
+  },
+  "fallbacks": {
+    "database": 3,
+    "design": 3,
+    "planning": 1,
+    "quality": 3,
+    "support": 1
+  },
+  "token_counters": {},
+  "tool_usage": {},
+  "usage_per_task": {},
+  "cycles": {
+    "budget": 2,
+    "passes": 2,
+    "gate": "FAIL",
+    "repaired": {
+      "database_schema": 2,
+      "design": 2
+    },
+    "rolled_back": [
+      {
+        "cycle": 2,
+        "key": "design",
+        "ids": [
+          "F6"
+        ]
+      }
+    ],
+    "history": [
+      "cycle 0: gate FAIL",
+      "repair database_schema+design (cycle 1)",
+      "after repair 1: gate FAIL",
+      "cycle 1: gate FAIL",
+      "repair database_schema+design (cycle 2)",
+      "refused repair of design (cycle 2): cites undefined feature id(s) F6 -> kept previous",
+      "after repair 2: gate FAIL"
+    ],
+    "refused_reports": [
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": {},
+        "issues": [
+          {
+            "severity": "Medium",
+            "item": "Notifications screen vs notifications table",
+            "message": "The design shows unread dots, a 'Mark all read' action and read filtering, but the notifications table has no read_at or is_read column (and its status values sent/failed do not include 'Delivered')."
+          },
+          {
+            "severity": "Medium",
+            "item": "Confirm Booking and Doctor Schedule vs appointments table",
+            "message": "The design collects free-text 'Notes for the doctor', a per-appointment reminder toggle and a 'Checked in' status, but appointments has no notes column, no reminder opt-out flag and no checked_in status."
+          },
+          {
+            "severity": "Medium",
+            "item": "Admin Reminder Settings vs reminder_settings table",
+            "message": "The design offers an editable reminder message template and first/second reminder ordering, but reminder_settings stores only channel, hours_before and is_active, so the template has nowhere to be saved."
+          },
+          {
+            "severity": "Medium",
+            "item": "Doctor Profile and Find Doctors vs doctors table",
+            "message": "The design displays doctor rating, years of experience, clinic location, photo and a 'Save Doctor' action, none of which have columns or a saved-doctors table in the schema."
+          },
+          {
+            "severity": "Medium",
+            "item": "Register screen vs users table",
+            "message": "The design captures a single 'Full name' field while users requires separate first_name and last_name, and the mapping or splitting rule is not defined."
+          }
+        ],
+        "required_fixes": [
+          "Add a read_at (or is_read) column to notifications and align delivery status labels with the stored status values.",
+          "Add notes and a reminder opt-out flag to appointments, and add a 'checked_in' status or remove the chip from the design.",
+          "Add a message template field (for example, per channel) to reminder_settings, or remove the template input from the design.",
+          "Add doctor profile fields (years_of_experience, clinic_location, photo_url, rating) and a saved_doctors table, or drop those elements from the design; also reconcile Full name versus first/last name."
+        ],
+        "recommendations": [
+          "Define at least a basic receptionist workflow, such as booking on behalf of a patient, since the role exists in requirements and booked_by_user_id supports it in the database.",
+          "Add acceptance criteria for rescheduling and for the second reminder shown in the design so they can be tested.",
+          "Add CHECK constraints for status, channel and type values, and an index on appointments(doctor_id, time_slot_id) tied to the doctor daily view's date filtering to support the 2-second performance target."
+        ]
+      },
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": {},
+        "issues": [
+          {
+            "severity": "Medium",
+            "item": "Appointment status values (Design vs Database)",
+            "message": "The design status chips on Home, My Appointments and Doctor Schedule use 'booked', which is not a stored appointments.status value (scheduled, confirmed, checked_in, completed, cancelled, rescheduled, no_show), and 'rescheduled' and 'no_show' are not covered by any chip."
+          },
+          {
+            "item": "Notification delivery status (Design vs Database)",
+            "message": "The Delivery Status Chip lists only pending, sent and failed, while notifications.status also allows 'delivered'.\u200b"
+          },
+          {
+            "severity": "Medium",
+            "item": "Reminder template placeholders (Design vs Database)",
+            "message": "The design uses {first_name}, {doctor}, {date} and {time} while the schema documents {{patient_name}}, {{doctor_name}} and {{appointment_time}}, so admin-authored templates would not render consistently."
+          },
+          {
+            "severity": "Medium",
+            "item": "Receptionist role (Requirements vs Design)",
+            "message": "The Receptionist role is listed in requirements and supported in the DB through booked_by_user_id, but no feature, user story or screen covers booking on behalf of patients, and the design only addresses patients, doctors and admins."
+          }
+        ],
+        "required_fixes": [
+          "Align appointment status labels in the design with the stored values (replace 'booked' with 'scheduled'/'confirmed') and define chips for rescheduled and no_show.",
+          "Add the 'delivered' value to the notification delivery status chip.",
+          "Standardize template placeholder syntax and names between the Reminder Settings screen and reminder_settings.message_template.",
+          "Add a Receptionist feature with user stories and a booking-on-behalf screen, or remove the role from requirements and schema assumptions."
+        ],
+        "recommendations": [
+          "Add an index on users.full_name or last_name (or a trigram index) to support doctor search by name within the 2-second performance target.",
+          "Provide the doctor and receptionist roles with role-appropriate navigation and an access path to notifications.",
+          "Persist terms acceptance (timestamp and version) at registration for privacy compliance."
+        ]
+      }
+    ]
+  },
+  "crews": {},
+  "manager_degraded": false,
+  "errors": {},
+  "total_latency_s": 542.82,
+  "language": "en",
+  "completed": true,
+  "default_model": "claude-sonnet-5-5",
+  "temperature_sent": null,
+  "design_max_tokens": 32000,
+  "default_max_tokens": 16000,
+  "schema_enforced": {
+    "emit_cycle_plan": true,
+    "emit_database_schema": true,
+    "emit_design": false,
+    "emit_quality_report": true,
+    "emit_requirements": true,
+    "emit_support_package": true
+  },
+  "crewai_version": "1.15.47",
+  "git_commit": "da4204f807adba33868421a803548cd09460be84",
+  "git_dirty": false
+}

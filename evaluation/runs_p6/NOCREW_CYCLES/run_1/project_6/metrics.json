@@ -1,0 +1,142 @@
+{
+  "condition": "NOCREW_CYCLES/run_1",
+  "project_id": 6,
+  "domain": "Academic / workflow",
+  "complexity": "High",
+  "user_input": "A conference review system where authors submit papers, chairs assign reviewers while avoiding conflicts of interest, reviewers score submissions before a deadline, and chairs publish accept or reject decisions.",
+  "latency_s": {
+    "requirements": 10.64,
+    "database": 170.51,
+    "design": 427.09,
+    "planning": 15.28,
+    "quality": 55.42,
+    "support": 11.21
+  },
+  "fallbacks": {
+    "database": 3,
+    "design": 3,
+    "planning": 1,
+    "quality": 3,
+    "support": 1
+  },
+  "token_counters": {},
+  "tool_usage": {},
+  "usage_per_task": {},
+  "cycles": {
+    "budget": 2,
+    "passes": 2,
+    "gate": "FAIL",
+    "repaired": {
+      "database_schema": 2,
+      "design": 2
+    },
+    "rolled_back": [],
+    "history": [
+      "cycle 0: gate FAIL",
+      "repair database_schema+design (cycle 1)",
+      "after repair 1: gate FAIL",
+      "cycle 1: gate FAIL",
+      "repair database_schema+design (cycle 2)",
+      "after repair 2: gate FAIL"
+    ],
+    "refused_reports": [
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": {},
+        "issues": [
+          {
+            "severity": "Medium",
+            "item": "Review recommendation and overall score",
+            "message": "The Review Form collects a Recommendation (Accept/Weak Accept/Weak Reject/Reject) and only Originality and Technical Quality scores, but the reviews table has no recommendation column and requires an overall_score on submit that the form never collects, so the chair's recommendation split and the average score have no defined source."
+          },
+          {
+            "severity": "Medium",
+            "item": "Conference track",
+            "message": "The Submit Paper dropdown, paper cards and search all use a conference track, but the papers table has no track column and there is no tracks table."
+          },
+          {
+            "severity": "Medium",
+            "item": "Co-author data capture",
+            "message": "The Co-author row in the design captures only name and institution as free text, while paper_authors requires a non-null email and links institution through the institutions lookup, so co-author entry cannot populate the table as designed."
+          },
+          {
+            "severity": "Medium",
+            "item": "Forgot password and account onboarding",
+            "message": "The Sign In screen sends password reset emails, but no requirement, token storage or notification type supports this, and no self-registration path exists for authors beyond admin-created accounts."
+          }
+        ],
+        "required_fixes": [
+          "Add a recommendation column to reviews and align the Review Form and the overall_score definition (add an overall score field or derive it from the other scores).",
+          "Add a track column or a tracks table linked to papers, or remove the track field from the design.",
+          "Align co-author entry: add an email field to the design, or make paper_authors.email nullable, and map institution input to institutions.",
+          "Define password reset (token storage and email type) or remove the Forgot Password action, and clarify how authors get accounts."
+        ],
+        "recommendations": [
+          "Add a CHECK constraint or enum for status and score ranges, and a partial unique index for the single current paper file, so integrity does not depend only on the application.",
+          "Use a dedicated author-facing view or API layer for reviews that excludes reviewer_assignments joins, to enforce the reviewer-anonymity NFR across UI, API and exports.",
+          "Specify the landing screen for chairs and for users with multiple roles, since user_roles is many-to-many but the design assumes a single role per login."
+        ]
+      },
+      {
+        "artifact_reviewed": [
+          "Requirements",
+          "Design",
+          "Database"
+        ],
+        "checklist": {},
+        "issues": [
+          {
+            "severity": "High",
+            "item": "Review scoring model (Review Form vs reviews table)",
+            "message": "The design has no relevance score input and has reviewers enter overall_score on a 1-10 scale, while the schema requires relevance_score on submit and derives overall_score as a 1-5 average that is not a form input, so a review cannot be submitted as specified and the chair's 'Avg x / 10' display has no matching scale."
+          },
+          {
+            "severity": "Medium",
+            "item": "Recommendation values",
+            "message": "The Review Form offers Strong accept, Accept, Borderline, Reject, Strong reject, but reviews.recommendation allows accept, weak_accept, borderline, weak_reject, reject, so the options do not map one-to-one."
+          },
+          {
+            "severity": "Medium",
+            "item": "Admin invitation flow",
+            "message": "The Admin Users screen emails invitations to reviewers and chairs, but the schema has no invitation token or pending-invite storage, users.password_hash is NOT NULL, and the email type list only has a generic welcome, so an invited user has no defined way to set a password."
+          }
+        ],
+        "required_fixes": [
+          "Align the Review Form and the reviews table: either add a Relevance stepper and derive overall_score as a server-side average, or remove relevance_score and keep a reviewer-entered overall_score, using one consistent scale (1-5 vs 1-10).",
+          "Make the recommendation option values identical in the Review Form and the reviews.recommendation constraint.",
+          "Add an invitation mechanism (an invitations table or reuse of password_reset_tokens, plus an invitation email type) so invited reviewers and chairs can activate their accounts."
+        ],
+        "recommendations": [
+          "Add database CHECK constraints for status enumerations, score ranges and the 10 MB PDF size limit so the rules do not rely only on application logic.",
+          "Document how papers.status is updated to accepted or rejected when a decision is published, and keep it hidden from authors until publication.",
+          "Consider a unique constraint on lower(institutions.name) to back the case-insensitive find-or-create used for conflict detection."
+        ]
+      }
+    ]
+  },
+  "crews": {},
+  "manager_degraded": false,
+  "errors": {},
+  "total_latency_s": 690.16,
+  "language": "en",
+  "completed": true,
+  "default_model": "claude-sonnet-5-5",
+  "temperature_sent": null,
+  "design_max_tokens": 32000,
+  "default_max_tokens": 16000,
+  "schema_enforced": {
+    "emit_cycle_plan": true,
+    "emit_database_schema": true,
+    "emit_design": false,
+    "emit_quality_report": true,
+    "emit_requirements": true,
+    "emit_support_package": true
+  },
+  "crewai_version": "1.15.47",
+  "git_commit": "33cc37f73333835c18e9437cae395d7ee27fae7c",
+  "git_dirty": false
+}

@@ -1,0 +1,174 @@
+{
+  "plan_name": "QuickStock MVP Plan",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Design PostgreSQL schema: users/roles, products, suppliers, stock_movements (audit), alerts, purchase_orders, order_lines",
+      "assigned_agent": "DBA",
+      "priority": "high",
+      "feature_ids": [
+        "F2",
+        "F4"
+      ],
+      "estimate": 5,
+      "depends_on": []
+    },
+    {
+      "id": "T2",
+      "title": "Set up React PWA + Node.js REST/WebSocket skeleton, HTTPS, bcrypt auth with roles, Login screen, bottom nav shell",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Build design system: theme tokens, buttons, inputs, cards, chips, toasts, bottom sheet, dialogs, steppers",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 3,
+      "depends_on": []
+    },
+    {
+      "id": "T4",
+      "title": "Product catalog API and UI: Catalog list, search/filter chips, Add/Edit Product form, duplicate barcode validation, Product Detail",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F4"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T1",
+        "T2",
+        "T3"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Barcode scanning: ZXing camera scan, handheld/manual input, Scan screen modes (Lookup/Receive/Sale), unknown barcode sheet with prefilled Create Product, lookup under 1s",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T4"
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Real-time stock tracking: stock adjustment API with transactional audit entries, WebSocket broadcast under 2s, Adjust Stock screen, live updates on Product Detail/Catalog/Home",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 8,
+      "depends_on": [
+        "T4"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Offline scan queue: service worker, IndexedDB queue, sync on reconnect, sync status banner in Settings",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T5",
+        "T6"
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Low stock alerts: reorder threshold setting, alert generation on stock drop, Alerts screen with tabs, selection and badge counts",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Purchase orders: generate draft PO per supplier from selected low-stock items, review/edit quantities, mark as sent",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T8"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Reports and dashboard: stock value, top sellers, movement report by date range, CSV export under 5s, Home dashboard widgets",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Add DB indexes (barcode, SKU, movements by date), seed data, and load test at 50 concurrent users",
+      "assigned_agent": "DBA",
+      "priority": "low",
+      "feature_ids": [
+        "F2",
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T6",
+        "T10"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Usability and accessibility pass: 48px targets, contrast, labels, clerk scan-and-update walkthrough, bug fixes",
+      "assigned_agent": "Designer",
+      "priority": "low",
+      "feature_ids": [
+        "F1",
+        "F4"
+      ],
+      "estimate": 2,
+      "depends_on": [
+        "T5",
+        "T9",
+        "T10"
+      ]
+    }
+  ],
+  "risks": [
+    "Camera barcode scanning may be slow or unreliable on low-end phones and in poor light, risking the 1-second lookup target",
+    "Offline scan sync can cause conflicting stock counts and needs a clear merge rule, such as applying deltas rather than absolute values",
+    "Real-time sync within 2 seconds at 50 users may need WebSocket tuning and DB optimization",
+    "Small team capacity could force Reports and Purchase Orders to slip beyond the MVP",
+    "PWA camera and service worker behavior varies across iOS and Android browsers"
+  ]
+}

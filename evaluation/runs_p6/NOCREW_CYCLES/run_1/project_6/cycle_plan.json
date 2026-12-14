@@ -1,0 +1,205 @@
+{
+  "plan_name": "Conference Paper Review System MVP Plan",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Design PostgreSQL schema and migrations (users, roles, papers, co-authors, institutions, assignments, reviews, decisions, deadlines)",
+      "assigned_agent": "DBA",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": []
+    },
+    {
+      "id": "T2",
+      "title": "Scaffold Node.js REST API and React app; implement sign in, JWT auth, bcrypt hashing, RBAC middleware with 403 handling",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1"
+      ]
+    },
+    {
+      "id": "T3",
+      "title": "Build design system: theme tokens, shared components (buttons, inputs, cards, chips, banners, toasts, dialogs, sheets) and role-aware navigation",
+      "assigned_agent": "Designer",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": []
+    },
+    {
+      "id": "T4",
+      "title": "Paper submission API: metadata, co-authors, PDF upload to S3-compatible storage, edit/withdraw, deadline enforcement, SMTP confirmation email",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1",
+        "T2"
+      ]
+    },
+    {
+      "id": "T5",
+      "title": "Author UI: Home Dashboard, 3-step Submit Paper form, Paper Detail with edit and withdraw",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T3",
+        "T4"
+      ]
+    },
+    {
+      "id": "T6",
+      "title": "Reviewer assignment API with conflict detection (shared institution, co-authorship), blocking with reason, and under-assigned flag",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T1",
+        "T2",
+        "T4"
+      ]
+    },
+    {
+      "id": "T7",
+      "title": "Chair UI: Assignment Overview and Assign Reviewers screens with conflict chips, banner and details sheet",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F2",
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T3",
+        "T6"
+      ]
+    },
+    {
+      "id": "T8",
+      "title": "Review API: draft and submit scores and comments, assigned paper list, deadline enforcement with chair notification",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F3"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T6"
+      ]
+    },
+    {
+      "id": "T9",
+      "title": "Reviewer UI: My Reviews list and Review Form with steppers, comments, draft save and submit confirmation (authors hidden)",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F3",
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T3",
+        "T8"
+      ]
+    },
+    {
+      "id": "T10",
+      "title": "Decision API: score aggregation, record and publish decision, author email, anonymized feedback endpoint hiding reviewer identity until published",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F4",
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T8"
+      ]
+    },
+    {
+      "id": "T11",
+      "title": "Decision UI: chair Decisions list and Decision Detail, author Decision Feedback screen",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F4",
+        "F5"
+      ],
+      "estimate": 5,
+      "depends_on": [
+        "T3",
+        "T5",
+        "T10"
+      ]
+    },
+    {
+      "id": "T12",
+      "title": "Admin user management API and UI: list, search, create, edit role, activate/deactivate accounts",
+      "assigned_agent": "Developer",
+      "priority": "low",
+      "feature_ids": [
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T2",
+        "T3"
+      ]
+    },
+    {
+      "id": "T13",
+      "title": "Anonymity leak tests across UI/API/exports, load test for 500 concurrent users, TLS and deployment setup",
+      "assigned_agent": "Developer",
+      "priority": "high",
+      "feature_ids": [
+        "F1",
+        "F2",
+        "F3",
+        "F4",
+        "F5"
+      ],
+      "estimate": 3,
+      "depends_on": [
+        "T9",
+        "T11",
+        "T12",
+        "T7"
+      ]
+    }
+  ],
+  "risks": [
+    "Reviewer identity leaking through API responses, exports or emails violates the privacy requirement",
+    "Conflict-of-interest detection depends on accurate institution and co-author data, risking false positives or missed conflicts",
+    "Deadline enforcement with timezones and clock differences may allow or block actions incorrectly",
+    "500 concurrent users at peak with a 2-second page load may require caching and tuning beyond MVP scope",
+    "SMTP delivery failures could silently drop confirmation and decision emails"
+  ]
+}

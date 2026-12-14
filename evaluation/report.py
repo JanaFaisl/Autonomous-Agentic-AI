@@ -176,9 +176,21 @@ def collect_sbr(condition: str, runs_dir: Path) -> Optional[Dict[str, Any]]:
     ``reports`` keeps the per-run breakdown, so an aggregate can be checked
     against the files it came from.
     """
+    def usable(data: Any) -> bool:
+        """A report must be an object carrying both counts as numbers.
+
+        `_load` already tolerates unparsable JSON. Valid JSON of the wrong
+        shape -- a list, or an object missing `passed` -- used to reach the
+        arithmetic below and raise, so one malformed file took down the whole
+        condition's figure instead of being skipped.
+        """
+        return (isinstance(data, dict)
+                and isinstance(data.get("passed"), (int, float))
+                and isinstance(data.get("total"), (int, float)))
+
     paths = sorted((runs_dir / condition).rglob("sbr_report.json"))
     reports = [(path, _load(path)) for path in paths]
-    reports = [(path, data) for path, data in reports if data]
+    reports = [(path, data) for path, data in reports if usable(data)]
     if not reports:
         return None
 
@@ -204,7 +216,10 @@ def collect_sbr(condition: str, runs_dir: Path) -> Optional[Dict[str, Any]]:
         "n_reports": len(reports),
         "reports": [
             {"run": path.parent.name, "passed": data["passed"],
-             "total": data["total"], "percent": data["sbr_percent"],
+             "total": data["total"],
+             "percent": data.get("sbr_percent", (
+                 round(100.0 * data["passed"] / data["total"], 1)
+                 if data["total"] else 0.0)),
              "partial": bool(data.get("partial"))}
             for path, data in reports
         ],

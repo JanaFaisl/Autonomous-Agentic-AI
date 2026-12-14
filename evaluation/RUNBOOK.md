@@ -28,12 +28,58 @@ git add evaluation/runs_sonnet55 && git commit -m "Sweep on sonnet-5-5"
 A push is off-machine durability and needs a decision of its own; the
 repository has unpushed history already.
 
+## Step 0: read the header the driver prints, every time
+
+**Cost of skipping this on 14 Dec 2026: $4.50 and a sweep that measured the
+wrong thing.** Six runs were launched to measure completion at a 32000-token
+design budget and ran at 16000, because the pre-flight read
+`core/constants.DESIGN_MAX_TOKENS` (32000) instead of the effective value. The
+comment above that constant says in as many words that it is *not* what the
+harnesses run at, and the driver printed the real value before spending a cent.
+
+`evaluation/interleaved_runner` rebinds the design budget from
+`EVAL_DESIGN_MAX_TOKENS` at import, default **16000**, and `crew_vs_direct`
+imports it. So:
+
+| question | where the answer is | where it is **not** |
+|---|---|---|
+| what budget will this run use? | the driver's header, or a finished run's `metrics.json` | `core/constants.py` |
+| what model? | the same header | `.env`, your memory of the last sweep |
+
+The header looks like this, and is printed before the first call:
+
+```
+model      claude-sonnet-5-5  (T=API default (model rejects temperature), max_tokens 16000 and 32000 for design, on BOTH paths)
+```
+
+Read all four things in it: the model, the default cap, **the design cap**, and
+that it says `on BOTH paths`. If the design cap is not what you intended, kill
+the run -- the first project costs about $2.30 and takes six to fourteen
+minutes, so there is time.
+
+To check without launching anything:
+
+```bash
+EVAL_DESIGN_MAX_TOKENS=32000 venv/bin/python3 -c "import evaluation.interleaved_runner, core.constants as k; print(k.DESIGN_MAX_TOKENS)"
+```
+
+The import is what matters: reading the constant without it gives the app's
+value, which is the mistake this step exists to prevent.
+
+**A sweep at 32000 must export the variable in the same command**, because a
+directory refuses mixed budgets and the guard only notices afterwards:
+
+```bash
+EVAL_DESIGN_MAX_TOKENS=32000 venv/bin/python3 -m evaluation.crew_vs_direct --arms CREWAI --repeats 1 --projects 1 2 3 4 5 6 --out evaluation/runs_<name>
+```
+
 ## Order of spend, cheapest first
 
 1. **`venv/bin/python3 -m evaluation.schema_probe --online`** — a handful of
    tiny calls. It asks the API whether each of the six schemas is accepted.
    Offline it already says `design` is over both limits the earlier refusals
-   named (40 optional against 36, 33 unions against 29), and the arm now acts
+   named -- and the limit has since tightened: the probe read 36 optional in
+   December and reads **24** now, against the design schema's 40. The arm now acts
    on that before the request. This confirms the other five against the live
    model and costs almost nothing.
 
@@ -104,6 +150,32 @@ things only a paid call can settle, which is why step 1 exists:
 4. Whether the instructor repair path works on a paid call. The patch was
    verified offline only.
 5. Rate limits and overloaded errors, which no offline check can produce.
+
+## After the sweep, before the quality measures: read `stop_reasons`
+
+`completed: true` is not the same as "nothing was cut". `usage.json` carries
+`stop_reasons` and `max_output_tokens`, and those are what say whether a run
+finished or merely survived:
+
+```bash
+venv/bin/python3 - <<'EOF'
+import json, pathlib
+for u in sorted(pathlib.Path("evaluation/runs_<name>").rglob("usage.json")):
+    j = json.loads(u.read_text())
+    cut = j.get("stop_reasons", {}).get("max_tokens", 0)
+    print(f"{u.parent.name:12s} max_tokens stops={cut:3d}  peak={j.get('max_output_tokens')}")
+EOF
+```
+
+Any `max_tokens` stop means an artifact was truncated; that is how four of the
+five CREWAI failures happened, and the character offset in the JSON error was
+the only thing anyone read for eleven days. A peak output equal to the cap is a
+run that was cut whether or not its JSON happened to parse. Measured at 32000
+on 14 Dec 2026: zero stops in 986 calls, peaks from 8,618 to 18,919 -- so four
+of six runs cleared 16,000 and would have been cut by the old cap.
+
+Cost measured the same day, CREWAI at 32000: **$2.30 per run** over six runs
+($0.92 to $3.38), 56 minutes for six runs serially.
 
 ## After the sweep
 

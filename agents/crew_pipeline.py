@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import tempfile
@@ -58,7 +59,10 @@ from core.prompts import (
     build_planning_prompt,
     build_quality_prompt,
     build_support_prompt,
+    repair_preamble,
+    required_fixes_block,
 )
+from core.prompts import REPAIR_ARTIFACT_MAX_CHARS
 from core.design_catalog import expand as expand_catalog
 from core.instructor_json_mode import apply as _use_json_repair_mode
 from agents.quality_agent import _with_plan_defects
@@ -412,17 +416,50 @@ def _wall_clock_cap(seconds: int) -> Iterator[None]:
         signal.signal(signal.SIGALRM, previous)
 
 
-#: A repair pass has to see the whole artifact. Truncating it is worse than not
-#: embedding it at all: the agent is told to return "that same artifact with
-#: ONLY the required fixes applied", and JSON cut mid-structure leaves it to
-#: drop the tail or invent one -- which would measure truncation, not repair.
-#: The stored artifacts reach 47.4k characters for a design and 32.7k for a
-#: schema (runs_sonnet55_d32/CREWAI/run_1, all five designs over the 20000 this
-#: once was), and DESIGN_MAX_TOKENS permits well over that, so the cap sits far
-#: above any observed size and is only a guard against something pathological.
-#: Past it the block is omitted entirely and the pass degrades to the earlier
-#: behaviour, rather than handing the agent a lie.
-REPAIR_ARTIFACT_MAX_CHARS = 200_000
+#: The cap above which the artifact being repaired is omitted rather than
+#: truncated, re-exported from `core.prompts` where the repair text now lives.
+#: It is imported rather than defined here because the direct arm reads the
+#: same constant: when only this module held it, only this module's repair
+#: pass embedded the artifact at all. The name stays bound here so a test may
+#: lower this arm's cap -- but lowering one arm's alone makes the arms
+#: incomparable, which is the whole lesson of MEASURES.md section 8. The
+#: `from core.prompts import` above is what binds it; there is deliberately no
+#: assignment here, so the value cannot drift from the one the direct arm uses.
+
+#: CrewAI's own placeholder pattern, mirrored from
+#: `crewai.utilities.string_utils._VARIABLE_PATTERN`.
+#:
+#: `interpolate_only` raises KeyError for every `{name}` in a task description
+#: or expected_output that is absent from `kickoff(inputs=...)`, and doubling
+#: the braces does NOT escape it -- crewai 1.15.47 offers no escape mechanism
+#: at all. `tests/test_crew_brace_inputs.py` pins this pattern against the
+#: installed library, so a version bump that widens it fails a test instead of
+#: killing a paid run.
+_BRACE_VAR = re.compile(r"\{([A-Za-z_][A-Za-z0-9_\-]*)}")
+
+
+def brace_identity_inputs(texts: Iterator[str],
+                          inputs: Dict[str, Any]) -> Dict[str, Any]:
+    """`inputs` plus every brace name the crew's own text carries, mapped to itself.
+
+    A task description on this path carries artifact JSON appended verbatim --
+    dependencies owned by an earlier kickoff, a repair pass's current version,
+    and the gate's required fixes -- and an artifact may legitimately contain
+    braces. Project 3 asks for a reminder message template, so the design it
+    produces holds `{{patient_name}}`; CrewAI then demanded `patient_name` in
+    the inputs and killed the second kickoff in 0.2s, before any API call
+    (`runs_p3_diagnostic`, and the UNKNOWN gate in `runs_repair_post`).
+
+    Mapping each such name to ``"{name}"`` makes CrewAI's substitution an
+    identity, so the text the agent reads is byte-for-byte the text this
+    pipeline wrote, and the direct arm's agent reads the same bytes. Names
+    already in `inputs` are left alone, so `{user_input}` still interpolates.
+    """
+    out = dict(inputs)
+    for text in texts:
+        for name in _BRACE_VAR.findall(text or ""):
+            out.setdefault(name, "{" + name + "}")
+    return out
 
 
 class UnifiedCrewPipeline:
@@ -496,9 +533,55 @@ class UnifiedCrewPipeline:
         seed: Optional[Dict[str, Any]] = None,
         extra_instruction: str = "",
         instruction_for: Optional[Any] = None,
+        native_guardrails: bool = False,
+        maximal: bool = False,
     ) -> None:
         self.api_key = api_key
         self.full = full
+        #: Why construction failed, when it did. Empty otherwise.
+        #:
+        #: `_build` has three handlers that leave the pipeline empty and
+        #: return -- Agent, Task and Crew -- and all three used to discard the
+        #: exception. The cost of that showed up the first time CI ran this
+        #: suite on a machine without a warm environment: the only thing any
+        #: report could say was "CrewAI unavailable or crew not initialized",
+        #: which names the symptom and not one fact about the cause. A sweep
+        #: that loses the arm has to be re-run to find out why, and a re-run
+        #: of a paid arm is the expensive way to read an exception.
+        #:
+        #: It changes nothing an arm does. Only what a failure can say.
+        self.build_error: str = ""
+        # Condition CREWAI_NATIVE. Attaches CrewAI's own `LLMGuardrail` to
+        # every task and lets the framework own the quality verdict, the
+        # feedback and the retry budget. Off everywhere else, so no stored arm
+        # changes behaviour; see agents/native_guardrails.py for what the
+        # framework supplies and for the three pieces of ours that have
+        # nowhere to go inside it.
+        self.native_guardrails = bool(native_guardrails)
+        # Condition CREWAI_MAX. Turns on every CrewAI capability that can
+        # coexist with the others -- crew planning, knowledge, skills, the
+        # framework's artifact store, its RPM controller, its tool-failure
+        # policy, checkpointing, streaming, all four kickoff/step callback
+        # surfaces, per-agent planning_config, a SECOND guardrail on the agent
+        # beside the task's, async execution where the dependency graph allows
+        # it, and one ConditionalTask. `agents/native_maximal.py` holds the
+        # inventory, including the features that CANNOT be on and the source
+        # line that forbids each.
+        #
+        # Implies native_guardrails: the maximal arm is the native arm plus
+        # everything else, so the task guardrail is part of it by definition.
+        self.maximal = bool(maximal)
+        if self.maximal:
+            self.native_guardrails = True
+        #: Counts from CrewAI's four interception hooks, when maximal.
+        self.hook_counts: Dict[str, int] = {}
+        #: What the maximal arm turned on, for metrics.json.
+        self.maximal_applied: List[str] = []
+        # Built once and shared by the crew and all six agents. A knowledge
+        # source embeds its content when it is added, so building one per
+        # agent would embed the same contract six times over.
+        self._maximal_knowledge_cache: Optional[List[Any]] = None
+        self._maximal_skills_cache: Optional[List[str]] = None
         # Before any task is built. A Task with `output_json` repairs an
         # invalid output through `instructor`, which defaults to a forced
         # `tool_choice` -- a 400 on every model this project runs, so the
@@ -646,10 +729,13 @@ class UnifiedCrewPipeline:
                 self.agents = {}
                 return
             kwargs["llm"] = agent_llm
+            if self.maximal:
+                self._apply_maximal_agent(kwargs, spec["key"], agent_llm)
             try:
                 with suppress_stderr():
                     self.agents[spec["key"]] = Agent(**kwargs)
-            except Exception:
+            except Exception as exc:
+                self._note_build_error(f"Agent({spec['key']})", exc)
                 self.agents = {}
                 return
 
@@ -687,23 +773,16 @@ class UnifiedCrewPipeline:
                 # explicit change-only-this instruction. `self.seed` is what
                 # the run has so far, which for a repair target is exactly
                 # that version.
-                current = self.seed.get(key)
-                dump = (json.dumps(current, ensure_ascii=False)
-                        if current else "")
-                if dump and len(dump) <= REPAIR_ARTIFACT_MAX_CHARS:
-                    description += (
-                        f"\n\n### Repair, not regeneration\n"
-                        f"This is a repair pass over an existing {key}, whose "
-                        f"current version is below. Return that same artifact "
-                        f"with ONLY the required fixes applied. Keep every "
-                        f"other field, id, name, ordering and value exactly as "
-                        f"it is. Do not redesign, rename, reorder, add or "
-                        f"remove anything the fixes do not name: everything "
-                        f"downstream was built against this version, and a "
-                        f"change it does not ask for creates a new "
-                        f"inconsistency somewhere else.\n\n"
-                        f"### Current {key}\n```json\n{dump}\n```")
-                description += f"\n\n### Required fixes\n{self.extra_instruction[:4000]}"
+                # Both texts come from core.prompts, which the direct arm's
+                # three repairable agents also call through
+                # `with_review_feedback`. Held in one place because when this
+                # module held its own copy, this arm was the only one that
+                # asked for an edit instead of a regeneration -- see
+                # MEASURES.md section 8 and tests/test_repair_prompt_parity.py.
+                description += repair_preamble(key, self.seed.get(key),
+                                               REPAIR_ARTIFACT_MAX_CHARS)
+                description += required_fixes_block(
+                    self.extra_instruction[:4000])
             kwargs = {
                 "name": key,
                 "description": description,
@@ -744,10 +823,28 @@ class UnifiedCrewPipeline:
                 if rails:
                     kwargs["guardrails"] = rails
                     kwargs["guardrail_max_retries"] = GUARDRAIL_MAX_RETRIES
+            if self.native_guardrails:
+                # CREWAI_NATIVE, and it replaces nothing above: `_guardrails_for`
+                # is empty for every task, so these are the only guardrails any
+                # arm carries. The llm is read off the agent CrewAI would have
+                # taken it from, because a bare string guardrail raises
+                # "Agent is required to use LLMGuardrail" and `task.agent` is
+                # deliberately unset under hierarchical.
+                from agents.native_guardrails import (
+                    CREWAI_GUARDRAIL_MAX_RETRIES, native_guardrail)
+                agent_for_llm = self.agents.get(key)
+                rail = native_guardrail(key, getattr(agent_for_llm, "llm", None))
+                if rail is not None:
+                    kwargs["guardrail"] = rail
+                    kwargs["guardrail_max_retries"] = CREWAI_GUARDRAIL_MAX_RETRIES
+            task_cls = Task
+            if self.maximal:
+                task_cls = self._apply_maximal_task(kwargs, key)
             try:
-                self.tasks[key] = Task(**kwargs)
+                self.tasks[key] = task_cls(**kwargs)
                 self._task_order.append(key)
-            except Exception:
+            except Exception as exc:
+                self._note_build_error(f"Task({key})", exc)
                 self.tasks = {}
                 return
 
@@ -798,9 +895,304 @@ class UnifiedCrewPipeline:
                         # from a run that carries it.
                         crew_kwargs["manager_llm"] = llm
                         self.manager_degraded = True
+                if self.maximal:
+                    # After the full-arm block on purpose: the maximal arm
+                    # overrides `planning` back to True, which CREWAI and
+                    # CREW_FULL deliberately set False. The override is the
+                    # whole point and it is recorded, not silent -- see
+                    # native_maximal.PLANNING_IS_BLIND.
+                    self._apply_maximal_crew(crew_kwargs, llm)
                 self.crew = Crew(**crew_kwargs)
-        except Exception:
+        except Exception as exc:
+            self._note_build_error("Crew", exc)
             self.crew = None
+
+    # ------------------------------------------------------------------
+    # Condition CREWAI_MAX. Three helpers, one per construction level.
+    #
+    # Each one is additive and each one records what it set in
+    # `self.maximal_applied`, so metrics.json carries the configuration that
+    # actually took effect rather than the one this module intended. A field
+    # the installed crewai does not have is skipped rather than passed: the
+    # feature surface moves between versions, and a maximal arm that refuses
+    # to build on a version bump would be a worse instrument than one that
+    # reports which features it found.
+    # ------------------------------------------------------------------
+    def _maximal_set(self, kwargs: Dict[str, Any], model: Any,
+                     field: str, value: Any, label: str) -> None:
+        """Set `field` if this crewai has it, and record that it was set."""
+        if value is None:
+            return
+        try:
+            if model is not None and field not in getattr(model, "model_fields", {}):
+                return
+        except Exception:  # noqa: BLE001
+            return
+        kwargs[field] = value
+        if label not in self.maximal_applied:
+            self.maximal_applied.append(label)
+
+    def _maximal_knowledge(self) -> List[Any]:
+        if self._maximal_knowledge_cache is None:
+            from agents.native_maximal import knowledge_sources
+            self._maximal_knowledge_cache = knowledge_sources(self.keys)
+        return self._maximal_knowledge_cache
+
+    def _maximal_skills(self) -> List[str]:
+        if self._maximal_skills_cache is None:
+            from agents.native_maximal import skill_documents
+            self._maximal_skills_cache = skill_documents(self.keys)
+        return self._maximal_skills_cache
+
+    def _apply_maximal_agent(self, kwargs: Dict[str, Any], key: str,
+                             agent_llm: Any) -> None:
+        """Every Agent-level capability the installed crewai exposes."""
+        from agents.native_maximal import (AGENT_MAX_REASONING_ATTEMPTS,
+                                           AGENT_MAX_RETRY_LIMIT,
+                                           GUARDRAIL_MAX_RETRIES, MAX_RPM,
+                                           agent_guardrail, planning_config,
+                                           tool_failure_policy)
+        from core.constants import DEFAULT_MAX_TOKENS, DESIGN_MAX_TOKENS
+
+        model = Agent
+        # `reasoning=True` is deprecated in favour of planning_config
+        # (agent/core.py:517), and setting both makes the framework warn and
+        # then build the config itself. So the deprecated field goes and its
+        # successor arrives, at the only effort level that runs the full
+        # observe/decide/replan pipeline.
+        kwargs.pop("reasoning", None)
+        self._maximal_set(kwargs, model, "planning_config",
+                          planning_config(agent_llm), "planning_config")
+        self._maximal_set(kwargs, model, "max_reasoning_attempts",
+                          AGENT_MAX_REASONING_ATTEMPTS, "max_reasoning_attempts")
+        self._maximal_set(kwargs, model, "max_retry_limit",
+                          AGENT_MAX_RETRY_LIMIT, "max_retry_limit")
+        self._maximal_set(kwargs, model, "max_rpm", MAX_RPM, "agent.max_rpm")
+        self._maximal_set(kwargs, model, "max_tokens",
+                          DESIGN_MAX_TOKENS if key == "design" else DEFAULT_MAX_TOKENS,
+                          "max_tokens")
+        self._maximal_set(kwargs, model, "respect_context_window", True,
+                          "respect_context_window")
+        self._maximal_set(kwargs, model, "cache", True, "agent.cache")
+        self._maximal_set(kwargs, model, "inject_date", True, "inject_date")
+        self._maximal_set(kwargs, model, "use_system_prompt", True,
+                          "use_system_prompt")
+        self._maximal_set(kwargs, model, "multimodal", True, "multimodal")
+        self._maximal_set(kwargs, model, "artifacts", True, "agent.artifacts")
+        self._maximal_set(kwargs, model, "function_calling_llm", agent_llm,
+                          "function_calling_llm")
+        self._maximal_set(kwargs, model, "tool_failure_policy",
+                          tool_failure_policy(), "agent.tool_failure_policy")
+        if self.memory:
+            self._maximal_set(kwargs, model, "memory", True, "agent.memory")
+            self._maximal_set(kwargs, model, "embedder", dict(MEMORY_EMBEDDER),
+                              "agent.embedder")
+        knowledge = self._maximal_knowledge()
+        if knowledge:
+            self._maximal_set(kwargs, model, "knowledge_sources", knowledge,
+                              "agent.knowledge_sources")
+        skills = self._maximal_skills()
+        if skills:
+            self._maximal_set(kwargs, model, "skills", skills, "agent.skills")
+        # The second judge. `Agent.guardrail` and `Task.guardrail` are
+        # separate fields with separate budgets, so each artifact is validated
+        # twice per attempt. The dearest thing in here, and applied because it
+        # is a feature the native arm left unused.
+        rail = agent_guardrail(key, agent_llm)
+        if rail is not None:
+            self._maximal_set(kwargs, model, "guardrail", rail,
+                              "agent.guardrail")
+            self._maximal_set(kwargs, model, "guardrail_max_retries",
+                              GUARDRAIL_MAX_RETRIES,
+                              "agent.guardrail_max_retries")
+        self._maximal_set(kwargs, model, "step_callback", self._count_step,
+                          "agent.step_callback")
+
+    def _apply_maximal_task(self, kwargs: Dict[str, Any], key: str) -> Any:
+        """Every Task-level capability, and the ConditionalTask class.
+
+        Returns the class to construct: `ConditionalTask` for the one task
+        named by `native_maximal.CONDITIONAL_TASK`, `Task` otherwise.
+        """
+        from agents.native_maximal import (ASYNC_TASKS, CONDITIONAL_TASK,
+                                           conditional_condition,
+                                           output_file_for)
+        model = Task
+        # `response_model` is read as `response_model or output_pydantic or
+        # output_json` (agent/core.py:1476), so the same model goes in: the
+        # feature is applied, and it cannot disagree with the enforced schema.
+        # `output_pydantic` is NOT set -- task.py:639 raises when both output
+        # types are present, and output_json is what every stored crew arm
+        # uses.
+        self._maximal_set(kwargs, model, "response_model",
+                          kwargs.get("output_json"), "response_model")
+        self._maximal_set(kwargs, model, "prompt_context",
+                          "Return the artifact as a single JSON object.",
+                          "prompt_context")
+        self._maximal_set(kwargs, model, "artifact", True, "task.artifact")
+        self._maximal_set(kwargs, model, "callback", self._count_task_callback,
+                          "task.callback")
+        # The framework writes the artifact itself. The path is RELATIVE, and
+        # that is not a choice: `task.py:578` strips a leading "/" without
+        # warning and rejects "..", so output_file cannot leave the working
+        # directory. native_maximal.OUTPUT_FILE_DIR records it.
+        self._maximal_set(kwargs, model, "output_file",
+                          output_file_for(key, os.path.basename(
+                              self.memory_dir or "")),
+                          "output_file")
+        self._maximal_set(kwargs, model, "create_directory", True,
+                          "create_directory")
+        if key in ASYNC_TASKS:
+            # Legal because neither of the two reads the other, and the last
+            # task is synchronous. It makes per-task token and latency
+            # attribution approximate for these two, which `run()` records.
+            self._maximal_set(kwargs, model, "async_execution", True,
+                              "async_execution")
+        if key == CONDITIONAL_TASK and key in self.keys:
+            try:
+                from crewai.tasks.conditional_task import ConditionalTask
+            except Exception:  # noqa: BLE001
+                return Task
+            kwargs["condition"] = conditional_condition(key)
+            if "ConditionalTask" not in self.maximal_applied:
+                self.maximal_applied.append("ConditionalTask")
+            return ConditionalTask
+        return Task
+
+    def _apply_maximal_crew(self, crew_kwargs: Dict[str, Any],
+                            llm: Any) -> None:
+        """Every Crew-level capability the installed crewai exposes."""
+        from agents.native_maximal import (MAX_RPM, checkpoint_config,
+                                           model_string, tool_failure_policy)
+        model = Crew
+        # Back on, against the full arm's deliberate False, and blind under
+        # hierarchical. native_maximal.PLANNING_IS_BLIND says exactly how.
+        self._maximal_set(crew_kwargs, model, "planning", True, "planning")
+        self._maximal_set(crew_kwargs, model, "planning_llm", llm,
+                          "planning_llm")
+        self._maximal_set(crew_kwargs, model, "cache", True, "cache")
+        self._maximal_set(crew_kwargs, model, "artifacts", True, "artifacts")
+        # The string, not the object: this one field is typed on the concrete
+        # `LLM` while the crew's other three LLM fields are typed on
+        # `BaseLLM`, so it rejects the `AnthropicCompletion` that CrewAI's own
+        # factory builds. native_maximal.model_string has the error text.
+        self._maximal_set(crew_kwargs, model, "function_calling_llm",
+                          model_string(), "function_calling_llm")
+        self._maximal_set(crew_kwargs, model, "max_rpm", MAX_RPM, "max_rpm")
+        self._maximal_set(crew_kwargs, model, "tool_failure_policy",
+                          tool_failure_policy(), "tool_failure_policy")
+        self._maximal_set(crew_kwargs, model, "stream", True, "stream")
+        self._maximal_set(crew_kwargs, model, "step_callback",
+                          self._count_step, "step_callback")
+        self._maximal_set(crew_kwargs, model, "before_kickoff_callbacks",
+                          [self._before_kickoff], "before_kickoff_callbacks")
+        self._maximal_set(crew_kwargs, model, "after_kickoff_callbacks",
+                          [self._after_kickoff], "after_kickoff_callbacks")
+        knowledge = self._maximal_knowledge()
+        if knowledge:
+            self._maximal_set(crew_kwargs, model, "knowledge_sources",
+                              knowledge, "knowledge_sources")
+        skills = self._maximal_skills()
+        if skills:
+            self._maximal_set(crew_kwargs, model, "skills", skills, "skills")
+        if self.memory_dir:
+            self._maximal_set(crew_kwargs, model, "output_log_file",
+                              os.path.join(self.memory_dir, "crew_log.json"),
+                              "output_log_file")
+            # Lossy where this arm is concerned: a callable guardrail is
+            # dropped on serialization with a UserWarning
+            # (utilities/guardrail.py:23), so the checkpoint cannot restore
+            # the arm's defining feature. On anyway, and recorded.
+            self._maximal_set(crew_kwargs, model, "checkpoint",
+                              checkpoint_config(
+                                  os.path.join(self.memory_dir, "checkpoints")),
+                              "checkpoint")
+        # share_crew and tracing stay off. They are the two features that
+        # would send this project's prompts and artifacts to a third party,
+        # and that is the user's decision rather than a default. See
+        # native_maximal.FEATURE_INVENTORY, rows WITHHELD.
+
+    def _maximal_report(self) -> Dict[str, Any]:
+        """What the maximal arm turned on, and what that costs the numbers.
+
+        `per_task_attribution` is the honest half. `usage_per_task` and
+        `latency_s` are differences between consecutive `task_callback`
+        firings, which is exact only while tasks run one at a time.
+        `async_execution` puts two in flight, so for those two the figures
+        describe one shared window. The run totals are unaffected, and
+        anything built from this arm's per-task numbers has to say so.
+        """
+        from agents.native_maximal import ASYNC_TASKS
+        async_here = [k for k in ASYNC_TASKS if k in self._task_order]
+        return {
+            "maximal_applied": list(self.maximal_applied),
+            "crewai_hook_counts": dict(self.hook_counts),
+            "per_task_attribution": ("degraded" if async_here else "exact"),
+            "concurrent_tasks": async_here,
+        }
+
+    @contextmanager
+    def _maximal_context(self) -> Iterator[None]:
+        """Telemetry pinned off and CrewAI's hooks registered, for one run.
+
+        Nothing at all for any other arm, which is why it is a context
+        manager rather than a branch at the call site: the kickoff `with`
+        statement stays one shape for every condition.
+        """
+        if not self.maximal:
+            yield
+            return
+        from agents.native_maximal import guard_telemetry, maximal_hooks
+        self.maximal_applied.append("telemetry_pinned_off")
+        guard_telemetry()
+        with maximal_hooks(self.hook_counts):
+            yield
+
+    # ------------------------------------------------------------------
+    def _count_step(self, *_args: Any, **_kwargs: Any) -> None:
+        """CrewAI's step callback, counting only.
+
+        A callback that edited a step would be our instruction reaching the
+        model through the framework's door, which is the opposite of what this
+        arm measures.
+        """
+        self.hook_counts["steps"] = self.hook_counts.get("steps", 0) + 1
+
+    def _count_task_callback(self, *_args: Any, **_kwargs: Any) -> None:
+        """`Task.callback`, which is per task and separate from the crew's."""
+        self.hook_counts["task_callbacks"] = (
+            self.hook_counts.get("task_callbacks", 0) + 1)
+
+    def _before_kickoff(self, inputs: Any) -> Any:
+        """`before_kickoff_callbacks`: inputs in, inputs out, unchanged.
+
+        Returning the inputs untouched is required, not lazy: the framework
+        assigns the return value back (`crews/utils.py:304`), so a callback
+        that returned None would erase the kickoff inputs.
+        """
+        self.hook_counts["before_kickoff"] = (
+            self.hook_counts.get("before_kickoff", 0) + 1)
+        return inputs
+
+    def _after_kickoff(self, result: Any) -> Any:
+        """`after_kickoff_callbacks`: CrewOutput in, CrewOutput out.
+
+        Same contract in the other direction (`crew.py:1080`): the return
+        value replaces the result, so this must hand back what it was given.
+        """
+        self.hook_counts["after_kickoff"] = (
+            self.hook_counts.get("after_kickoff", 0) + 1)
+        return result
+
+    def _note_build_error(self, where: str, exc: BaseException) -> None:
+        """Record the first construction failure, with its type and message.
+
+        First rather than last: the ones after it are consequences. The text
+        is truncated because it reaches `metrics.json`, and a 40 KB Pydantic
+        validation error in a metrics file is not a diagnosis either.
+        """
+        if not self.build_error:
+            self.build_error = f"{where}: {type(exc).__name__}: {exc}"[:2000]
 
     # ------------------------------------------------------------------
     @staticmethod
@@ -879,7 +1271,11 @@ class UnifiedCrewPipeline:
         kickoff failed outright.
         """
         if not CREWAI_AVAILABLE or not self.crew:
-            return {"error": "CrewAI unavailable or crew not initialized",
+            # Name the cause when there is one. "not initialized" is the
+            # symptom, and a symptom is not something a sweep can act on.
+            why = ("CrewAI import unavailable" if not CREWAI_AVAILABLE
+                   else self.build_error or "crew not initialized")
+            return {"error": f"CrewAI unavailable or crew not initialized: {why}",
                     "artifacts": {}, "latency_s": {}}
 
         latency: Dict[str, float] = {}
@@ -969,9 +1365,26 @@ class UnifiedCrewPipeline:
             # The same isolation around kickoff: LanceDB opens its store
             # lazily, so the variable has to still be pointing at this run's
             # directory while the crew actually reads and writes.
-            with _isolated_memory(self.memory_dir), \
+            #
+            # `_maximal_context` is a no-op for every other arm. For the
+            # maximal one it pins the telemetry environment off and registers
+            # CrewAI's four interception hooks, unregistering them in a
+            # `finally` -- they are process-global, and a sweep runs several
+            # arms in one process.
+            with self._maximal_context(), _isolated_memory(self.memory_dir), \
                     _wall_clock_cap(CREW_RUN_WALL_CLOCK_S), suppress_io():
-                result = self.crew.kickoff(inputs={"user_input": user_input})
+                result = self.crew.kickoff(inputs=brace_identity_inputs(
+                    (getattr(task, attr, "") or ""
+                     for task in self.tasks.values()
+                     for attr in ("description", "expected_output")),
+                    {"user_input": user_input}))
+                if self.maximal:
+                    # stream=True returns a CrewStreamingOutput that has to be
+                    # iterated before `.result` exists (crew.py:1032). Drained
+                    # inside the cap, because the crew is still running on
+                    # another thread until the stream ends.
+                    from agents.native_maximal import drain_stream
+                    result = drain_stream(result)
         except Exception as exc:
             return {
                 "error": f"{type(exc).__name__}: {exc}"[:300],
@@ -1031,6 +1444,12 @@ class UnifiedCrewPipeline:
             # unbounded one; absent on a normal run so existing readers and
             # stored metrics are unaffected.
             **({"manager_degraded": True} if self.manager_degraded else {}),
+            # The maximal arm's own report: which features actually took
+            # effect on this crewai, what the framework's hooks and callbacks
+            # counted, and -- the one that matters for reading the numbers --
+            # that two tasks ran concurrently, so their per-task token and
+            # latency figures are a shared window rather than two.
+            **(self._maximal_report() if self.maximal else {}),
             # How hard the agents leaned on their tools, and whether any hit
             # the budget. A run that reports over_budget or
             # repeated_identical_input was shaped by the guard, not only by

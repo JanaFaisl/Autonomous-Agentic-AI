@@ -22,11 +22,29 @@ from evaluation import pipeline_runner as pr
 
 class TestItIsRegisteredWithoutDisturbingTheSweep:
 
-    def test_selectable_but_not_in_the_default_sweep(self):
+    def test_it_is_now_the_default_control(self):
+        """This test asserted `(CREWAI, NOCREW)` until 2026-12-14.
+
+        It was right about the cost of a third default arm and wrong about
+        which control belongs in the pair. CREWAI has a gate and a bounded
+        repair cycle, so against plain `NOCREW` the contrast differs by two
+        variables and "CrewAI produces better designs" cannot be separated
+        from "a second pass produces better designs". Every reported framework
+        number was in fact run as CREWAI against NOCREW_CYCLES, so the default
+        was stale against its own data.
+
+        The adopted design is now stated in one place, `evaluation/ARMS.md`,
+        and pinned by `tests/test_adopted_arms.py`; this test asserts only
+        that this arm is in it, rather than keeping a second copy of the
+        tuple -- two copies is how the staleness survived.
+
+        On the cost this test used to guard: the third default arm is B0, one
+        API call per project against CREWAI's 168.8, so the sweep's cost moves
+        by well under a percent.
+        """
         assert cvd.NOCREW_CYCLES in cvd.ALL_CONDITIONS
-        assert cvd.DEFAULT_CONDITIONS == (cvd.CREWAI, cvd.NOCREW), (
-            "the planned sweep is CREWAI vs NOCREW; a third default arm would "
-            "change its cost, its run count and the order rotation")
+        assert cvd.NOCREW_CYCLES in cvd.DEFAULT_CONDITIONS
+        assert cvd.NOCREW not in cvd.DEFAULT_CONDITIONS
 
     def test_it_carries_nocrews_switches_exactly(self):
         import core.direct_mode as dm
@@ -215,7 +233,7 @@ def _install_fake_agents(monkeypatch, calls: List[str], verdict: str,
     class Db:
         def __init__(self, *a, **k): pass
 
-        def generate_schema(self, requirements, feedback=None):
+        def generate_schema(self, requirements, feedback=None, current=None):
             calls.append("database")
             if feedback and break_repair:
                 return {"error": "the model refused"}
@@ -231,7 +249,8 @@ def _install_fake_agents(monkeypatch, calls: List[str], verdict: str,
     class Plan:
         def __init__(self, *a, **k): pass
 
-        def generate_cycle_plan(self, requirements, design=None, feedback=None):
+        def generate_cycle_plan(self, requirements, design=None, feedback=None,
+                                current=None):
             calls.append("planning")
             return dict(_PLAN)
 

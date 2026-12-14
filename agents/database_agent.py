@@ -473,19 +473,26 @@ Return the corrected JSON with the same structure: tables (name, purpose, column
     # ------------------------------------------------------------------
 
     def generate_schema(self, requirements: Dict[str, Any],
-                        feedback: Optional[List[str]] = None) -> Dict[str, Any]:
+                        feedback: Optional[List[str]] = None,
+                        current: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         """Generate or refine database schema from requirements.
 
         ``feedback`` carries a quality review's required fixes when this is a
         repair pass. Empty or absent leaves the prompt exactly as it was
         before the parameter existed, which is what keeps the arms that have
         no repair cycle unchanged.
+
+        ``current`` is the schema being replaced, passed only on a repair
+        pass, and it turns the pass from a regeneration into an edit. Without
+        it this arm regenerated the schema beside a regenerated design, and
+        the two came back inconsistent with each other -- which is where four
+        of its five mechanical defects came from. MEASURES.md section 8.
         """
         if not self.api_key:
             return create_error_response(ERROR_NO_API_KEY, SOLUTION_ADD_API_KEY)
 
         req_json = with_review_feedback(json.dumps(requirements, indent=2),
-                                        feedback)
+                                        feedback, current, "database_schema")
         prompt = build_database_prompt(req_json)
 
         def _process(result: Dict[str, Any]) -> Dict[str, Any]:

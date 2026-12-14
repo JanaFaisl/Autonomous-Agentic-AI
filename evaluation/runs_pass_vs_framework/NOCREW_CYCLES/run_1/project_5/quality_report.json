@@ -1,0 +1,46 @@
+{
+  "artifact_reviewed": [
+    "Requirements",
+    "Design",
+    "Database"
+  ],
+  "checklist": {},
+  "issues": [
+    {
+      "severity": "Medium",
+      "item": "Reorder threshold default",
+      "message": "The design overview and Product Form say the reorder threshold defaults to 0 (alerts off), but products.reorder_threshold defaults to 5 and its notes and the assumptions claim it matches the design."
+    },
+    {
+      "severity": "Medium",
+      "item": "Supplier requirement vs is_reorderable",
+      "message": "The design ties 'supplier required' to threshold > 0 and has no is_reorderable control, while the DB enforces CHECK (is_reorderable = false OR supplier_id IS NOT NULL) with is_reorderable defaulting to true, so saving a product with no supplier, or deleting a supplier, would violate the constraint."
+    },
+    {
+      "severity": "Medium",
+      "item": "Threshold 0 semantics",
+      "message": "The design treats threshold 0 as alerts off, but the DB alert rule (quantity_on_hand <= reorder_threshold) would raise an alert at zero stock and has no rule for disabling alerts."
+    },
+    {
+      "severity": "Medium",
+      "item": "Role permissions",
+      "message": "The DB assumptions let Clerks view alerts and limit reports to the Owner, while the design hides Alerts from Clerks and gives Managers Reports access with only export restricted to the Owner."
+    },
+    {
+      "severity": "Medium",
+      "item": "Missing DB support for design features",
+      "message": "The design shows product photos, a per-user low-stock notification toggle, forgot-password reset emails and team invitations, but the schema has no image column, notification preference, password reset token or invitation storage."
+    }
+  ],
+  "required_fixes": [
+    "Align the reorder_threshold default between design and DB (both 5, or both 0), and define how threshold 0 disables alerts and alert creation.",
+    "Reconcile supplier-required validation with is_reorderable: add an is_reorderable control to the Product Form or derive it from the threshold, and set it to false when a supplier is deleted.",
+    "Make the role-permission matrix consistent across design and DB assumptions for Alerts and Reports access.",
+    "Add the missing schema elements: products.image_url, a user notification preference, a password reset token table and a user invitation table."
+  ],
+  "recommendations": [
+    "Map the Adjust Stock types (Sale, Receipt, Correction) and reasons (including Return) explicitly to stock_movements.movement_type values and reason rules.",
+    "Add a check constraint or enum for the allowed values in the status and movement_type varchar columns.",
+    "Add a nonnegative quantity_on_hand check, or define the policy for negative stock when offline scans sync."
+  ]
+}
