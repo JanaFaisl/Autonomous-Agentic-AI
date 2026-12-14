@@ -2140,8 +2140,34 @@ file and line in crewai 1.15.47:
 | **INERT** | 1 | set by this arm, accepted by the framework, and never read on the path this arm runs |
 
 **So "apply everything" is not a configuration the framework admits**, and
-that is the arm's first finding. 53 of 78 are on, and the 24 that are out are
-out for reasons in CrewAI's own source, not in ours.
+that is the arm's first finding. 53 of 78 are on, and the 25 that are out are
+out for these reasons, which are not all the framework's:
+
+| why it is out | rows | whose reason |
+|---|---|---|
+| the framework raises, or there is no run path | `output_pydantic`, `markdown`, `crew.train()`, `crew.test()`, `crew.chat()`, `conversational` | **CrewAI's** |
+| the framework deprecates it | `function_calling_llm`, `allow_code_execution`, `reasoning`, `task.max_retries` | **CrewAI's** |
+| applying it puts OUR prompt or converter in place of the framework's | `prompt_file`, `system_template`, `prompt_template`, `response_template`, `converter_cls`, `agent.state` | ours, and it means *less* framework, not more |
+| a different topology, measured already as condition CREWAI | `Flow` / `@persist` / `@router` | ours |
+| our data or experiment boundary | the 7 `WITHHELD` rows | **ours** |
+| applied, accepted, never read | `agent.guardrail` | CrewAI's, found by tracing |
+
+Counted: **eleven of the twenty-five are CrewAI's** -- six refusals, four
+deprecations, one field it accepts and never reads -- and **fourteen are
+ours**. The fourteen are boundaries this project states elsewhere rather than
+capabilities it could not reach: six would replace the framework's prompting
+or state model with ours, one is the Flow topology that condition CREWAI
+already measures, and seven would send this project's prompts and artifacts to
+a third party or need a human at a terminal.
+
+The earlier wording of this paragraph said all of them were out "for reasons
+in CrewAI's own source, not in ours". That was true of the file-and-line
+column, which every row carries, and false of the reasons: the seven
+`WITHHELD` rows are our decision, and so is leaving our own prompt templates
+off.
+
+So the arm is **maximal within those boundaries**, which is a narrower claim
+than "everything CrewAI can do", and the narrower claim is the true one.
 
 The `INERT` row is `agent.guardrail`, and this table read "54 ON" until the
 cost estimate traced that field's reachability through the installed source

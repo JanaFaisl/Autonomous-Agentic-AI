@@ -909,3 +909,27 @@ def test_measures_md_states_the_same_verdict_counts_as_the_inventory():
     assert prose, "the 'N of 78 are on' sentence is gone"
     assert int(prose.group(1)) == counted["ON"]
     assert int(prose.group(2)) == len(nm.FEATURE_INVENTORY)
+
+    # And the complement, which is where the first correction of this table
+    # left an inconsistency: 54 became 53 and "the 24 that are out" stayed.
+    out = re.search(r"the (\d+) that are out", section)
+    assert out, "the 'the N that are out' sentence is gone"
+    assert int(out.group(1)) == len(nm.FEATURE_INVENTORY) - counted["ON"], (
+        f"MEASURES.md says {out.group(1)} are out; the inventory has "
+        f"{len(nm.FEATURE_INVENTORY) - counted['ON']}")
+
+    # The reason split is a claim about whose decision each exclusion is, and
+    # it was wrong once in the direction that flatters the arm, so it is
+    # pinned too.
+    whose = re.search(r"\*\*(\w+) of the twenty-five are CrewAI's\*\*.*?"
+                      r"\*\*(\w+) are\s*\nours\*\*", section, re.S)
+    assert whose, "the reason split is gone from MEASURES.md"
+    words = {"eleven": 11, "fourteen": 14, "ten": 10, "twelve": 12,
+             "thirteen": 13, "fifteen": 15}
+    theirs, mine = words[whose.group(1)], words[whose.group(2)]
+    assert theirs + mine == len(nm.FEATURE_INVENTORY) - counted["ON"]
+    framework = sum(1 for v, _, _ in nm.FEATURE_INVENTORY.values()
+                    if v in ("DEPRECATED", "INERT"))
+    assert framework == 5, framework   # 4 deprecated + agent.guardrail
+    assert mine >= sum(1 for v, _, _ in nm.FEATURE_INVENTORY.values()
+                       if v == "WITHHELD")
