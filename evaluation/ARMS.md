@@ -104,6 +104,17 @@ added.
 | repair passes | 9 | 10 | the arm that repaired *more* delivered *more* defects |
 | completion, pre-fix | 24/29 = 83% | 100% | the only arm that ever fails to complete |
 
+**The pair straddles the brace fix, and the completion row counts only the half
+before it.** `runs_pass_vs_framework` (`da4204f`) is pre-fix; `runs_p6`
+(`33cc37f`) is post-fix, since `a20595b` is an ancestor of it. The fix maps
+every brace name in a task's own description to itself, so the bytes the agent
+reads are unchanged and no quality measure moves with it; what it changes is
+that a design legitimately containing `{{patient_name}}` no longer kills the
+run. The 83% is 24 of 29 *pre-fix* CREWAI runs over every stored directory --
+32 stored, less the two post-fix runs and one credit-balance outage. Four of
+its five failures are a design cut off at the 16000-token budget and one is the
+brace crash; MEASURES.md carries the per-run table.
+
 The composite's sign turns on one project: +0.003 on five, -0.003 on six, the
 sixth contributing -0.035 alone. **A measure whose sign turns on one project
 is measuring noise, and saying so is stronger than reporting either sign.**

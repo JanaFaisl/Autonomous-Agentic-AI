@@ -659,7 +659,10 @@ last link is read from the library source, not instrumented, and is the one
 part of this mechanism not directly verified.
 
 **Consequence for any quality claim: completion is not free in this arm.**
-Across every stored run, excluding credit-balance and API-400 outages:
+Across every stored run, excluding credit-balance and API-400 outages, the two
+NOCREW read timeouts in the excluded `runs_crew_v1_unfair_prompt` directory, and
+the post-fix CREWAI runs (`runs_p3_postfix`, `runs_p6`), which belong to the
+changed apparatus described below:
 
 | arm | complete | incomplete | rate |
 |---|---|---|---|
@@ -671,10 +674,33 @@ Across every stored run, excluding credit-balance and API-400 outages:
 
 CREWAI is the only arm that ever fails to complete. **This is specific to the
 CREWAI arm, not to CrewAI the library:** CREW is also CrewAI-based and is
-41/41. Of the five CREWAI failures, three are design JSON truncated at the
-16000 budget (`runs_repair_post` p1/p3/p4), one is the pilot's task-execution
-error, and this one is the interpolation crash at 32000 with the design
-parsing cleanly.
+41/41. The five, each recomputed from the stored runs on 2026-12-14:
+
+| # | run | cause |
+|---|---|---|
+| 1-3 | `runs_repair_post` p1/p3/p4 | design JSON cut mid-object at `design_max_tokens` 16000, at characters 36,441 / 31,131 / 37,836 |
+| 4 | `runs_sonnet55` p1 | the same class at the same 16000 budget, character 36,267 |
+| 5 | `runs_p3_diagnostic` p3 | the interpolation crash above, at 32000, with the design parsing cleanly |
+
+**This table replaces an earlier split of "three truncated, one the pilot's
+task-execution error, and the interpolation crash."** That split was wrong in
+both directions: it named `runs_pilot_crewai`, whose failure is the
+credit-balance 400 that the sentence above this table excludes from the 29, and
+it omitted `runs_sonnet55` p1, a fourth truncation. The rate is unaffected --
+the denominator was built on the stated exclusion and not on this list, and
+24/29 = 0.828 reproduces exactly -- but the attribution was: four truncations
+and one framework crash, not three and a pilot.
+
+**So four of the five are a token budget the arm outgrew, not a property of the
+arm.** Across the two budgets CREWAI is 3/6 at 16000 and 19/20 at 32000, and no
+direct-arm run was ever attempted at 16000, so the truncations cannot be
+attributed to the framework by comparison -- there is nothing to compare them
+against. What can be attributed to it is why this arm meets a ceiling first:
+CrewAI appends `expected_output` to the model prompt, and CREWAI's designs
+average 50,172 characters over 12.0 screens against NOCREW's 30,720 over 8.4,
+63% more text from the same prompt. `NOCREW_CYCLES` matches that length
+(50,900 characters, 12.7 screens) and never truncated, but all seven of its runs
+are at 32000, which is precisely why the comparison at 16000 does not exist.
 
 All five CREWAI runs in `runs_pass_vs_framework` completed, so that sweep's
 defect comparison is not itself survivorship-biased. But a defect count is
